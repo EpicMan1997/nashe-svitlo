@@ -462,6 +462,11 @@ test('active EcoFlow flow is explicit on cards and disclosure uses unified chevr
  assert.match(css,/article\.flow-discharging\{\s*--charge:#f87171/);
 });
 
+test('EcoFlow grid stretches cards to equal row height',()=>{
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ assert.match(css,/#ecoflow #eco-tab-ecoflow \.eco-devices\{[^}]*align-items:stretch\}/);
+});
+
 test('EcoFlow cards use symmetric outlines and neutral idle colors',()=>{
  const css=fs.readFileSync('site/ecoflow.css','utf8');
  const active=[...css.matchAll(/article\.flow-(?:charging|discharging)\{([^}]+)\}/g)];
