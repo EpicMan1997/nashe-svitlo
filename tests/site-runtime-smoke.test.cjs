@@ -466,3 +466,16 @@ test('system composition shows the actual station model and generator button is 
  const css=fs.readFileSync('site/ecoflow.css','utf8');
  assert.match(css,/#ecoflow #eco-select-generator\{background:#19283b;border-color:#344b63;color:#b8cbe0\}/);
 });
+
+test('station purpose labels remain location-specific for current and future telemetry',()=>{
+ const keys=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
+ const online=new Set(keys);
+ const m=mount({summary:()=>({status:'live'}),statusFor:k=>online.has(k)?'live':'waiting',reading:k=>online.has(k)?{socPercent:50,inputW:0,outputW:10}:null,subscribe(){},start(){}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 Pro','Додатковий роутер'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
+ for(const [id,labels] of [['home',['Квартира']],['solovky',['Квартира','Роутер']],['naumenky',['Роутер і телевізор']]]){
+  m.events['svitlo:location-change']({detail:{id}});
+  for(const label of labels)assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
+  assert.doesNotMatch(html(),/Головний роутер|PlayStation 5 Pro/);
+ }
+});

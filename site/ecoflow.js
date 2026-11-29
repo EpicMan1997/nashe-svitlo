@@ -56,6 +56,21 @@
       .map(d => d.id));
     return devices.filter(d => active.has(d.id) || (d.type === 'battery' && active.has(d.parentId)));
   }
+  // Static load labels are location-scoped, not inferred from telemetry.
+  const devicePurpose = Object.freeze({
+    'dacha:dp3':'Живлення будинку',
+    'dacha:d2':'Головний роутер',
+    'dacha:d3p':'PlayStation 5 Pro',
+    'dacha:r3pw':'Додатковий роутер',
+    'home:po':'Квартира',
+    'solovky:d2':'Квартира',
+    'solovky:r2':'Роутер',
+    'naumenky:d2':'Роутер і телевізор'
+  });
+  function purposeLabel(d) {
+    const label=devicePurpose[activeEcoLocation+':'+d.id];
+    return label?'<span class="eco-device-purpose">'+textEscape(label)+'</span>':'';
+  }
   const fmtSoc = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });
   const pctLabel = value => Number.isFinite(value) ? fmtSoc.format(value) + '%' : '—';
   const wattsLabel = value => Number.isFinite(value) ? value + ' W' : '—';
@@ -515,13 +530,12 @@
     const size = capClass(d.capacityWh);
     const charge = level(d.pct);
     const capacity = niceWh(d.capacityWh);
-    const titleNote = 'Зарядна станція';
     return '<article class="eco-device eco-standalone ' + size + ' charge-' + charge + flowClass(d) +
       (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + d.name + ', заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-device-head"><div class="eco-device-ident">' +
       '<strong class="eco-device-name">' + d.name + '</strong>' +
-      '<span class="eco-device-model">' + titleNote + '</span></div>' + operationBadge(d) + '</div>' +
+      purposeLabel(d) + '</div>' + operationBadge(d) + '</div>' +
       '<div class="eco-battery"><span class="eco-mobile-charge-label">Заряд</span>' + chargeLabel(d,'eco-battery-percent') +
       '<span class="eco-battery-art" aria-hidden="true"><i style="width:' +
       (Number.isFinite(d.pct) ? d.pct : 0) + '%"></i></span></div>' +
@@ -537,7 +551,7 @@
     const cap = niceWh(d.capacityWh);
     return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-ocean-top"><div><span class="eco-ocean-overline">Домашня енергосистема</span>' +
-      '<h3>PowerOcean</h3><span class="eco-ocean-cap">' + d.batteryCount + (d.batteryCount === 1 ? ' акумулятор' : ' акумулятори') + ' · ' + cap + ' · інвертор ' + uk.format(d.inverterKw * 1000) + ' W' +
+      '<h3>PowerOcean</h3>' + purposeLabel(d) + '<span class="eco-ocean-cap">' + d.batteryCount + (d.batteryCount === 1 ? ' акумулятор' : ' акумулятори') + ' · ' + cap + ' · інвертор ' + uk.format(d.inverterKw * 1000) + ' W' +
       '</span></div>' + operationBadge(d) + '</div>' +
       '<div class="eco-ocean-body"><div class="eco-ocean-battery"><span class="eco-ocean-label">Акумулятор</span>' +
       '<div class="eco-battery">' + chargeLabel(d,'eco-battery-percent') + '</div>' +
@@ -564,7 +578,7 @@
       '" aria-label="' + main.name + ' із додатковою батареєю, ємність ' + niceWh(capacityWh) +
       ', загальний заряд ' + pctLabel(soc) + '">' +
       '<div class="eco-system-head"><div class="eco-system-title"><strong>' + main.name +
-      '</strong><span class="eco-system-tag" title="'+label+'"><span class="eco-addon-full">+ ' + label + '</span><span class="eco-addon-short">+ батарея</span></span></div>' +
+      '</strong><span class="eco-system-tag" title="'+label+'"><span class="eco-addon-full">+ ' + label + '</span><span class="eco-addon-short">+ батарея</span></span>' + purposeLabel(main) + '</div>' +
       '<div class="eco-system-total"><strong>' + niceWh(capacityWh) + '</strong>' + operationBadge(main) + '</div></div>' +
       '<div class="eco-system-combined-charge"><div class="eco-system-combined-heading">' +
       '<span class="eco-system-charge-label">Заряд усієї системи</span>' + chargeLabel(main,'eco-system-combined-percent','strong') +
@@ -598,7 +612,7 @@
       const addon=addons.get(d.id);
       if (liveMode && !Number.isFinite(d.pct)) {
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
-          '</strong><span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small>' +
+          '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small>' +
           (d.availability==='unsupported'?'EcoFlow API повертає 1006 · очікуємо сумісну інтеграцію':
           d.availability==='rate_limited'?'API тимчасово обмежує запити':
           d.availability==='not_listed'?'EcoFlow не повернув станцію у списку':
