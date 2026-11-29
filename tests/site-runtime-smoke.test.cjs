@@ -449,6 +449,20 @@ test('active EcoFlow flow is explicit on cards and disclosure uses unified chevr
  assert.match(css,/article\.flow-discharging\{\s*--charge:#f87171/);
 });
 
+test('EcoFlow cards use symmetric outlines and neutral idle colors',()=>{
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ const active=[...css.matchAll(/article\.flow-(?:charging|discharging)\{([^}]+)\}/g)];
+ assert.ok(active.length>=2);
+ for(const [,rule] of active){
+  assert.match(rule,/box-shadow:none/);
+  assert.doesNotMatch(rule,/border-left|box-shadow:inset/);
+ }
+ const idle=css.match(/article\.flow-idle\{([^}]+)\}/);
+ assert.ok(idle);
+ assert.match(idle[1],/--charge:#cbd5e1/);
+ assert.match(idle[1],/border-color:#40556e;box-shadow:none/);
+});
+
 test('EcoFlow is initially open in HTML and generator remains collapsed',()=>{
  assert.match(index,/id="eco-select-ecoflow"[^>]*aria-expanded="true"/);
  assert.doesNotMatch(index,/id="eco-tab-ecoflow"[^>]* hidden>/);

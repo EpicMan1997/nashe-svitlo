@@ -2350,11 +2350,11 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
    the percentage and filled width still represent actual capacity. */
 #ecoflow #eco-tab-ecoflow .eco-devices>article.flow-charging{
  --charge:#22c55e;--charge-muted:#14532d;border-color:#278650;
- box-shadow:inset 3px 0 0 #22c55e
+ box-shadow:none
 }
 #ecoflow #eco-tab-ecoflow .eco-devices>article.flow-discharging{
  --charge:#f87171;--charge-muted:#7f1d1d;border-color:#a33b48;
- box-shadow:inset 3px 0 0 #ef4444
+ box-shadow:none
 }
 #ecoflow #eco-tab-ecoflow .flow-charging .eco-operation-charging{
  color:#bbf7d0;background:#14532d;border-color:#31b66b;font-weight:800
@@ -2413,16 +2413,21 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow .eco-monitor-label{font-size:12px;font-weight:700;color:#a6bdd3}
 #ecoflow #eco-tab-ecoflow .eco-devices>article.flow-charging{
  --charge:#22c55e;--charge-muted:#14532d;background:linear-gradient(125deg,#164a36 0%,#163b35 48%,#192c3e 100%);
- border-color:#36bf72;box-shadow:inset 4px 0 0 #22c55e
+ border-color:#36bf72;box-shadow:none
 }
 #ecoflow #eco-tab-ecoflow .eco-devices>article.flow-discharging{
  --charge:#f87171;--charge-muted:#7f1d1d;background:linear-gradient(125deg,#502c36 0%,#3d2938 48%,#192c3e 100%);
- border-color:#e1606c;box-shadow:inset 4px 0 0 #ef4444
+ border-color:#e1606c;box-shadow:none
 }
 #ecoflow #eco-tab-ecoflow .flow-charging .eco-input-stat{background:#1c563f;border:1px solid #39865a}
 #ecoflow #eco-tab-ecoflow .flow-charging .eco-input-stat strong{color:#bbf7d0}
 #ecoflow #eco-tab-ecoflow .flow-discharging .eco-output-stat{background:#572d39;border:1px solid #97505a}
 #ecoflow #eco-tab-ecoflow .flow-discharging .eco-output-stat strong{color:#fecaca}
+/* Idle/holding is neutral; active flow alone drives the card's status color. */
+#ecoflow #eco-tab-ecoflow .eco-devices>article.flow-idle{
+ --charge:#cbd5e1;--charge-muted:#64748b;background:#19293d;
+ border-color:#40556e;box-shadow:none
+}
 #ecoflow #eco-tab-ecoflow .flow-idle .eco-operation-holding{background:#29394b;border-color:#586c81;color:#cbd5e1}
 #ecoflow #eco-tab-ecoflow .eco-api-unavailable{background:#19293d;box-shadow:none}
 .history-inline .change-comparison{grid-template-columns:minmax(0,1fr);gap:7px}
