@@ -253,6 +253,9 @@
     holding: { label: 'Підтримує заряд', sign: '•' },
     unknown: { label: 'Статус невідомий', sign: '?' }
   };
+  function flowClass(device) {
+    return device.lowLoad?' flow-idle':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
+  }
   function operationBadge(device) {
     const status = Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
@@ -513,7 +516,7 @@
     const charge = level(d.pct);
     const capacity = niceWh(d.capacityWh);
     const titleNote = 'Зарядна станція';
-    return '<article class="eco-device eco-standalone ' + size + ' charge-' + charge +
+    return '<article class="eco-device eco-standalone ' + size + ' charge-' + charge + flowClass(d) +
       (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + d.name + ', заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-device-head"><div class="eco-device-ident">' +
@@ -532,7 +535,7 @@
 
   function powerOceanView(d) {
     const cap = niceWh(d.capacityWh);
-    return '<article class="eco-powerocean charge-' + level(d.pct) + (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
+    return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-ocean-top"><div><span class="eco-ocean-overline">Домашня енергосистема</span>' +
       '<h3>PowerOcean</h3><span class="eco-ocean-cap">' + d.batteryCount + (d.batteryCount === 1 ? ' акумулятор' : ' акумулятори') + ' · ' + cap + ' · інвертор ' + uk.format(d.inverterKw * 1000) + ' W' +
       '</span></div>' + operationBadge(d) + '</div>' +
@@ -556,7 +559,7 @@
     const charge = level(soc);
     const detailKey = activeEcoLocation + ':' + main.id;
     const openDetails = expandedCards.has(detailKey) ? ' open' : '';
-    return '<article class="eco-system eco-system-paired eco-system-combined charge-' + charge +
+    return '<article class="eco-system eco-system-paired eco-system-combined charge-' + charge + flowClass(main) +
       (liveMode && !Number.isFinite(soc) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + main.name + ' із додатковою батареєю, ємність ' + niceWh(capacityWh) +
       ', загальний заряд ' + pctLabel(soc) + '">' +
@@ -571,7 +574,7 @@
       (liveMode && !Number.isFinite(soc) ? availabilityNote(main) : '') +
       energyStats(main, capacityWh, soc) +
       '<details class="eco-card-details" data-eco-card="' + detailKey + '"' + openDetails +
-      '><summary>Склад системи <span class="eco-card-chevron" aria-hidden="true">⌄</span></summary>' +
+      '><summary>Склад системи <span class="eco-card-chevron" aria-hidden="true"></span></summary>' +
       '<div class="eco-system-modules" aria-label="Склад системи">' +
       '<div class="eco-system-module"><span>Основна станція</span><strong>' +
       niceWh(main.capacityWh) + '</strong></div>' +

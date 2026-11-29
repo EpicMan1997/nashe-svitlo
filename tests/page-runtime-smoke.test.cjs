@@ -101,7 +101,7 @@ function runDashboard(customizePayload) {
       locations:Object.fromEntries(Object.keys(payload.locations).map(k=>[k,{name:k,recorded_days:0}]))
     }:payload})
   };
-  const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testUpdateCurrentPower=updateCurrentPower;})();');
+  const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testUpdateCurrentPower=updateCurrentPower;window.__testHistoryChangeDetails=historyChangeDetails;window.__testChangeComparison=changeComparison;})();');
   assert.notEqual(instrumented,source,'Expected dashboard closure for test hook');
   vm.runInNewContext(instrumented,context);
   return {node,tabs,siteViews,locations,payload,events,context,windowEvents,timers,document};
@@ -392,4 +392,24 @@ test('green countdown never extends through preliminary, stale or mismatched tom
  r.payload.locations.dacha.days[date]={date,status:'normal',outages:[['01:30','03:00']]};
  tick();
  assert.equal(r.node('powerRemaining').textContent,'Ще 4 год 13 хв');
+});
+
+test('history clearly identifies shifted endpoints, splits, cancellations and unknown data',async()=>{
+ const r=runDashboard();
+ await new Promise(setImmediate);
+ const d=r.context.window.__testHistoryChangeDetails;
+ const example={before:'06:00–08:30, 16:00–20:00',after:'06:00–09:00, 16:00–20:00'};
+ const html=d(example);
+ assert.match(html,/Увімкнення/);
+ assert.match(html,/08:30<\/span>.*→.*09:00/);
+ assert.match(html,/history-change-line worse/);
+ assert.doesNotMatch(html,/16:00|20:00/);
+ assert.match(r.context.window.__testChangeComparison(example),/\+30 хв без світла/);
+ const split=d({before:'06:00–10:00',after:'06:00–07:00, 08:00–10:00'});
+ assert.match(split,/Повернуто світло.*07:00–08:00/);
+ assert.match(split,/history-change-line better/);
+ assert.match(d({before:'без відключень',after:'23:30–24:00'}),/Додано відключення.*23:30–24:00/);
+ assert.match(d({before:'06:00–07:00',after:'без відключень'}),/Повернуто світло/);
+ assert.equal(d({before:'невідомо',after:'06:00–07:00'}),'');
+ assert.equal(d({before:'06:00–09:00, 08:00–10:00',after:'06:00–07:00'}),'');
 });

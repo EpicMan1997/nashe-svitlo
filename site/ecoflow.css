@@ -2336,3 +2336,61 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
  #ecoflow #eco-tab-ecoflow .eco-system-head{grid-template-columns:minmax(0,1fr);justify-items:start}
  #ecoflow #eco-tab-ecoflow .eco-system-total{justify-content:flex-start}
 }
+
+/* v78: one disclosure chevron style, obvious energy flow, and focused history diffs. */
+#ecoflow .eco-card-chevron{
+ flex:0 0 16px;width:16px;height:18px;display:inline-block;position:relative;
+ text-align:center;font:700 19px/18px system-ui;vertical-align:middle;
+ transform:none;transition:none;color:#b8cce3
+}
+#ecoflow .eco-card-chevron::before{content:"›";position:absolute;inset:0;transform-origin:center}
+#ecoflow .eco-card-details[open] .eco-card-chevron{transform:none}
+#ecoflow .eco-card-details[open] .eco-card-chevron::before{transform:rotate(90deg)}
+/* SOC retains its level color when idle. Active flow takes precedence;
+   the percentage and filled width still represent actual capacity. */
+#ecoflow #eco-tab-ecoflow .eco-devices>article.flow-charging{
+ --charge:#22c55e;--charge-muted:#14532d;border-color:#278650;
+ box-shadow:inset 3px 0 0 #22c55e
+}
+#ecoflow #eco-tab-ecoflow .eco-devices>article.flow-discharging{
+ --charge:#f87171;--charge-muted:#7f1d1d;border-color:#a33b48;
+ box-shadow:inset 3px 0 0 #ef4444
+}
+#ecoflow #eco-tab-ecoflow .flow-charging .eco-operation-charging{
+ color:#bbf7d0;background:#14532d;border-color:#31b66b;font-weight:800
+}
+#ecoflow #eco-tab-ecoflow .flow-discharging .eco-operation-discharging{
+ color:#fecaca;background:#681f2a;border-color:#f87171;font-weight:800
+}
+#ecoflow #eco-tab-ecoflow .flow-charging .eco-operation-icon{background:#22c55e30}
+#ecoflow #eco-tab-ecoflow .flow-discharging .eco-operation-icon{background:#ef444430}
+.history-inline .history-change-focus{grid-column:1/-1;display:grid;gap:5px;min-width:0}
+.history-inline .history-change-line{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;
+ padding:8px 10px;border:1px solid #465c76;border-radius:8px;background:#20334b
+}
+.history-inline .history-change-line.worse{border-color:#8c434d;background:#402830;color:#fda4af}
+.history-inline .history-change-line.better{border-color:#2b7258;background:#16372e;color:#86efac}
+.history-inline .history-change-label{font-size:12px;font-weight:750;color:inherit}
+.history-inline .history-change-line strong{
+ display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px;font-weight:850;
+ font-variant-numeric:tabular-nums;line-height:1.3
+}
+.history-inline .history-old-time{color:#b4c0d0;font-weight:650;text-decoration:line-through;text-decoration-thickness:1px}
+.history-inline .history-shift-arrow{color:inherit;font-size:17px;font-weight:850}
+.history-inline .history-new-time{color:inherit}
+.history-inline .history-change-line small{font-size:11px;color:inherit;font-weight:700}
+.history-inline .comparison-delta{justify-content:flex-start;padding:0 2px 2px;font-size:12px}
+.history-inline .comparison-after{background:#1b2e42;border-color:#49627c}
+.history-inline .comparison-after .comparison-head>span,.history-inline .comparison-after .comparison-head>b{color:#e3eefc}
+.history-inline .comparison-after .historic-range{background:#23394e;border-color:#456078}
+.history-inline .comparison-row{padding:7px 9px}
+.history-inline .comparison-head{margin-bottom:5px}
+.history-inline .yesterday-content .history-change-focus{margin-bottom:7px}
+@media(max-width:650px){
+ .history-inline .change-item{padding:10px}
+ .history-inline .change-comparison{gap:6px}
+ .history-inline .history-change-line{padding:7px 8px}
+ .history-inline .history-change-line strong{font-size:14px}
+ .history-inline .comparison-row{padding:6px 8px}
+}

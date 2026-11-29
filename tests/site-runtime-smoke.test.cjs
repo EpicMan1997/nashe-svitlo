@@ -428,3 +428,16 @@ test('mobile layout uses a complete two-column stat grid and keeps summary energ
  assert.match(m.get('eco-devices').innerHTML,/eco-addon-short/);
  assert.match(m.get('eco-devices').innerHTML,/eco-mobile-charge-label/);
 });
+
+test('active EcoFlow flow is explicit on cards and disclosure uses unified chevron',()=>{
+ const reading={'dacha:dp3':{socPercent:36.8,inputW:1494,outputW:0,operation:'charging'},'dacha:d2':{socPercent:80,inputW:0,outputW:200,operation:'discharging'}};
+ const m=mount({summary:()=>({mode:'worker',status:'live'}),statusFor:k=>reading[k]?'live':'waiting',reading:k=>reading[k]??null,subscribe(){},start(){}});
+ const html=m.get('eco-devices').innerHTML;
+ assert.match(html,/eco-system-combined charge-medium flow-charging/);
+ assert.match(html,/eco-standalone size-medium charge-high flow-discharging/);
+ assert.match(html,/class="eco-card-chevron" aria-hidden="true"><\/span>/);
+ assert.doesNotMatch(html,/eco-card-chevron[^>]*>⌄/);
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ assert.match(css,/article\.flow-charging\{\s*--charge:#22c55e/);
+ assert.match(css,/article\.flow-discharging\{\s*--charge:#f87171/);
+});
