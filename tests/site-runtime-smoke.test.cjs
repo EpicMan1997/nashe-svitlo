@@ -267,6 +267,19 @@ test('Delta 2 router load of 0 W is not incorrectly called maintaining charge',(
  assert.doesNotMatch(html,/Підтримує заряд/);
 });
 
+test('zero watts never produce an active red discharge card even with falling SOC or conflicting status',()=>{
+ const now=Date.now();
+ const readings={'dacha:d2':{socPercent:82,inputW:0,outputW:0,operation:'holding',updatedMs:now-600000}};
+ let notify=()=>{};
+ const m=mount({summary:()=>({status:'live'}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe:fn=>{notify=fn;},start(){}});
+ readings['dacha:d2']={socPercent:80,inputW:0,outputW:0,operation:'discharging',updatedMs:now};
+ notify();
+ const html=m.get('eco-devices').innerHTML;
+ assert.match(html,/charge-high flow-idle/);
+ assert.match(html,/Низьке навантаження/);
+ assert.doesNotMatch(html,/flow-discharging|Розряджається/);
+});
+
 test('no-op EcoFlow outage update does not replace stable station markup', () => {
   const m=mount();
   const el=m.get('eco-devices');
@@ -473,7 +486,8 @@ test('EcoFlow is initially open in HTML and generator remains collapsed',()=>{
 });
 
 test('system composition shows the actual station model and generator button is understated',()=>{
- const m=mount();
+ const reading={'dacha:dp3':{socPercent:60,inputW:0,outputW:100,operation:'discharging'}};
+ const m=mount({summary:()=>({status:'live'}),statusFor:k=>reading[k]?'live':'waiting',reading:k=>reading[k]??null,subscribe(){},start(){}});
  const html=m.get('eco-devices').innerHTML;
  assert.match(html, /class="eco-system-module"><span>DELTA Pro 3<\/span><strong>/);
  assert.doesNotMatch(html,/Основна станція/);

@@ -102,12 +102,12 @@
     const falling=idleWatts&&prev&&at>prev.at+5*60000&&at-prev.at<=3*3600000&&prev.soc-soc>=0.5;
     if (!prev||at>prev.at&&(soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
       rememberSoc(key,{soc,at});
-    if (falling&&['holding','unknown'].includes(state))
-      return {state:'discharging',inferred:true};
-    // The known Dacha DELTA 2 feeds a router and converter. 0 W alone
-    // is insufficient evidence that its charge is actually holding steady.
-    if (key==='dacha:d2'&&idleWatts&&state==='holding')
-      return {state:'unknown',inferred:false,lowLoad:true};
+    if (idleWatts) {
+      // Zero reported watts cannot establish active battery discharge. A falling SOC
+      // can indicate unmetered low load, but must not make the card red.
+      const lowLoad=key==='dacha:d2'||falling;
+      return {state:'holding',inferred:false,lowLoad};
+    }
     return {state,inferred:false};
   }
   function applyReadings() {
