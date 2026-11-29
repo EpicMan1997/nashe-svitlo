@@ -576,7 +576,7 @@
       '<details class="eco-card-details" data-eco-card="' + detailKey + '"' + openDetails +
       '><summary>Склад системи <span class="eco-card-chevron" aria-hidden="true"></span></summary>' +
       '<div class="eco-system-modules" aria-label="Склад системи">' +
-      '<div class="eco-system-module"><span>Основна станція</span><strong>' +
+      '<div class="eco-system-module"><span>' + textEscape(main.name) + '</span><strong>' +
       niceWh(main.capacityWh) + '</strong></div>' +
       '<div class="eco-system-module"><span>' + label + '</span><strong>' +
       niceWh(addon.capacityWh) + '</strong></div></div>' +

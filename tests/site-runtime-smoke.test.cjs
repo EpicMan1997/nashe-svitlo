@@ -457,3 +457,12 @@ test('EcoFlow is initially open in HTML and generator remains collapsed',()=>{
  assert.match(css,/#ecoflow #eco-select-generator\{margin-left:auto\}/);
  assert.match(css,/flow-charging\{\s*--charge:#22c55e;--charge-muted:#14532d;background:linear-gradient/);
 });
+
+test('system composition shows the actual station model and generator button is understated',()=>{
+ const m=mount();
+ const html=m.get('eco-devices').innerHTML;
+ assert.match(html, /class="eco-system-module"><span>DELTA Pro 3<\/span><strong>/);
+ assert.doesNotMatch(html,/Основна станція/);
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ assert.match(css,/#ecoflow #eco-select-generator\{background:#19283b;border-color:#344b63;color:#b8cbe0\}/);
+});

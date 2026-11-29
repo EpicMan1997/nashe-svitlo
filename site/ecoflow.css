@@ -2402,9 +2402,9 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow>.eco-power-tabs>.eco-power-tab[hidden]{display:none!important}
 #ecoflow #eco-select-generator{margin-left:auto}
 #ecoflow #eco-select-ecoflow{background:#1e3b50;border-color:#4e7891;color:#e4f5ff}
-#ecoflow #eco-select-generator{background:#3a3023;border-color:#79613b;color:#f5d9a4}
+#ecoflow #eco-select-generator{background:#19283b;border-color:#344b63;color:#b8cbe0}
 #ecoflow #eco-select-ecoflow.is-active{background:#315b76;border-color:#82b2d1}
-#ecoflow #eco-select-generator.is-active{background:#624a29;border-color:#c5a568}
+#ecoflow #eco-select-generator.is-active{background:#315b76;border-color:#82b2d1;color:#e4f5ff}
 #ecoflow .eco-panel-chevron,.history-inline .history-full-chevron{display:inline-block;flex:0 0 15px;width:15px;text-align:center;font:700 20px/18px system-ui}
 #ecoflow .eco-panel-chevron::before,.history-inline .history-full-chevron::before{content:"›";display:block}
 #ecoflow [aria-expanded="true"]>.eco-panel-chevron::before,.history-inline .history-full[open]>summary>.history-full-chevron::before{transform:rotate(90deg)}
