@@ -14,7 +14,10 @@
   const MAX_AGE_MS = 30000;
   const PUBLISHED_MAX_AGE_MS = 25 * 60 * 1000;
   const WORKER_MAX_AGE_MS = 150000;
-  const WORKER_KEYS = ['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
+  const OFFICIAL_KEYS = ['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
+  const WORKER_KEYS = [...OFFICIAL_KEYS,'dacha:d3p','dacha:r3pw','home:po','solovky:r2'];
+  const readingAge = value => value?.source==='private-mqtt'?240000:WORKER_MAX_AGE_MS;
+  let mqttEnabled=false;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
   let workerReadings = new Map(), fallbackReadings = new Map();
@@ -74,6 +77,7 @@
     if (stamp === null) return null;
     const result = {
       updatedMs: stamp,
+      source: ['private-mqtt','official-api'].includes(raw.source)?raw.source:null,
       socPercent: number(raw.socPercent, 0, 100),
       inputW: number(raw.inputW, 0, 20000),
       outputW: number(raw.outputW, 0, 20000),
@@ -94,7 +98,7 @@
       Date.now() >= reading.updatedMs - 60000);
   }
   function workerFresh(value) {
-    return Boolean(value && Date.now()-value.updatedMs<=WORKER_MAX_AGE_MS && Date.now()>=value.updatedMs-60000);
+    return Boolean(value && Date.now()-value.updatedMs<=readingAge(value) && Date.now()>=value.updatedMs-60000);
   }
   function fallbackFresh(value) {
     return Boolean(value && Date.now()-value.updatedMs<=PUBLISHED_MAX_AGE_MS && Date.now()>=value.updatedMs-60000);
@@ -120,7 +124,7 @@
   }
   function summary() {
     const present = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
-    return { status, mode, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
+    return { status, mode, mqttEnabled, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
       unassigned: [...unassigned], checking: pollActive, nextCheckMs, checkStartedMs, checkFinishedMs, checkResult, checkId, resultUntilMs };
   }
   function refreshStatus() {
@@ -138,6 +142,7 @@
     if(!enabled||!raw||raw.version!==1||raw.mode!==(source==='worker'?'worker-poll':'scheduled')||!raw.devices||typeof raw.devices!=='object'||Array.isArray(raw.devices))return false;
     const emitted=isoTime(raw.emittedAt), primary=source==='worker', maxAge=primary?WORKER_MAX_AGE_MS:PUBLISHED_MAX_AGE_MS;
     if(emitted===null||Date.now()-emitted>maxAge||emitted<(primary?workerFrameMs:fallbackFrameMs)||raw.connection==='unavailable')return false;
+    if(primary)mqttEnabled=raw.mqttEnabled===true;
     const signature=JSON.stringify(raw);
     if(signature===(primary?workerSignature:fallbackSignature))return Object.entries(raw.devices).some(([key,value])=>(primary?WORKER_KEYS.includes(key):KNOWN.has(key))&&normaliseReading(value,emitted)?.socPercent!=null);
     const next=new Map(primary?workerReadings:fallbackReadings);
@@ -145,7 +150,7 @@
     for(const [key,entry] of Object.entries(raw.devices)){
       if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key)))continue;
       const value=normaliseReading(entry,emitted);
-      if(!value||value.socPercent===null||Date.now()-value.updatedMs>maxAge||value.updatedMs>emitted+60000)continue;
+      if(!value||value.socPercent===null||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
       if(!next.has(key)||next.get(key).updatedMs<=value.updatedMs)next.set(key,value);
       usable++;
     }
@@ -202,7 +207,7 @@
       if(response.ok)primaryOk=acceptWorkerFrame(await response.json(),'worker');
     }catch(_){}
     lastError=primaryOk?null:'worker-unavailable';
-    if(!primaryOk||WORKER_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
+    if(!primaryOk||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
       try{
         const options={cache:'no-store',credentials:'omit'};
         if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')options.signal=AbortSignal.timeout(10000);

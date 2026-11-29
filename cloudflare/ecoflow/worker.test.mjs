@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -51,4 +51,31 @@ test('Cloudflare-compatible transport never follows redirects or forwards creden
  await assert.rejects(requestApi(env,'/iot-open/sign/device/list'),{message:'api_code_1000'});
  globalThis.fetch=async()=>new Response(JSON.stringify({code:0,data:[]}),{status:200});
  assert.deepEqual(await requestApi(env,'/iot-open/sign/device/list'),[]);
+});
+
+test('MQTT primary per station, official fallback, partial data and stale timestamps',()=>{
+ const now=Date.now(),stamp=new Date(now-2000).toISOString(),old=new Date(now-250000).toISOString();
+ const full=(soc,updatedAt=stamp)=>({socPercent:soc,inputW:0,outputW:20,updatedAt,secret:'never'});
+ const f=mergeSources({devices:{'dacha:dp3':full(70),'dacha:d2':{socPercent:80,updatedAt:stamp},'dacha:d3p':full(77),'dacha:r3pw':full(100,old),'solovky:r2':{socPercent:80,updatedAt:stamp},'unknown:device':full(2)}},{devices:{'dacha:dp3':full(30),'dacha:d2':full(82)}},now);
+ assert.equal(f.devices['dacha:dp3'].source,'private-mqtt');
+ assert.equal(f.devices['dacha:dp3'].socPercent,70);
+ assert.equal(f.devices['dacha:d2'].source,'official-api');
+ assert.equal(f.devices['dacha:d3p'].socPercent,77);
+ assert.equal(f.devices['solovky:r2'].outputW,undefined);
+ assert.equal(f.devices['solovky:r2'].updatedAt,stamp);
+ assert.equal(f.devices['dacha:r3pw'],undefined);
+ assert.equal(f.devices['unknown:device'],undefined);
+ assert.equal(f.devices['dacha:dp3'].secret,undefined);
+});
+test('configured gateway reads protected MQTT cache before official API',async t=>{
+ const prev=globalThis.fetch;t.after(()=>{globalThis.fetch=prev;});
+ const stamp=new Date().toISOString();let calls=0;
+ globalThis.fetch=async(url,opts)=>{
+  calls++;assert.match(String(url),/nashe-svitlo-private/);assert.equal(opts.headers.Authorization,'Bearer '+'x'.repeat(40));assert.equal(opts.redirect,'manual');
+  return Response.json({version:1,mode:'private-mqtt',devices:Object.fromEntries(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2','dacha:d3p'].map(k=>[k,{socPercent:80,inputW:0,outputW:0,updatedAt:stamp}]))});
+ };
+ const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v);}};
+ const gate=new TelemetryGate({storage},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)});
+ const f=await (await gate.fetch(new Request('https://internal/snapshot'))).json();
+ assert.equal(calls,1);assert.equal(f.devices['dacha:d3p'].source,'private-mqtt');assert.equal(f.mqttEnabled,true);
 });

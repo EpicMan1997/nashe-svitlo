@@ -130,12 +130,79 @@ async function collect(env){
   frame.connection=Object.keys(frame.devices).length?'ok':'unavailable';
   return {frame,problem:problem??(Object.keys(frame.devices).length<4?'incomplete_devices':null)};
 }
+const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
+const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
+const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
+const PRIVATE_AGE=240000,OFFICIAL_AGE=150000;
+const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
+function safeReading(raw,source,now,key){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const at=Date.parse(raw.updatedAt),age=source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE;
+ if(!Number.isFinite(at)||at>now||now-at>age||!validNumber(raw.socPercent,'socPercent'))return null;
+ const r={socPercent:raw.socPercent,updatedAt:new Date(at).toISOString(),source};
+ for(const k of ['inputW','outputW','runtimeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
+ if(key==='home:po'){
+  // Preserve the semantics of grid import and house consumption; no invented battery watts.
+  if(typeof raw.gridW==='number'&&Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000)r.inputW=Math.max(0,raw.gridW);
+  if(typeof raw.homeW==='number'&&Number.isFinite(raw.homeW)&&raw.homeW>=0&&raw.homeW<=30000)r.outputW=raw.homeW;
+ }
+ const i=r.inputW,o=r.outputW;
+ r.operation=i===0&&o===0?'holding':i>0&&o===0?'charging':i===0&&o>0?'discharging':'unknown';
+ if(key==='home:po')r.operation='unknown';
+ return r;
+}
+export function mergeSources(privateFrame,officialFrame,now=Date.now()){
+ const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
+ for(const key of STATIONS){
+  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
+  const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
+  // Prefer one coherent MQTT measurement; use an entire official reading only if
+  // MQTT is missing or incomplete and official has the required fields.
+  const value=COMPLETE(p)?p:COMPLETE(o)?o:p??o;
+  if(value){frame.devices[key]=value;frame.availability[key]='readable';}
+  else frame.availability[key]=OFFICIAL_KEYS.includes(key)?(officialFrame?.availability?.[key]??'unavailable'):'unavailable';
+ }
+ frame.connection=Object.keys(frame.devices).length?'ok':'unavailable';
+ return frame;
+}
+async function privateSnapshot(env){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const res=await fetch(PRIVATE_URL,{method:'GET',headers:{Authorization:'Bearer '+env.PRIVATE_MQTT_TOKEN},redirect:'manual',signal:controller.signal});
+  if(!res.ok)throw new ApiError('private_http_'+res.status);
+  const frame=await res.json();
+  if(frame?.version!==1||frame.mode!=='private-mqtt'||!frame.devices||typeof frame.devices!=='object'||Array.isArray(frame.devices))throw new ApiError('private_invalid_data');
+  return frame;
+ }catch(e){throw e instanceof ApiError?e:new ApiError('private_unavailable');}
+ finally{clearTimeout(timer);}
+}
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});}
 export class TelemetryGate {
   constructor(state,env){this.state=state;this.env=env;this.inFlight=null;}
   async refresh(){
     const prior=await this.state.storage.get('state')??{};
     if(Date.now()<(prior.nextAt??0)&&!(prior.problem==='network'&&!prior.transportVersion))return prior;
+    if(typeof this.env.PRIVATE_MQTT_TOKEN==='string'&&this.env.PRIVATE_MQTT_TOKEN.length>=32){
+      const now=Date.now();
+      await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:now+MIN_MS});
+      let mqtt=null,problem=null,official=prior.officialFrame??prior.frame??null;
+      // A prior merged frame is never reclassified as official.
+      if(official?.mqttEnabled)official=null;
+      try{mqtt=await privateSnapshot(this.env);}catch(e){problem=e.kind??'private_unavailable';}
+      let officialNextAt=prior.officialNextAt??0,officialDelay=prior.officialDelay??MIN_MS;
+      const needsOfficial=OFFICIAL_KEYS.some(k=>!COMPLETE(safeReading(mqtt?.devices?.[k],'private-mqtt',Date.now(),k)));
+      if(needsOfficial&&Date.now()>=officialNextAt){
+        try{const r=await collect(this.env);if(r.frame.connection==='ok')official=r.frame;
+          officialDelay=r.problem?Math.min(MAX_MS,Math.max(MIN_MS*2,officialDelay*2)):MIN_MS;
+          if(r.problem)problem=problem??r.problem;
+        }catch(e){problem=problem??e.kind??'api_error';officialDelay=Math.min(MAX_MS,Math.max(MIN_MS*2,officialDelay*2));}
+        officialNextAt=Date.now()+officialDelay;
+      }
+      const frame=mergeSources(mqtt,official,Date.now());
+      if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
+      const next={frame,problem,delay:MIN_MS,nextAt:Date.now()+MIN_MS,transportVersion:2,officialFrame:official,officialNextAt,officialDelay};
+      await this.state.storage.put('state',next);return next;
+    }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
     await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:Date.now()+MIN_MS});
     let frame=prior.frame??null,problem=null;

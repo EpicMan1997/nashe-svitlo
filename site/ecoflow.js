@@ -52,7 +52,7 @@
   const monitoredKeys = new Set(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2']);
   function monitoredDevices(key, devices) {
     const active = new Set(devices.filter(d => d.type !== 'battery' &&
-      (monitoredKeys.has(key+':'+d.id) || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)))
+      (monitoredKeys.has(key+':'+d.id) || live?.summary?.()?.mqttEnabled===true || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)))
       .map(d => d.id));
     return devices.filter(d => active.has(d.id) || (d.type === 'battery' && active.has(d.parentId)));
   }
@@ -197,7 +197,7 @@
       ? ('API · ' + liveHere + '/' + devicesHere.length + ' · ' + hhmm)
       : mode === 'live' ? ('Live · ' + liveHere + '/' + devicesHere.length + ' станцій')
       : labels[mode] || 'Немає зв’язку');
-    if(workerMode&&liveHere)element.title=primaryHere?'Cloudflare: опитування EcoFlow API приблизно раз на хвилину; час найстарішого показника в локації. Відлік 20 с починається після результату перевірки. Нові дані не гарантовані. Не MQTT.' : 'Резервні дані GitHub Actions; Cloudflare недоступний для цієї локації.';
+    if(workerMode&&liveHere)element.title=primaryHere?(summary?.mqttEnabled?'Cloudflare: Private MQTT кожні 2 хвилини; Official API резервний. Відлік показує наступну перевірку кешу, не нове вимірювання.':'Cloudflare: опитування EcoFlow API приблизно раз на хвилину; час найстарішого показника в локації. Відлік 20 с починається після результату перевірки.') : 'Резервні дані GitHub Actions; Cloudflare недоступний для цієї локації.';
     const markup=nextStatusHtml+((workerMode||summary?.mode==='published')&&devicesHere.length?' <span class="eco-poll-timer" aria-hidden="true"></span>':'');
     if(element.dataset.ecoStatusMarkup!==markup){element.innerHTML=markup;element.dataset.ecoStatusMarkup=markup;}
     renderPollIndicator();

@@ -308,3 +308,13 @@ test('poll subscribers see start and end even for unchanged fast snapshot',async
  assert.equal(f.api.summary().checkFinishedMs,f.now());
  assert.equal(f.timerCount(),1);
 });
+
+test('worker frame accepts new MQTT stations and keeps partial watts missing',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'dacha:d3p':{socPercent:77,inputW:0,outputW:0,source:'private-mqtt'},'solovky:r2':{socPercent:80,source:'private-mqtt'}},availability:{'dacha:d3p':'readable','solovky:r2':'readable'}})}:{ok:false});
+ await f.api.start();
+ assert.equal(f.api.summary().mqttEnabled,true);
+ assert.equal(f.api.reading('dacha:d3p').socPercent,77);
+ assert.equal(f.api.reading('solovky:r2').inputW,null);
+});
