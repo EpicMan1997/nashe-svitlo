@@ -307,13 +307,22 @@ test('paired battery details start collapsed, can expand and survive location sw
 test('static generator tab stays available only for dacha and has no calculator controls', () => {
   const m=mount();
   assert.equal(m.get('eco-select-generator').hidden,false);
+  assert.equal(m.get('eco-tab-ecoflow').hidden,true);
+  assert.equal(m.get('eco-tab-generator').hidden,true);
+  m.get('eco-select-ecoflow').listeners.click();
+  assert.equal(m.get('eco-tab-ecoflow').hidden,false);
+  assert.equal(m.get('eco-select-ecoflow').getAttribute('aria-expanded'),'true');
   m.get('eco-select-generator').listeners.click();
   assert.equal(m.get('eco-tab-generator').hidden,false);
   assert.equal(m.get('eco-tab-ecoflow').hidden,true);
   m.events['svitlo:location-change']({detail:{id:'home'}});
   assert.equal(m.get('eco-select-generator').hidden,true);
   assert.equal(m.get('eco-tab-generator').hidden,true);
+  assert.equal(m.get('eco-tab-ecoflow').hidden,true);
+  m.get('eco-select-ecoflow').listeners.click();
   assert.equal(m.get('eco-tab-ecoflow').hidden,false);
+  m.get('eco-select-ecoflow').listeners.click();
+  assert.equal(m.get('eco-tab-ecoflow').hidden,true);
 });
 
 test('charging without output hides capped runtime while preserving measured zero watts',()=>{
@@ -440,4 +449,12 @@ test('active EcoFlow flow is explicit on cards and disclosure uses unified chevr
  const css=fs.readFileSync('site/ecoflow.css','utf8');
  assert.match(css,/article\.flow-charging\{\s*--charge:#22c55e/);
  assert.match(css,/article\.flow-discharging\{\s*--charge:#f87171/);
+});
+
+test('collapsed backup controls have accessible initial state and mobile flow accents',()=>{
+ assert.match(index,/id="eco-select-ecoflow"[^>]*aria-expanded="false"/);
+ assert.match(index,/id="eco-tab-ecoflow"[^>]* hidden>/);
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ assert.match(css,/#ecoflow #eco-select-generator\{margin-left:auto\}/);
+ assert.match(css,/flow-charging\{\s*--charge:#22c55e;--charge-muted:#14532d;background:linear-gradient/);
 });

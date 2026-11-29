@@ -257,7 +257,7 @@
     return device.lowLoad?' flow-idle':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
   }
   function operationBadge(device) {
-    const status = Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
+    const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
@@ -457,8 +457,8 @@
 
   function energyStats(d, capWh, pct) {
     const output = d.outputW;
-    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat"><span>Вхід</span>' + powerReading(d,'in') + '</div>':'') +
-      (Number.isFinite(output)?'<div class="eco-device-stat"><span>Вихід</span>' + powerReading(d,'out') + '</div>':'') +
+    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span>Вхід</span>' + powerReading(d,'in') + '</div>':'') +
+      (Number.isFinite(output)?'<div class="eco-device-stat eco-output-stat"><span>Вихід</span>' + powerReading(d,'out') + '</div>':'') +
       autonomyCards(d,capWh,pct);
     return stats?'<div class="eco-device-stats eco-common-stats">'+stats+'</div>':'';
   }
@@ -760,22 +760,22 @@
     });
   }
 
-  let backupTab = 'ecoflow';
+  let backupTab = null;
   function selectBackupTab(name) {
     const generatorAvailable = activeEcoLocation === 'dacha';
-    backupTab = generatorAvailable && name === 'generator' ? 'generator' : 'ecoflow';
+    backupTab = name === 'ecoflow' ? 'ecoflow' : generatorAvailable && name === 'generator' ? 'generator' : null;
     root.classList.toggle('is-generator-tab', backupTab === 'generator');
     $('eco-section-title').textContent = backupTab === 'generator' ? 'Генератор' : 'EcoFlow';
     $('eco-tab-ecoflow').hidden = backupTab !== 'ecoflow';
     $('eco-tab-generator').hidden = backupTab !== 'generator';
     ['ecoflow', 'generator'].forEach(tab => {
       const button = $('eco-select-' + tab);
-      button.setAttribute('aria-selected', String(backupTab === tab));
+      button.setAttribute('aria-expanded', String(backupTab === tab));
       button.classList.toggle('is-active', backupTab === tab);
     });
   }
   ['ecoflow', 'generator'].forEach(tab => {
-    $('eco-select-' + tab).addEventListener('click', () => selectBackupTab(tab));
+    $('eco-select-' + tab).addEventListener('click', () => selectBackupTab(backupTab === tab ? null : tab));
   });
 
   function renderSolar(place) {
@@ -833,7 +833,7 @@
     $('eco-location-summary').hidden = empty || systems.length < 2;
     $('eco-overview-details').hidden = true;
     // Dacha has EcoFlow stations again; keep Generator as a separate selectable tab.
-    if (!refreshOnly) selectBackupTab('ecoflow');
+    if (!refreshOnly) selectBackupTab(null);
     $('eco-selected-location').textContent = place.name;
     $('eco-space-name').textContent = place.space;
     $('eco-count').textContent = String(packs.length);

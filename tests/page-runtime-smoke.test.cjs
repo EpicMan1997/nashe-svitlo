@@ -413,3 +413,17 @@ test('history clearly identifies shifted endpoints, splits, cancellations and un
  assert.equal(d({before:'невідомо',after:'06:00–07:00'}),'');
  assert.equal(d({before:'06:00–09:00, 08:00–10:00',after:'06:00–07:00'}),'');
 });
+
+test('new history highlights exact changes and keeps full schedules optional',async()=>{
+ const r=runDashboard();await new Promise(setImmediate);
+ const compare=r.context.window.__testChangeComparison;
+ const html=compare({before:'06:00–08:30, 16:00–20:00',after:'06:00–09:00, 16:00–20:00'});
+ assert.match(html,/history-impact worse.*\+30 хв без світла/);
+ assert.match(html,/6 год 30 хв.*→.*7 год/);
+ assert.match(html,/<details class="history-full"[^>]*><summary>Повне порівняння/);
+ assert.ok(html.indexOf('Увімкнення')<html.indexOf('Повне порівняння'));
+ assert.ok(html.indexOf('16:00')>html.indexOf('Повне порівняння'));
+ const unknown=compare({before:'невідомо',after:'06:00–07:00'});
+ assert.doesNotMatch(unknown,/history-impact|<details class="history-full"/);
+ assert.match(unknown,/Стало/);
+});

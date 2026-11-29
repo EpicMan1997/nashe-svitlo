@@ -466,7 +466,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 @media(max-width:430px){.season-extra-kpis{gap:7px}}
 @media(max-width:700px){.season-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:430px){.season-panel{padding:12px}.season-location{padding:11px}.season-kpis{gap:7px}.season-kpi{padding:9px}.season-kpi strong{font-size:16px}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=78">
+</style><link rel="stylesheet" href="./ecoflow.css?v=79">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
   <div class="view-switch">
@@ -481,15 +481,13 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 
 
 <div class="layout" id="scheduleLayout" role="region" aria-label="Графік відключень"><section class="card schedule-card"><div id="display"></div><aside class="history history-inline"><details class="changes" id="changes"><summary><span class="changes-header"><strong>Зміни графіка <span class="count-control" id="changeCountControl"><span class="change-count" id="changeDailyCount" role="button" tabindex="0" aria-label="Кількість змін графіка за вибрану добу" aria-describedby="dailyCountTooltip">0</span><span class="count-tooltip" id="dailyCountTooltip" role="tooltip">Кількість змін графіка за вибрану добу (публікація першого графіка не враховується)</span></span></strong></span><span class="changes-arrow" aria-hidden="true"></span></summary><div class="changes-content"><div id="latest"></div><details id="more" class="older"><summary><span class="yesterday-summary-label"><span id="previousTitle">Зміни і графік вчора</span><span class="yesterday-summary-short" id="yesterdayShort"><b class="yesterday-count zero" id="yesterdayCount">0</b> <span id="yesterdayCountWord">змін</span> · <span id="yesterdayOutageTotal">—</span></span></span><span class="archive-arrow" aria-hidden="true"></span></summary><div id="older"></div></details></div></details></aside><div id="scheduleDetailsHost"></div></section></div><section class="eco-shell" id="ecoflow" aria-labelledby="eco-title">
-  <div class="eco-head">
-    <h2 class="eco-title" id="eco-title"><span class="eco-title-icon eco-title-monogram" aria-hidden="true"><svg viewBox="0 0 40 40" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 8V32" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/><path d="M14 8H29M14 32H29" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/><path d="M14 20H26" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/></svg></span><span id="eco-section-title">EcoFlow</span></h2>
-    <span class="eco-status" role="status" title="Очікуємо реальні показники EcoFlow API"><i aria-hidden="true"></i>API · очікуємо дані</span>
+  <h2 class="eco-title" id="eco-title"><span class="eco-title-icon eco-title-monogram" aria-hidden="true"><svg viewBox="0 0 40 40" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 8V32" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/><path d="M14 8H29M14 32H29" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/><path d="M14 20H26" stroke="currentColor" stroke-width="5.8" stroke-linecap="square"/></svg></span><span id="eco-section-title">EcoFlow</span></h2>
+  <div class="eco-power-tabs" role="group" aria-label="Джерела резервного живлення">
+    <button class="eco-power-tab" id="eco-select-ecoflow" type="button" data-eco-panel="ecoflow" aria-expanded="false" aria-controls="eco-tab-ecoflow"><span>EcoFlow</span><span class="eco-panel-chevron" aria-hidden="true"></span></button>
+    <button class="eco-power-tab" id="eco-select-generator" type="button" data-eco-panel="generator" aria-expanded="false" aria-controls="eco-tab-generator" hidden><span>Генератор</span><span class="eco-panel-chevron" aria-hidden="true"></span></button>
   </div>
-  <div class="eco-power-tabs" role="tablist" aria-label="Джерело резервного живлення">
-    <button class="eco-power-tab" id="eco-select-ecoflow" type="button" data-eco-panel="ecoflow" role="tab" aria-selected="true" aria-controls="eco-tab-ecoflow">EcoFlow</button>
-    <button class="eco-power-tab" id="eco-select-generator" type="button" data-eco-panel="generator" role="tab" aria-selected="false" aria-controls="eco-tab-generator" hidden>Генератор</button>
-  </div>
-  <div id="eco-tab-ecoflow" role="tabpanel" aria-labelledby="eco-select-ecoflow">
+  <div id="eco-tab-ecoflow" role="region" aria-labelledby="eco-select-ecoflow" hidden>
+    <div class="eco-head"><span class="eco-monitor-label">Моніторинг</span><span class="eco-status" role="status" title="Очікуємо реальні показники EcoFlow API"><i aria-hidden="true"></i>API · очікуємо дані</span></div>
   <div class="eco-context" hidden aria-label="Прив'язка локації до EcoFlow Space">
     <div class="eco-context-item eco-context-location"><span class="eco-context-caption">Локація</span><strong id="eco-selected-location">Дача</strong></div>
     <span class="eco-context-arrow" aria-hidden="true">→</span>
@@ -547,7 +545,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     </div>
   </section>
   </div>
-  <div id="eco-tab-generator" class="eco-generator-tab" role="tabpanel" aria-labelledby="eco-select-generator" hidden>
+  <div id="eco-tab-generator" class="eco-generator-tab" role="region" aria-labelledby="eco-select-generator" hidden>
     <article class="eco-generator eco-generator-compact">
       <div class="eco-generator-header">
         <div><span class="eco-generator-kicker">Генератор · Дача</span>
@@ -877,17 +875,18 @@ function comparisonRow(title,type,value,amount){
   '<div class="comparison-head"><span>'+title+'</span><b>'+hoursAndMinutes(amount)+' <small>без світла</small></b></div>'+
   '<div class="comparison-intervals">'+historyIntervalBadges(value)+'</div></div>';
 }
-function changeComparison(parts){
+function changeComparison(parts,key=''){
  const before=historicOutageMinutes(parts.before),after=historicOutageMinutes(parts.after);
  const diff=Number.isFinite(before)&&Number.isFinite(after)?after-before:null;
+ const focus=historyChangeDetails(parts);
  const delta=diff===null?'':diff===0?'Тривалість без змін':
   (diff>0?'+':'−')+(Math.abs(diff)<60?Math.abs(diff)+' хв':hoursAndMinutes(Math.abs(diff)))+' без світла';
+ const full=comparisonRow('Було','before',parts.before||'немає даних',before)+comparisonRow('Стало','after',parts.after,after);
  return '<div class="change-comparison">'+
-  historyChangeDetails(parts)+
-  (delta?'<div class="comparison-delta '+(diff===null||diff===0?'neutral':diff>0?'worse':'better')+'">'+
-   (diff===0?'=':diff<0?'↓':'↑')+' '+delta+'</div>':'')+
-  comparisonRow('Було','before',parts.before||'немає даних',before)+
-  comparisonRow('Стало','after',parts.after,after)+
+  (delta?'<div class="history-impact '+(diff===0?'neutral':diff>0?'worse':'better')+'"><strong>'+delta+'</strong>'+
+    '<span>'+hoursAndMinutes(before)+' <span aria-hidden="true">→</span> '+hoursAndMinutes(after)+'</span></div>':'')+
+  focus+
+  (focus?'<details class="history-full" data-history-key="'+esc(key)+'"><summary>Повне порівняння<span class="history-full-chevron" aria-hidden="true"></span></summary><div class="history-full-grid">'+full+'</div></details>':full)+
   '</div>';
 }
 function eventCard(item){
@@ -896,7 +895,7 @@ function eventCard(item){
  return '<div class="change-item '+(changed?'change-edited':'change-published')+'">'+
   '<div class="change-top"><span class="change-time">'+(t?'Виявлено '+esc(t):'Час невідомий')+'</span>'+
    '<span class="change-type">'+(changed?'Зміна':preliminary?'Попередні дані':'Публікація')+'</span></div>'+
-  (changed?changeComparison(parts):'<div class="change-initial">'+historyIntervalBadges(parts.after)+'</div>')+
+  (changed?changeComparison(parts,locationId+'|'+item.date+'|'+item.at+'|'+parts.after):'<div class="change-initial">'+historyIntervalBadges(parts.after)+'</div>')+
   (evidence?'<div class="change-sources">'+evidence+'</div>':'')+
  '</div>';
 }
@@ -905,9 +904,7 @@ function compactYesterdayCard(item){
  return '<div class="yesterday-item">'+
   '<span class="yesterday-clock">'+esc(time||'--:--')+'</span>'+
   '<div class="yesterday-content">'+
-   historyChangeDetails(p)+
-   '<div class="yesterday-before"><span>Було</span>'+formatEventRanges(p.before||'невідомо')+'</div>'+
-   '<div class="yesterday-after"><span>Стало</span>'+formatEventRanges(p.after)+'</div>'+
+   changeComparison(p,locationId+'|'+item.date+'|'+item.at+'|'+p.after)+
    (source?'<div class="yesterday-source"><i style="background:'+sourcePalette[source.name]+'"></i>'+esc(source.name)+'</div>':'')+
   '</div></div>';
 }
@@ -918,6 +915,7 @@ function eventDetectedDate(item){
  return parts.year+'-'+parts.month+'-'+parts.day;
 }
 function events(){
+ const openComparisons=new Set(Array.from(document.querySelectorAll('details.history-full[open]')).map(n=>n.dataset.historyKey));
  const current=now();
  const day=tab==='today'?current.iso:tomorrow(current.iso);
  const loc=activeLocation();
@@ -970,6 +968,7 @@ function events(){
   '</div>'+
   (history.length?'<div class="yesterday-list">'+history.map(compactYesterdayCard).join('')+'</div>':'');
  $('more').hidden=false;
+ for(const n of document.querySelectorAll('details.history-full'))if(openComparisons.has(n.dataset.historyKey))n.open=true;
 }
 function minutesAgo(totalSeconds){
  const v=Math.max(0,Math.floor(totalSeconds));
@@ -1366,4 +1365,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=78" defer></script><script src="./ecoflow.js?v=78" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=79" defer></script><script src="./ecoflow.js?v=79" defer></script></html>

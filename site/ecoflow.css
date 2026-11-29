@@ -2394,3 +2394,75 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
  .history-inline .history-change-line strong{font-size:14px}
  .history-inline .comparison-row{padding:6px 8px}
 }
+
+/* v79: collapsed backup controls and compact, change-first history. */
+#ecoflow>.eco-title{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#ecoflow>.eco-power-tabs{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0}
+#ecoflow>.eco-power-tabs>.eco-power-tab{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;min-width:0;max-width:100%;padding:9px 13px;font-size:14px}
+#ecoflow>.eco-power-tabs>.eco-power-tab[hidden]{display:none!important}
+#ecoflow #eco-select-generator{margin-left:auto}
+#ecoflow #eco-select-ecoflow{background:#1e3b50;border-color:#4e7891;color:#e4f5ff}
+#ecoflow #eco-select-generator{background:#3a3023;border-color:#79613b;color:#f5d9a4}
+#ecoflow #eco-select-ecoflow.is-active{background:#315b76;border-color:#82b2d1}
+#ecoflow #eco-select-generator.is-active{background:#624a29;border-color:#c5a568}
+#ecoflow .eco-panel-chevron,.history-inline .history-full-chevron{display:inline-block;flex:0 0 15px;width:15px;text-align:center;font:700 20px/18px system-ui}
+#ecoflow .eco-panel-chevron::before,.history-inline .history-full-chevron::before{content:"›";display:block}
+#ecoflow [aria-expanded="true"]>.eco-panel-chevron::before,.history-inline .history-full[open]>summary>.history-full-chevron::before{transform:rotate(90deg)}
+#ecoflow #eco-tab-ecoflow:not([hidden]),#ecoflow #eco-tab-generator:not([hidden]){margin-top:10px;min-width:0}
+#ecoflow #eco-tab-ecoflow>.eco-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;margin:0 0 8px}
+#ecoflow .eco-monitor-label{font-size:12px;font-weight:700;color:#a6bdd3}
+#ecoflow #eco-tab-ecoflow .eco-devices>article.flow-charging{
+ --charge:#22c55e;--charge-muted:#14532d;background:linear-gradient(125deg,#164a36 0%,#163b35 48%,#192c3e 100%);
+ border-color:#36bf72;box-shadow:inset 4px 0 0 #22c55e
+}
+#ecoflow #eco-tab-ecoflow .eco-devices>article.flow-discharging{
+ --charge:#f87171;--charge-muted:#7f1d1d;background:linear-gradient(125deg,#502c36 0%,#3d2938 48%,#192c3e 100%);
+ border-color:#e1606c;box-shadow:inset 4px 0 0 #ef4444
+}
+#ecoflow #eco-tab-ecoflow .flow-charging .eco-input-stat{background:#1c563f;border:1px solid #39865a}
+#ecoflow #eco-tab-ecoflow .flow-charging .eco-input-stat strong{color:#bbf7d0}
+#ecoflow #eco-tab-ecoflow .flow-discharging .eco-output-stat{background:#572d39;border:1px solid #97505a}
+#ecoflow #eco-tab-ecoflow .flow-discharging .eco-output-stat strong{color:#fecaca}
+#ecoflow #eco-tab-ecoflow .flow-idle .eco-operation-holding{background:#29394b;border-color:#586c81;color:#cbd5e1}
+#ecoflow #eco-tab-ecoflow .eco-api-unavailable{background:#19293d;box-shadow:none}
+.history-inline .change-comparison{grid-template-columns:minmax(0,1fr);gap:7px}
+.history-inline .history-impact{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;padding:1px 0 4px}
+.history-inline .history-impact>strong{font-size:19px;font-weight:850;line-height:1.2}
+.history-inline .history-impact>span{color:#a9bcd1;font-size:12px;white-space:nowrap;font-weight:650}
+.history-inline .history-impact.worse{color:#fda4af}
+.history-inline .history-impact.better{color:#86efac}
+.history-inline .history-impact.neutral{color:#c5d3e5}
+.history-inline .history-change-line{padding:9px 10px;gap:6px}
+.history-inline .history-change-line strong{font-size:17px}
+.history-inline .history-full{min-width:0;border-top:1px solid #334b63;margin:2px 0 0;padding-top:3px}
+.history-inline .history-full>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:3px 1px;list-style:none;color:#b8cde2;font-size:12px;font-weight:700;cursor:pointer}
+.history-inline .history-full>summary::-webkit-details-marker{display:none}
+.history-inline .history-full>summary::after{content:none!important}
+.history-inline .history-full-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:3px 0}
+.history-inline .change-sources{margin-top:7px;padding-top:7px}
+.history-inline .change-item.change-edited{border-left-color:#607f9b}
+.history-inline .yesterday-content{min-width:0}
+.history-inline .yesterday-content .history-change-focus{margin:0}
+@media(max-width:640px){
+ #ecoflow{padding:9px}
+ #ecoflow>.eco-power-tabs>.eco-power-tab{font-size:14px;padding:9px 11px;gap:10px}
+ #ecoflow #eco-tab-ecoflow>.eco-head{gap:4px}
+ #ecoflow #eco-tab-ecoflow .eco-status{font-size:11px;max-width:100%;white-space:normal;flex-shrink:1;flex-wrap:wrap;justify-content:flex-end}
+ #ecoflow #eco-tab-ecoflow .eco-devices{grid-template-columns:minmax(0,1fr)}
+ #ecoflow #eco-tab-ecoflow .eco-device-head,#ecoflow #eco-tab-ecoflow .eco-system-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px}
+ #ecoflow #eco-tab-ecoflow .eco-device-ident,#ecoflow #eco-tab-ecoflow .eco-system-title{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #ecoflow #eco-tab-ecoflow .eco-system-total{min-width:0;max-width:100%;margin-left:auto}
+ #ecoflow #eco-tab-ecoflow .eco-operation{font-size:11px;padding:4px 6px;max-width:100%;box-sizing:border-box}
+ #ecoflow #eco-tab-ecoflow .eco-common-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ecoflow #eco-tab-ecoflow .eco-card-details>summary{min-height:36px}
+ .history-inline .history-impact>strong{font-size:17px}
+ .history-inline .history-change-line strong{font-size:16px}
+ .history-inline .history-full-grid{grid-template-columns:minmax(0,1fr)}
+ .history-inline .yesterday-item{display:block;padding:9px}
+ .history-inline .yesterday-clock{display:block;margin-bottom:7px}
+}
+@media(max-width:350px){
+ #ecoflow #eco-tab-ecoflow .eco-system-total{margin-left:0}
+ #ecoflow>.eco-power-tabs>.eco-power-tab{padding:8px;font-size:12px;gap:5px}
+ #ecoflow #eco-tab-ecoflow>.eco-head{justify-content:flex-start}
+}
