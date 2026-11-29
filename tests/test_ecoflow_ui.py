@@ -76,8 +76,8 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("new CustomEvent('svitlo:location-change'", HTML)
         self.assertNotIn('href="#ecoflow"', HTML)
         self.assertIn('<section class="eco-shell"', HTML)
-        self.assertIn('"./ecoflow.css?v=79"', SW)
-        self.assertIn('"./ecoflow.js?v=79"', SW)
+        self.assertIn('"./ecoflow.css?v=80"', SW)
+        self.assertIn('"./ecoflow.js?v=80"', SW)
 
 
     def test_device_section_first_and_header_rearranged(self):
@@ -180,7 +180,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("name: 'RIVER 2'", solovky)
         self.assertNotIn("d2second", JS)
         self.assertEqual(solovky.count("capacityWh: 1024"), 2)
-        self.assertIn("selectBackupTab(null)", JS)
+        self.assertIn("selectBackupTab('ecoflow')", JS)
         self.assertIn("function physicalDevices(devices)", JS)
 
     def test_full_width_chart_with_inline_change_history(self):
@@ -291,10 +291,10 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('eco-title-monogram', HTML)
         self.assertIn('<path d="M14 20H26" stroke="currentColor"', HTML)
         self.assertNotIn('stroke="#67E8F9"', HTML)
-        self.assertIn('href="./ecoflow.css?v=79"', HTML)
-        self.assertIn('src="./ecoflow.js?v=79"', HTML)
+        self.assertIn('href="./ecoflow.css?v=80"', HTML)
+        self.assertIn('src="./ecoflow.js?v=80"', HTML)
         self.assertIn("updateViaCache:'none'", HTML)
-        self.assertIn('nashe-svitlo-static-v79', SW)
+        self.assertIn('nashe-svitlo-static-v80', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.css")', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.js")', SW)
         self.assertIn('fetch(request, {cache: "no-store"})', SW)

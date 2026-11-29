@@ -760,7 +760,7 @@
     });
   }
 
-  let backupTab = null;
+  let backupTab = 'ecoflow';
   function selectBackupTab(name) {
     const generatorAvailable = activeEcoLocation === 'dacha';
     backupTab = name === 'ecoflow' ? 'ecoflow' : generatorAvailable && name === 'generator' ? 'generator' : null;
@@ -833,7 +833,7 @@
     $('eco-location-summary').hidden = empty || systems.length < 2;
     $('eco-overview-details').hidden = true;
     // Dacha has EcoFlow stations again; keep Generator as a separate selectable tab.
-    if (!refreshOnly) selectBackupTab(null);
+    if (!refreshOnly) selectBackupTab('ecoflow');
     $('eco-selected-location').textContent = place.name;
     $('eco-space-name').textContent = place.space;
     $('eco-count').textContent = String(packs.length);
