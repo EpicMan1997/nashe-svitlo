@@ -137,6 +137,31 @@
     }
     return {state,inferred:false};
   }
+  // Keep only timestamped actual readings, never a synthetic zero. Local storage
+  // survives reloads; inferred depletion is not an API reading or an online device.
+  const depletionHistory=new Map(), depletionKey=k=>'nashe-svitlo-last-reading-v1:'+k;
+  function lastActual(k){
+    if(depletionHistory.has(k))return depletionHistory.get(k);
+    try{const r=JSON.parse(window.localStorage?.getItem(depletionKey(k))||'null');
+      if(r&&Number.isFinite(r.at)&&Number.isFinite(r.soc)&&r.soc>=0&&r.soc<=100){depletionHistory.set(k,r);return r;}
+    }catch(_){}
+    return null;
+  }
+  function depletionEvidence(k,value,flow,now=Date.now()){
+    const prev=lastActual(k);
+    if(value&&Number.isFinite(value.socPercent)&&value.estimated!==true&&Number.isFinite(value.updatedMs)&&value.updatedMs<=now+60000&&(!prev||value.updatedMs>prev.at)){
+      const r={at:value.updatedMs,soc:value.socPercent,draining:flow.state==='discharging'};
+      depletionHistory.set(k,r);
+      try{window.localStorage?.setItem(depletionKey(k),JSON.stringify(r));}catch(_){}
+      return null;
+    }
+    if(value)return null;
+    // Don't infer depletion during a general telemetry outage.
+    if(!prev||prev.soc>5||(!prev.draining&&prev.soc!==0)||now-prev.at<0||now-prev.at>24*3600000)return null;
+    const peers=Object.entries(demoInventory).flatMap(([loc,place])=>place.devices.filter(d=>d.type!=='battery').map(d=>loc+':'+d.id));
+    if(!peers.some(other=>other!==k&&live?.statusFor(other)==='live'))return null;
+    return prev;
+  }
   function applyReadings() {
     // Never render inventory sample values, including while transport initializes.
     liveMode = true;
@@ -144,9 +169,12 @@
       key, { ...place, devices: monitoredDevices(key,place.devices).map(device => {
         const value = live?.reading(key + ':' + device.id);
         const flow = operationFromReading(key + ':' + device.id, value);
+        const empty=device.type==='battery'?null:depletionEvidence(key+':'+device.id,value,flow);
         return {
           ...device,
-          pct: value?.socPercent ?? (device.type === 'system' &&
+          depleted: Boolean(empty),
+          lastDepletedSoc: empty?.soc ?? null,
+          pct: empty ? 0 : value?.socPercent ?? (device.type === 'system' &&
             Array.isArray(value?.moduleSocPercent) && value.moduleSocPercent.length === device.batteryCount ?
             value.moduleSocPercent.reduce((sum, p) => sum + p, 0) / device.batteryCount : null),
           inputW: value?.inputW ?? null,
@@ -154,11 +182,11 @@
           runtimeMinutes: value?.runtimeMinutes ?? null,
           batteryW: value?.batteryW ?? null,
           solarW: value?.solarW ?? null,
-          operation: flow.state,
+          operation: empty?'discharging':flow.state,
           inferredOperation: flow.inferred,
           maintenance: flow.maintenance===true,
           lowLoad: flow.lowLoad===true,
-          estimated: value?.estimated === true,
+          estimated: Boolean(empty)||value?.estimated === true,
           availability: live?.availabilityFor?.(key + ':' + device.id) || 'unavailable',
           // Unknown module SOC is never invented from a primary BMS value.
           modulePercentages: device.type === 'system' ? (value?.moduleSocPercent ?? []) : undefined
@@ -245,7 +273,7 @@
     const mqttCount=sources.filter(x=>x.status==='live'&&x.value?.source==='private-mqtt').length;
     const restCount=sources.filter(x=>x.status==='live'&&x.value?.source==='official-api').length;
     const description=[counts,'Найстаріші дані: '+hhmm,
-      ...sources.map((x,i)=>{const d=devicesHere[i],age=Number.isFinite(x.value?.updatedMs)?Math.max(0,Math.floor((Date.now()-x.value.updatedMs)/1000)):null;const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'Official API':'шлюз';const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));return d.name+': '+(age===null?'немає свіжих даних':src+' · '+Math.floor(age/60)+' хв '+age%60+' с'+(full?'':' · неповна телеметрія'));}),
+      ...sources.map((x,i)=>{const d=devicesHere[i],age=Number.isFinite(x.value?.updatedMs)?Math.max(0,Math.floor((Date.now()-x.value.updatedMs)/1000)):null;const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'Official API':'шлюз';const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));return d.name+': '+(d.depleted?'ймовірна повна розрядка (останній заряд '+pctLabel(d.lastDepletedSoc)+')':age===null?'немає свіжих даних':src+' · '+Math.floor(age/60)+' хв '+age%60+' с'+(full?'':' · неповна телеметрія'));}),
       ...(summary?.mqttEnabled?['MQTT: '+mqttCount+' · Official API: '+restCount+' · GitHub: '+backupHere,
       'Збір MQTT кожні 2 хв; перевірка кешу приблизно кожні 20 с. Після завершення відліку показуємо найближчу фактичну перевірку.',
       'Наступний збір MQTT: '+(Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо')]:[]),
@@ -328,10 +356,10 @@
   function operationBadge(device) {
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
-    const { label, sign } = device.lowLoad
+    const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
     return '<span class="eco-operation eco-operation-' + status + '"' +
-      (device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
+      (device.depleted ? ' title="Ймовірна повна розрядка, не підтверджено API"' : device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
       label + '</span>';
   }
@@ -353,7 +381,7 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
-    if(d.maintenance)return {minutes:null,source:'Немає прогнозу'};
+    if(d.maintenance||d.depleted)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
@@ -558,6 +586,7 @@
   }
 
   function availabilityNote(d) {
+    if(d.depleted)return '<div class="eco-api-note">Ймовірна повна розрядка · останній заряд '+pctLabel(d.lastDepletedSoc)+' · очікуємо зв’язок</div>';
     if (!liveMode || Number.isFinite(d.pct)) return '';
     const explanation = d.availability === 'unsupported'
       ? 'EcoFlow API повертає 1006'
@@ -647,7 +676,7 @@
       '</div>' + chargeTrack(soc, main.name + ' разом із батареєю') +
       '<small class="eco-remaining-energy">Залишок: ' + remainingEnergy(capacityWh,soc,main) + '</small>' +
       '</div>' +
-      (liveMode && !Number.isFinite(soc) ? availabilityNote(main) : '') +
+      (liveMode && (!Number.isFinite(soc)||main.depleted) ? availabilityNote(main) : '') +
       energyStats(main, capacityWh, soc) +
       '<details class="eco-card-details" data-eco-card="' + detailKey + '"' + openDetails +
       '><summary>Склад системи <span class="eco-card-chevron" aria-hidden="true"></span></summary>' +

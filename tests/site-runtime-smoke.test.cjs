@@ -643,3 +643,22 @@ test('autonomy audit uses measured net deficit, rejects capped provider time, an
  assert.equal(calc(80,60,500,'charging'),null);
  assert.equal(calc(null,60,null),null);
 });
+
+test('missing station after low discharging SOC stays visible as estimated empty, not live',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300},'dacha:r3pw':{socPercent:4,inputW:0,outputW:50,updatedMs:Date.now()}};
+ let refresh;const m=mount({summary:()=>({status:'live',mode:'worker',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'stale',subscribe(fn){refresh=fn;},start(){}});
+ delete readings['dacha:r3pw'];refresh();
+ const markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/Повна розрядка/);assert.match(markup,/останній заряд 4%/);assert.match(markup,/data-eco-soc="0"/);
+ assert.match(m.get('eco-status-detail').textContent,/ймовірна повна розрядка/);
+ readings['dacha:r3pw']={socPercent:12,inputW:100,outputW:0,updatedMs:Date.now()+1000};refresh();
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+ delete readings['dacha:r3pw'];refresh();assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+});
+test('low charge without discharge or global connection loss does not invent zero',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300},'dacha:r3pw':{socPercent:5,inputW:100,outputW:0,updatedMs:Date.now()}};
+ let refresh;const m=mount({summary:()=>({status:'live',mode:'worker',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'stale',subscribe(fn){refresh=fn;},start(){}});
+ delete readings['dacha:r3pw'];refresh();assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+ readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:40,updatedMs:Date.now()+1000};refresh();
+ delete readings['dacha:r3pw'];delete readings['dacha:dp3'];refresh();assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+});
