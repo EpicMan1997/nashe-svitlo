@@ -662,3 +662,13 @@ test('low charge without discharge or global connection loss does not invent zer
  readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:40,updatedMs:Date.now()+1000};refresh();
  delete readings['dacha:r3pw'];delete readings['dacha:dp3'];refresh();assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
 });
+
+test('explanatory text is available through compact help controls instead of depletion footnotes',()=>{
+ const r={'dacha:dp3':{socPercent:60,inputW:0,outputW:300,runtimeMinutes:300},'dacha:r3pw':{socPercent:4,inputW:0,outputW:50,updatedMs:Date.now()}};
+ let refresh;const m=mount({summary:()=>({status:'live',mode:'worker',mqttEnabled:true}),reading:k=>r[k]??null,statusFor:k=>r[k]?'live':'stale',subscribe(fn){refresh=fn;},start(){}});
+ delete r['dacha:r3pw'];refresh();const markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/data-site-help="Ймовірна повна розрядка[^"]*останній заряд 4%/);
+ assert.doesNotMatch(markup,/<div class="eco-api-note">Ймовірна повна розрядка/);
+ assert.match(markup,/data-site-help="Прогноз EcoFlow"/);assert.doesNotMatch(markup,/<small>Прогноз EcoFlow<\/small>/);
+ assert.match(index,/id="siteHelpPopover" role="tooltip" hidden/);
+});

@@ -2515,3 +2515,13 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
  #ecoflow .eco-monitor-tools .eco-status{min-height:28px;padding:4px 6px;font-size:11px}
  #ecoflow .eco-status-info>summary{width:22px;height:22px}
 }
+
+/* Shared compact explanations, independent of card overflow and layout. */
+.site-help-button{appearance:none;display:inline-grid;place-items:center;vertical-align:middle;flex:0 0 auto;width:22px;height:22px;padding:0;margin:0 0 0 4px;border:1px solid #40556e;border-radius:50%;background:#19293d;color:#b7c9da;font:800 12px/1 system-ui;cursor:help;touch-action:manipulation}
+.site-help-button:hover,.site-help-button:focus-visible,.site-help-button[aria-expanded="true"]{background:#2b435c;color:#f1f5f9;border-color:#89adc8}
+.site-help-label{display:flex!important;align-items:center;gap:3px;flex-wrap:wrap}
+#siteHelpPopover{position:fixed;z-index:10000;box-sizing:border-box;max-height:calc(100dvh - 20px);overflow:auto;padding:11px 13px;border:1px solid #40556e;border-radius:10px;background:#19293d;color:#dce7f6;box-shadow:0 6px 22px #0007;font:500 13px/1.5 system-ui;white-space:pre-line;overflow-wrap:anywhere}
+#siteHelpPopover[hidden]{display:none!important}
+#ecoflow .eco-operation .site-help-button{width:18px;height:18px;margin-left:4px;background:transparent;color:inherit;border-color:currentColor;font-size:10px}
+#ecoflow .eco-status-info .site-help-button{width:25px;height:25px;margin:0}
+.schedule-awaiting:has(>.site-help-button){grid-template-columns:minmax(0,1fr) auto;align-items:center}

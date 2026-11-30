@@ -279,7 +279,7 @@
       'Наступний збір MQTT: '+(Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо')]:[]),
       labels[stateHere]||'Немає зв’язку'].join('\n');
     const detail=$('eco-status-detail');if(detail)detail.textContent=description;
-    element.title=description;
+    element.removeAttribute('title');
     const markup='<i aria-hidden="true"></i><span class="eco-poll-timer" aria-hidden="true">…</span><span class="eco-status-sr">'+textEscape(labels[stateHere]||'Немає зв’язку')+'</span>';
     if(element.dataset.ecoStatusMarkup!==markup){element.innerHTML=markup;element.dataset.ecoStatusMarkup=markup;}
     renderPollIndicator();
@@ -353,15 +353,18 @@
   function flowClass(device) {
     return device.lowLoad||device.operation==='holding'?' flow-idle flow-holding':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
   }
+  function helpButton(message,label='Пояснення') {
+    return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">?</button>';
+  }
   function operationBadge(device) {
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
-    return '<span class="eco-operation eco-operation-' + status + '"' +
-      (device.depleted ? ' title="Ймовірна повна розрядка, не підтверджено API"' : device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
+    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
+    return '<span class="eco-operation eco-operation-' + status + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
-      label + '</span>';
+      label + (explanation?helpButton(explanation,'Пояснення стану '+device.name):'') + '</span>';
   }
 
   function formatAutonomy(capacityWh, chargePct, outputW) {
@@ -417,8 +420,8 @@
   function autonomyCards(d,capWh,pct) {
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
-    return '<div class="eco-device-stat eco-autonomy-runtime"><span>Автономність</span>' +
-      numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+'<small>'+runtime.source+'</small></div>' +
+    return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">Автономність'+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
+      numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+'</div>' +
       (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>За графіком</span>' +
       '<strong>'+comp.value+'</strong><small class="eco-outage-detail"><span>'+comp.durationLabel+': '+comp.duration+'</span><span class="eco-outage-sep"> · </span><span>'+comp.marginLabel+': '+comp.margin+'</span></small></div>');
   }
@@ -562,7 +565,7 @@
 
   function energyStats(d, capWh, pct) {
     const output = d.outputW;
-    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span'+(activeEcoLocation==='solovky'&&d.id==='d2'?' title="EcoFlow може включати обмін із додатковою батареєю; це не обов’язково живлення від мережі"':'')+'>Вхід</span>' + powerReading(d,'in') + '</div>':'') +
+    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span class="site-help-label">Вхід'+(activeEcoLocation==='solovky'&&d.id==='d2'?helpButton('EcoFlow може включати обмін із додатковою батареєю; це не обов’язково живлення від мережі','Пояснення вхідної потужності'):'')+'</span>' + powerReading(d,'in') + '</div>':'') +
       (Number.isFinite(output)?'<div class="eco-device-stat eco-output-stat"><span>Вихід</span>' + powerReading(d,'out') + '</div>':'') +
       autonomyCards(d,capWh,pct);
     return stats?'<div class="eco-device-stats eco-common-stats">'+stats+'</div>':'';
@@ -586,7 +589,7 @@
   }
 
   function availabilityNote(d) {
-    if(d.depleted)return '<div class="eco-api-note">Ймовірна повна розрядка · останній заряд '+pctLabel(d.lastDepletedSoc)+' · очікуємо зв’язок</div>';
+    if(d.depleted)return ''; // Explanation is attached to the status badge.
     if (!liveMode || Number.isFinite(d.pct)) return '';
     const explanation = d.availability === 'unsupported'
       ? 'EcoFlow API повертає 1006'
@@ -706,13 +709,13 @@
       const addon=addons.get(d.id);
       if (liveMode && !Number.isFinite(d.pct)) {
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
-          '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small>' +
+          '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small class="site-help-label">Немає свіжих даних' + helpButton(
           (d.availability==='unsupported'?'EcoFlow API повертає 1006 · очікуємо сумісну інтеграцію':
           d.availability==='rate_limited'?'API тимчасово обмежує запити':
           d.availability==='not_listed'?'EcoFlow не повернув станцію у списку':
           d.availability==='api_error'?'Помилка запиту до EcoFlow':
           d.availability==='invalid_data'?'EcoFlow не повернув коректного заряду':
-          'Немає свіжих даних · повторюємо перевірку') +
+          'Немає свіжих даних · повторюємо перевірку'),'Причина недоступності '+d.name) +
           '</small></div>');
       } else {
         const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
