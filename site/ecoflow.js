@@ -455,18 +455,18 @@
     const fits=diff>=0;
     // Round the margin conservatively: never overstate the available time.
     const margin=timeText(fits?Math.floor(diff):Math.ceil(-diff));
-    return {color:fits?'safe':'danger',value:(fits?'Встигне до ':'Не встигне до ')+forecast.target+'%',
+    return {color:fits?'safe':'danger',value:(fits?'Встигне до ':'Не встигне до ')+(outage.nextStartLabel||'відключення'),
       detail:(fits?'Запас: ':'Бракує: ')+margin};
   }
   function chargeOutageMarkup(forecast) {
     const comp=chargeOutageComparison(forecast,window.NasheSvitloOutageContext?.(activeEcoLocation));
-    return '<span class="eco-charge-outage eco-charge-outage-'+comp.color+'">'+comp.value+
+    return '<span class="eco-charge-outage eco-charge-outage-'+comp.color+'">' +textEscape(comp.value)+
       (comp.detail?'<small>'+comp.detail+'</small>':'')+'</span>';
   }
   function autonomyCards(d,capWh,pct) {
     if(d.operation==='charging'){
       const forecast=chargeForecast(d,capWh,pct);
-      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До '+forecast.target+'%')+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+chargeOutageMarkup(forecast)+'</div>':'';
+      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До '+forecast.target+'%')+helpButton(forecast.source+' Ціль прогнозу: '+forecast.target+'%.','Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+chargeOutageMarkup(forecast)+'</div>':'';
     }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
@@ -1203,7 +1203,7 @@
     const context = window.NasheSvitloOutageContext?.(activeEcoLocation);
     const key = activeEcoLocation + ':' +
       (context && Number.isFinite(context.minutes)
-        ? (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown')
+        ? (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
         : 'unknown');
     if (key === lastOutageRenderKey) return;
     lastOutageRenderKey = key;
