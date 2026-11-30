@@ -30,7 +30,7 @@ class AndroidPwaTests(unittest.TestCase):
         worker = (SITE / 'sw.js').read_text(encoding='utf-8')
         self.assertIn('<link rel="manifest" href="./manifest.webmanifest">', html)
         self.assertIn("navigator.serviceWorker.register('./sw.js'", html)
-        self.assertIn('nashe-svitlo-static-v104', worker)
+        self.assertRegex(worker, r'const SHELL_CACHE = "nashe-svitlo-static-v[1-9][0-9]*"')
         self.assertIn('"./pwa-icon-192.svg"', worker)
         self.assertIn('"./pwa-icon-512.svg"', worker)
         self.assertNotIn('svitlo-dubechnya', html)
