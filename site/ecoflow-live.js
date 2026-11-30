@@ -17,7 +17,7 @@
   const OFFICIAL_KEYS = ['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
   const WORKER_KEYS = [...OFFICIAL_KEYS,'dacha:d3p','dacha:r3pw','home:po','solovky:r2'];
   const readingAge = value => value?.source==='private-mqtt'?240000:WORKER_MAX_AGE_MS;
-  let mqttEnabled=false, nextCollectionMs=null, mqttCollectionMs=null, collectionChangedMs=null;
+  let mqttEnabled=false, nextCollectionMs=null, nextCollectionEstimated=false, mqttCollectionMs=null, collectionChangedMs=null;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
   let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null;
@@ -135,7 +135,7 @@
   }
   function summary() {
     const present = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
-    return { status, mode, mqttEnabled, nextCollectionMs, mqttCollectionMs, collectionChangedMs, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
+    return { status, mode, mqttEnabled, nextCollectionMs, nextCollectionEstimated, mqttCollectionMs, collectionChangedMs, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
       unassigned: [...unassigned], checking: pollActive, nextCheckMs, checkStartedMs, checkFinishedMs, checkResult, checkId, resultUntilMs };
   }
   function refreshStatus() {
@@ -157,12 +157,20 @@
       mqttEnabled=raw.mqttEnabled===true;
       const due=Date.parse(raw.nextCollectionAt??''), collection=isoTime(raw.mqttCollectionAt);
       if(mqttEnabled){
-        if(Number.isFinite(due)&&due<=Date.now()+180000&&(nextCollectionMs===null||due>=nextCollectionMs))nextCollectionMs=due;
-        if(collection!==null&&(mqttCollectionMs===null||collection>mqttCollectionMs)){
+        const newer=collection!==null&&(mqttCollectionMs===null||collection>mqttCollectionMs);
+        const hasDue=Number.isFinite(due)&&due<=Date.now()+180000&&(collection===null||due>collection);
+        if(hasDue&&(newer||nextCollectionEstimated||nextCollectionMs===null||due>=nextCollectionMs)){
+          nextCollectionMs=due;nextCollectionEstimated=false;
+        }else if(newer&&!hasDue&&(nextCollectionMs===null||nextCollectionMs<=collection)){
+          // Estimate only from a genuinely new collection, not from each cache
+          // response. If the estimate expires we show the actual cache retry.
+          nextCollectionMs=collection+120000;nextCollectionEstimated=true;
+        }
+        if(newer){
           if(mqttCollectionMs!==null&&raw.connection!=='unavailable')collectionChangedMs=Date.now();
           mqttCollectionMs=collection;
         }
-      }else{nextCollectionMs=null;mqttCollectionMs=null;collectionChangedMs=null;}
+      }else{nextCollectionMs=null;nextCollectionEstimated=false;mqttCollectionMs=null;collectionChangedMs=null;}
     }
     if(raw.connection==='unavailable')return false;
     const signature=JSON.stringify(raw);

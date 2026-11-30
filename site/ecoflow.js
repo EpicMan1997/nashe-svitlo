@@ -204,13 +204,19 @@
       const due=info.nextCollectionMs;
       const late=Number.isFinite(due)&&now>due+45000;
       const failed=info.checkResult==='failed';
-      if(Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late&&!failed)
-        return {text:'✓',state:'updated'};
-      // Cache polling is transport housekeeping. Never show its 20-second
-      // countdown as though a new MQTT measurement were due.
-      if(Number.isFinite(due)&&now<due)return {text:clock(due-now),state:failed?'failed':'idle'};
-      if(late||failed)return {text:'!',state:'failed'};
-      return Number.isFinite(due)?{text:'↻',state:'checking'}:{text:'…',state:'idle'};
+      const updated=Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late&&!failed;
+      // Preserve the collection countdown through routine cache checks and
+      // the success flash. When waiting for a result, explicitly mark the
+      // countdown to the next real cache check; never fabricate a new ETA.
+      if(Number.isFinite(due)&&now<due){
+        return {text:(info.nextCollectionEstimated?'≈':'')+clock(due-now),state:failed?'failed':updated?'updated':'idle'};
+      }
+      const retry=info.nextCheckMs;
+      const waiting=Number.isFinite(due)||info.checking;
+      const remaining=!info.checking&&Number.isFinite(retry)?Math.max(0,retry-now):0;
+      if(late||failed)return {text:'! '+clock(remaining),state:'failed'};
+      if(waiting||Number.isFinite(retry))return {text:'↻ '+clock(remaining),state:'checking'};
+      return {text:'…',state:'idle'};
     }
     if(info.checking)return {text:'Перевірка…',state:'checking'};
     if(Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs){
@@ -231,6 +237,10 @@
     if(!timer)return;
     const state=pollPresentation(live?.summary(),Date.now(),localPollResult);
     if(timer.textContent!==state.text)timer.textContent=state.text||'…';
+    const summary=live?.summary();
+    const retryLabel=state.text.startsWith('↻')||state.text.startsWith('!');
+    const label=summary?.mqttEnabled?(retryLabel?(summary.checking?'Триває перевірка даних':'До наступної перевірки кешу: '+state.text.slice(2)):'До збору MQTT: '+state.text):state.text;
+    if(indicator.getAttribute('aria-label')!==label)indicator.setAttribute('aria-label',label);
     for(const name of ['checking','updated','checked','failed'])indicator.classList.toggle('is-'+name,state.state===name);
   }
   function renderConnection() {
@@ -274,8 +284,8 @@
     });
     const sections=[['Моніторинг',counts],...rows];
     if(summary?.mqttEnabled){
-      const next=Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо';
-      sections.push(['Наступний збір MQTT',next],['Інтервал збору','2 хв'],['Перевірка кешу','≈ 20 с']);
+      const next=Number.isFinite(summary.nextCollectionMs)&&summary.nextCollectionMs>Date.now()?(summary.nextCollectionEstimated?'≈ ':'')+new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Очікуємо дані';
+      sections.push(['Наступний збір MQTT',next],['Інтервал збору','2 хв'],['↻ / !','До перевірки кешу']);
     }
     const detail=$('eco-status-detail');if(detail){
       detail.dataset.helpRows=JSON.stringify(sections);

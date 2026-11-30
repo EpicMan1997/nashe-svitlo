@@ -334,6 +334,15 @@ test('MQTT metadata survives an omitted schedule, new collection resets countdow
  f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,mqttCollectionAt:new Date(at).toISOString(),...(due?{nextCollectionAt:new Date(due).toISOString()}:{}),emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'home:po':{socPercent:61,source:'private-mqtt'}},availability:{'home:po':'readable'}})}:{ok:false});
  await f.api.start();const original=f.api.summary().nextCollectionMs;due=null;await f.poll();assert.equal(f.api.summary().nextCollectionMs,original);
  at=f.now();due=at+120000;await f.poll();assert.equal(f.api.summary().nextCollectionMs,due);assert.ok(Number.isFinite(f.api.summary().collectionChangedMs));
+ assert.equal(f.api.summary().nextCollectionEstimated,false);
+ // A genuinely new collection may arrive without schedule metadata.
+ const f2=fixture();f2.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ let last=f2.now(),explicit=null;
+ f2.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,mqttCollectionAt:new Date(last).toISOString(),...(explicit?{nextCollectionAt:new Date(explicit).toISOString()}:{}),emittedAt:new Date(f2.now()).toISOString(),connection:'ok',devices:{'home:po':{socPercent:61,source:'private-mqtt'}},availability:{'home:po':'readable'}})}:{ok:false});
+ await f2.api.start();const expected=last+120000;
+ assert.equal(f2.api.summary().nextCollectionMs,expected);assert.equal(f2.api.summary().nextCollectionEstimated,true);
+ await f2.poll();assert.equal(f2.api.summary().nextCollectionMs,expected);
+ explicit=last+100000;await f2.poll();assert.equal(f2.api.summary().nextCollectionMs,explicit);assert.equal(f2.api.summary().nextCollectionEstimated,false);
 });
 
 test('a hanging response times out even without AbortSignal.timeout and schedules the next check',async()=>{
