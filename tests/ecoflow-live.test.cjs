@@ -335,3 +335,14 @@ test('MQTT metadata survives an omitted schedule, new collection resets countdow
  await f.api.start();const original=f.api.summary().nextCollectionMs;due=null;await f.poll();assert.equal(f.api.summary().nextCollectionMs,original);
  at=f.now();due=at+120000;await f.poll();assert.equal(f.api.summary().nextCollectionMs,due);assert.ok(Number.isFinite(f.api.summary().collectionChangedMs));
 });
+
+test('a hanging response times out even without AbortSignal.timeout and schedules the next check',async()=>{
+ const f=fixture();f.configure({enabled:true,mode:'published',snapshotUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ f.setSnapshotResponder(()=>new Promise(()=>{}));
+ const starting=f.api.start();
+ for(let i=0;i<10&&!f.api.summary().checking;i++)await Promise.resolve();
+ assert.equal(f.api.summary().checking,true);
+ await f.poll();await starting;
+ assert.equal(f.api.summary().checking,false);assert.equal(f.api.summary().checkResult,'failed');
+ assert.ok(f.api.summary().nextCheckMs>f.now());assert.equal(f.timerCount(),1);
+});

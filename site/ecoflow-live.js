@@ -211,21 +211,33 @@
     refreshStatus();
     return true;
   }
+  // Bound both fetching and parsing, including browsers without AbortSignal.timeout.
+  // A slow upstream must not hold the entire polling loop open indefinitely.
+  async function boundedJson(url,timeoutMs){
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    let timer;
+    try{
+      return await Promise.race([
+        (async()=>{
+          const options={cache:'no-store',credentials:'omit'};
+          if(controller)options.signal=controller.signal;
+          const response=await fetch(url,options);
+          if(!response.ok)throw new Error('HTTP '+response.status);
+          return await response.json();
+        })(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('snapshot-timeout'));},timeoutMs);})
+      ]);
+    }finally{if(timer!==undefined)clearTimeout(timer);}
+  }
   async function getWorkerSnapshot() {
     let primaryOk=false, fallbackOk=false;
     try{
-      const options={cache:'no-store',credentials:'omit'};
-      if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')options.signal=AbortSignal.timeout(25000);
-      const response=await fetch(snapshotUrl,options);
-      if(response.ok)primaryOk=acceptWorkerFrame(await response.json(),'worker');
+      primaryOk=acceptWorkerFrame(await boundedJson(snapshotUrl,25000),'worker');
     }catch(_){}
     lastError=primaryOk?null:'worker-unavailable';
     if(!primaryOk||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
       try{
-        const options={cache:'no-store',credentials:'omit'};
-        if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')options.signal=AbortSignal.timeout(10000);
-        const response=await fetch(fallbackUrl+'?t='+Math.floor(Date.now()/20000),options);
-        if(response.ok)fallbackOk=acceptWorkerFrame(await response.json(),'fallback');
+        fallbackOk=acceptWorkerFrame(await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000),'fallback');
       }catch(_){}
     }
     refreshStatus();
@@ -245,11 +257,7 @@
         if(mode==='worker')ok=await getWorkerSnapshot();
         else {
           const cacheBust=mode==='published'?('?t='+Math.floor(Date.now()/20000)):'';
-          const options={cache:'no-store',credentials:'omit'};
-          if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')options.signal=AbortSignal.timeout(15000);
-          const response=await fetch(snapshotUrl+cacheBust,options);
-          if(!response.ok)throw new Error('HTTP '+response.status);
-          const frame=await response.json();
+          const frame=await boundedJson(snapshotUrl+cacheBust,15000);
           const accepted=acceptFrame(frame);
           const duplicate=mode==='published'&&JSON.stringify(frame)===acceptedPublishedFrame;
           ok=Boolean((accepted||duplicate)&&frame.connection!=='unavailable'&&Object.keys(frame.devices||{}).some(key=>KNOWN.has(key)&&normaliseReading(frame.devices[key],Date.parse(frame.emittedAt))?.socPercent!=null));

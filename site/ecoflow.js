@@ -157,15 +157,18 @@
       const clock=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
       const due=info.nextCollectionMs, retry=info.nextCheckMs;
       const late=Number.isFinite(due)&&now>due+45000;
-      if(info.checkResult==='failed'&&!info.checking&&Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs)
+      const failed=info.checkResult==='failed';
+      if(info.checking)return {text:'↻',state:late?'failed':'checking'};
+      if(failed&&Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs)
         return {text:'!',state:'failed'};
       if(Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late)
         return {text:'✓',state:'updated'};
-      if(Number.isFinite(due)&&now<due)return {text:clock(due-now),state:'idle'};
-      if(Number.isFinite(due)&&!late)return {text:'0:00',state:'checking'};
-      if(info.checking)return {text:'0:00',state:late?'failed':'checking'};
-      if(Number.isFinite(retry))return {text:clock(retry-now),state:late?'failed':'idle'};
-      return {text:'!',state:'failed'};
+      if(Number.isFinite(due)&&now<due)return {text:clock(due-now),state:failed?'failed':'idle'};
+      // An expired upstream schedule is not a running request. Always show the
+      // actual next browser check instead of parking at zero between checks.
+      if(Number.isFinite(retry)&&retry>now)
+        return {text:clock(retry-now),state:late||failed?'failed':'idle'};
+      return {text:'↻',state:late||failed?'failed':'checking'};
     }
     if(info.checking)return {text:'Перевірка…',state:'checking'};
     if(Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs){
@@ -226,7 +229,8 @@
     const restCount=sources.filter(x=>x.status==='live'&&x.value?.source==='official-api').length;
     const description=[counts,'Найстаріші дані: '+hhmm,
       ...(summary?.mqttEnabled?['MQTT: '+mqttCount+' · Official API: '+restCount+' · GitHub: '+backupHere,
-      'Збір MQTT кожні 2 хв; перевірка кешу кожні 20 с. Після затримки відлік показує повторну перевірку.']:[]),
+      'Збір MQTT кожні 2 хв; перевірка кешу приблизно кожні 20 с. Після завершення відліку показуємо найближчу фактичну перевірку.',
+      'Наступний збір MQTT: '+(Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо')]:[]),
       labels[stateHere]||'Немає зв’язку'].join('\n');
     const detail=$('eco-status-detail');if(detail)detail.textContent=description;
     element.title=description;
@@ -646,7 +650,10 @@
     const addons = new Map(devices.filter(d => d.type === 'battery' && d.parentId).map(d => [d.parentId, d]));
     const ids = new Set(devices.map(d => d.id));
     const active=[], pending=[];
-    for (const d of devices) {
+    // Keep the frequently used heat/router RIVER immediately after the house backup.
+    const dachaOrder=['dp3','dp3eb','r3pw','d3p','d2'];
+    const ordered=activeEcoLocation==='dacha'?[...devices].sort((a,b)=>dachaOrder.indexOf(a.id)-dachaOrder.indexOf(b.id)):devices;
+    for (const d of ordered) {
       if (d.type==='battery' && d.parentId && ids.has(d.parentId)) continue;
       const addon=addons.get(d.id);
       if (liveMode && !Number.isFinite(d.pct)) {
@@ -661,7 +668,7 @@
           '</small></div>');
       } else {
         const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
-        active.push({markup,wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')});
+        active.push({markup,wide:Boolean(addon)||d.type==='system'||(activeEcoLocation==='dacha'&&d.id==='r3pw')||markup.includes('eco-autonomy-runtime')});
       }
     }
     const partialFailure = devices.some(d => d.type !== 'battery' &&
