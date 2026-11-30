@@ -775,12 +775,18 @@ test('rendered energy tracks reflect station and location direction',()=>{
  assert.equal(m.get('eco-location-charge-track').dataset.energyDirection,'up');
 });
 
-test('entrance starts synchronously with first valid track, no timer or duplicate animation',()=>{
+test('entrance waits for each visible bar, survives redraws and runs only once',()=>{
  const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testEntrance=playEnergyEntrance;})();');
  const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
  const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
- let reduced=false;
- const window={document:doc,addEventListener(){},matchMedia:()=>({matches:reduced}),requestAnimationFrame:()=>1};
+ let reduced=false,observer;
+ class Observer{
+   constructor(callback,options){this.callback=callback;this.options=options;this.targets=new Set();observer=this;}
+   observe(t){this.targets.add(t);}
+   unobserve(t){this.targets.delete(t);}
+   emit(t,ratio){this.callback([{target:t,isIntersecting:ratio>0,intersectionRatio:ratio}]);}
+ }
+ const window={document:doc,addEventListener(){},matchMedia:()=>({matches:reduced}),requestAnimationFrame:()=>1,IntersectionObserver:Observer};
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const calls=[];
  function track(name,pct,direction){
@@ -791,13 +797,33 @@ test('entrance starts synchronously with first valid track, no timer or duplicat
    t.querySelector=()=>fill;return t;
  }
  const up=track('up',45,'up'),down=track('down',30,'down'),idle=track('idle',80,'idle'),unknown=track('unknown',null,'up');
- get('eco-devices').querySelectorAll=()=>[up,down,idle,unknown];
- get('eco-location-summary').hidden=true;
+ const total=track('eco-location-charge-track',55,'up');
+ nodes.set('eco-location-charge-track',total);
+ let tracks=[up,down,idle,unknown];
+ get('eco-devices').querySelectorAll=()=>tracks;
+ get('eco-location-summary').hidden=false;
  window.testEntrance('dacha',true);
- assert.equal(calls.length,2);
- assert.equal(calls[0].frames[0].width,'0%');assert.equal(calls[1].frames[0].width,'100%');
+ assert.equal(calls.length,0);assert.equal(observer.options.threshold,.5);
+ assert.equal(up.dataset.energyEntrance,'up');assert.equal(down.dataset.energyEntrance,'down');
+ assert.equal(idle.dataset.energyEntrance,undefined);
+ assert.equal(observer.targets.has(unknown),false);
+ observer.emit(up,0);observer.emit(up,.2);assert.equal(calls.length,0);
+ observer.emit(up,1);assert.equal(calls.length,1);assert.equal(calls[0].frames[0].width,'0%');
  assert.equal(calls[0].options.duration,1150);assert.equal(calls[0].options.delay,undefined);
- window.testEntrance('dacha',true);assert.equal(calls.length,2);
- unknown.setAttribute('aria-valuenow','25');window.testEntrance('dacha',true);assert.equal(calls.length,3);
- reduced=true;window.testEntrance('solovky',true);assert.equal(calls.length,3);
+ assert.equal(up.dataset.energyEntrance,undefined);
+ observer.emit(up,1);assert.equal(calls.length,1);
+ // Background telemetry replaces an off-screen card before it enters.
+ const newDown=track('down',25,'down');tracks=[up,newDown,idle,unknown];
+ window.testEntrance('dacha',true);assert.equal(observer.targets.has(down),false);
+ observer.emit(down,1);assert.equal(calls.length,1);
+ observer.emit(newDown,1);assert.equal(calls.length,2);
+ assert.equal(calls[1].frames[0].width,'100%');assert.equal(calls[1].frames[1].width,'25%');
+ observer.emit(idle,1);assert.equal(calls.length,2);
+ observer.emit(total,1);assert.equal(calls.length,3);assert.equal(calls[2].name,'eco-location-charge-track');
+ window.testEntrance('dacha',true);assert.equal(calls.length,3);
+ unknown.setAttribute('aria-valuenow','25');window.testEntrance('dacha',true);
+ assert.equal(calls.length,3);assert.equal(observer.targets.has(unknown),true);
+ reduced=true;window.testEntrance('dacha',true);
+ assert.equal(observer.targets.size,0);assert.equal(unknown.dataset.energyEntrance,undefined);
+ observer.emit(unknown,1);assert.equal(calls.length,3);
 });

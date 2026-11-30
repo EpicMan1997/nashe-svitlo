@@ -2554,3 +2554,10 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 /* First arrow pulse begins immediately, then a long quiet interval. */
 @keyframes eco-energy-up{0%,9%,100%{transform:translateY(0);opacity:1;box-shadow:none}2%{transform:translateY(2px);opacity:.65}5%{transform:translateY(-3px);opacity:1;box-shadow:0 3px 7px #22c55e70}}
 @keyframes eco-energy-down{0%,9%,100%{transform:translateY(0);opacity:1;box-shadow:none}2%{transform:translateY(-2px);opacity:.65}5%{transform:translateY(3px);opacity:1;box-shadow:0 -3px 7px #ef444470}}
+
+/* Hold the visual entrance at its starting edge until the bar is on screen.
+   The percentage and underlying measured width are not changed. */
+@media(prefers-reduced-motion:no-preference){
+ #ecoflow .eco-charge-track[data-energy-entrance="up"]>i,#ecoflow .eco-location-charge-track[data-energy-entrance="up"]>span{width:0%!important}
+ #ecoflow .eco-charge-track[data-energy-entrance="down"]>i,#ecoflow .eco-location-charge-track[data-energy-entrance="down"]>span{width:100%!important}
+}

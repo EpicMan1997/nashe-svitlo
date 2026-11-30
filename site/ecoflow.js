@@ -602,33 +602,67 @@
     }
     return net>2?'up':net< -2?'down':'idle';
   }
-  // One-shot entrance on the first valid render of each track. No timer:
-  // start in the same rendering turn, finish at the exact measured width.
-  const entranceSeen=new Set();
-  let aggregateEntrance=null;
+  // Observe each bar independently, including the total at the bottom.
+  // Off-screen renders and redraws never consume the one-shot entrance.
+  const entranceSeen=new Set(), entrancePending=new Map();
+  let aggregateEntrance=null, entranceObserver=null;
   function entranceFrames(pct,dir){
     if(!Number.isFinite(pct)||pct<0||pct>100||!['up','down'].includes(dir))return null;
     const from=dir==='up'?0:100;
     return from===pct?null:[{width:from+'%'},{width:pct+'%'}];
   }
+  function forgetEntrance(track){
+    entranceObserver?.unobserve(track);
+    entrancePending.delete(track);
+    delete track.dataset.energyEntrance;
+  }
+  function clearEntranceObservers(){
+    for(const track of entrancePending.keys())forgetEntrance(track);
+  }
+  function onEnergyIntersection(entries){
+    for(const entry of entries){
+      const track=entry.target,pending=entrancePending.get(track);
+      if(!pending||!entry.isIntersecting||entry.intersectionRatio<.5)continue;
+      if(track.isConnected===false||pending.id!==activeEcoLocation){forgetEntrance(track);continue;}
+      if(!chargeMotionAllowed()||backupTab!=='ecoflow')continue;
+      const raw=track.getAttribute('aria-valuenow');
+      const pct=raw===null||raw===''?NaN:Number(raw);
+      const frames=entranceFrames(pct,track.dataset.energyDirection);
+      const fill=track.querySelector('i, span');
+      forgetEntrance(track);
+      if(!Number.isFinite(pct)||pct<0||pct>100||entranceSeen.has(pending.key))continue;
+      entranceSeen.add(pending.key);
+      if(frames&&fill&&typeof fill.animate==='function'){
+        // The animation overrides only the painted width, not the live reading.
+        // Subsequent telemetry can update the underlying width independently.
+        const animation=fill.animate(frames,{duration:1150,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
+        if(track.id==='eco-location-charge-track')aggregateEntrance=animation;
+      }
+    }
+  }
   function playEnergyEntrance(id,ready){
-    if(!ready||!chargeMotionAllowed()||backupTab!=='ecoflow')return;
+    if(!ready||!chargeMotionAllowed()||backupTab!=='ecoflow'||typeof window.IntersectionObserver!=='function'){
+      clearEntranceObservers();return;
+    }
     const tracks=[...$('eco-devices').querySelectorAll('.eco-charge-track[data-energy-direction]')];
     if(!$('eco-location-summary').hidden)tracks.push($('eco-location-charge-track'));
+    const current=new Set(tracks);
+    for(const [track,pending] of entrancePending)if(!current.has(track)||pending.id!==id)forgetEntrance(track);
+    if(!entranceObserver)entranceObserver=new window.IntersectionObserver(onEnergyIntersection,{threshold:.5});
     for(const track of tracks){
-      const raw=track.getAttribute('aria-valuenow');
-      if(raw===null||raw==='')continue;
-      const pct=Number(raw),dir=track.dataset.energyDirection;
-      if(!Number.isFinite(pct)||pct<0||pct>100)continue;
+      const raw=track.getAttribute('aria-valuenow'),pct=raw===null||raw===''?NaN:Number(raw);
       const aggregate=track.id==='eco-location-charge-track';
       const key=id+':'+(aggregate?'aggregate':track.getAttribute('aria-label'));
-      if(entranceSeen.has(key))continue;
-      const frames=entranceFrames(pct,dir),fill=track.querySelector('i, span');
-      if(frames&&chargeAnimationFrame!==null)continue; // don't compete with real-value interpolation
-      entranceSeen.add(key);
-      if(frames&&fill&&typeof fill.animate==='function'){
-        const animation=fill.animate(frames,{duration:1150,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
-        if(aggregate)aggregateEntrance=animation;
+      if(!Number.isFinite(pct)||pct<0||pct>100||entranceSeen.has(key)){
+        if(entrancePending.has(track))forgetEntrance(track);
+        continue;
+      }
+      const dir=track.dataset.energyDirection,fill=track.querySelector('i, span');
+      if(entranceFrames(pct,dir)&&fill&&typeof fill.animate==='function')track.dataset.energyEntrance=dir;
+      else delete track.dataset.energyEntrance;
+      if(!entrancePending.has(track)){
+        entrancePending.set(track,{id,key});
+        entranceObserver.observe(track);
       }
     }
   }
@@ -981,7 +1015,10 @@
     });
   }
   ['ecoflow', 'generator'].forEach(tab => {
-    $('eco-select-' + tab).addEventListener('click', () => selectBackupTab(backupTab === tab ? null : tab));
+    $('eco-select-' + tab).addEventListener('click', () => {
+      selectBackupTab(backupTab === tab ? null : tab);
+      playEnergyEntrance(activeEcoLocation,true);
+    });
   });
 
   function renderSolar(place) {
@@ -1122,6 +1159,14 @@
   });
   live?.subscribePoll?.(renderPollIndicator);
   live?.start();
+  document.addEventListener('visibilitychange',()=>{
+    clearEntranceObservers();
+    if(document.visibilityState!=='hidden')playEnergyEntrance(activeEcoLocation,true);
+  });
+  window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',()=>{
+    clearEntranceObservers();
+    playEnergyEntrance(activeEcoLocation,true);
+  });
   // Local clock only; transport owns the polling schedule.
   window.setInterval?.(renderPollIndicator,200);
   window.addEventListener('svitlo:location-change', e => {
