@@ -548,11 +548,12 @@ test('MQTT countdown never waits indefinitely and resets after a new collection'
  const window={document:doc,addEventListener(){}};
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const show=(now,extra={})=>window.testPoll.pollPresentation({mode:'worker',mqttEnabled:true,nextCollectionMs:120000,nextCheckMs:now+18000,...extra},now,null);
- assert.equal(show(60000).text,'1:00');assert.equal(show(130000).state,'idle');assert.equal(show(130000).text,'0:18');
- assert.equal(show(130000,{checking:true}).text,'↻');assert.equal(show(600000,{checking:true}).text,'↻');
+ assert.equal(show(60000).text,'1:00');assert.equal(show(60000,{checking:true}).text,'1:00');
+ assert.equal(show(130000).state,'checking');assert.equal(show(130000).text,'↻');
+ assert.equal(show(130000,{checking:true}).text,'↻');assert.equal(show(600000,{checking:true}).text,'!');
  assert.equal(show(130000,{nextCheckMs:null}).text,'↻');
- assert.equal(show(180000).state,'failed');assert.equal(show(180000).text,'0:18');
- assert.equal(show(600000).text,'0:18');assert.equal(show(180000,{nextCollectionMs:240000,collectionChangedMs:179999}).state,'updated');
+ assert.equal(show(180000).state,'failed');assert.equal(show(180000).text,'!');
+ assert.equal(show(600000).text,'!');assert.equal(show(180000,{nextCollectionMs:240000,collectionChangedMs:179999}).state,'updated');
  assert.equal(show(183000,{nextCollectionMs:240000,collectionChangedMs:179999}).text,'0:57');
 });
 test('single capacity-weighted charge bar and compact row grouping reflect the actual four Dacha stations',()=>{
@@ -680,4 +681,17 @@ test('server low-SOC history renders depletion without prior browser readings',(
  assert.match(m.get('eco-devices').innerHTML,/Повна розрядка/);
  last={soc:70,at:Date.now()-1000,draining:true};refresh();
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+});
+
+test('monitor help uses compact rows and charging/discharging motion excludes idle and depleted stations',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300,source:'private-mqtt',updatedMs:Date.now()},'dacha:d2':{socPercent:60,inputW:500,outputW:0,source:'private-mqtt',updatedMs:Date.now()},'dacha:d3p':{socPercent:80,inputW:0,outputW:0,source:'private-mqtt',updatedMs:Date.now()}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true,nextCollectionMs:Date.now()+120000}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',lastKnownFor:k=>k==='dacha:r3pw'?{soc:4,at:Date.now()-300000,draining:true}:null,subscribe(){},start(){}});
+ const rows=JSON.parse(m.get('eco-status-detail').dataset.helpRows);
+ assert.equal(rows[0][1],'Станції: 3/4');
+ assert.ok(rows.some(([k,v])=>k==='Інтервал збору'&&v==='2 хв'));
+ assert.ok(rows.some(([k,v])=>k==='Перевірка кешу'&&v==='≈ 20 с'));
+ const markup=m.get('eco-devices').innerHTML;
+ assert.equal((markup.match(/eco-flow-motion/g)||[]).length,2);
+ assert.match(markup,/aria-controls="siteHelpPopover">i<\/button>/);
+ assert.doesNotMatch(index,/aria-controls="siteHelpPopover">\?<\/button>/);
 });

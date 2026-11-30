@@ -201,20 +201,16 @@
     if(info?.mode!=='worker'&&info?.mode!=='published')return {text:'',state:'idle'};
     if(info.mqttEnabled){
       const clock=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
-      const due=info.nextCollectionMs, retry=info.nextCheckMs;
+      const due=info.nextCollectionMs;
       const late=Number.isFinite(due)&&now>due+45000;
       const failed=info.checkResult==='failed';
-      if(info.checking)return {text:'↻',state:late?'failed':'checking'};
-      if(failed&&Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs)
-        return {text:'!',state:'failed'};
-      if(Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late)
+      if(Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late&&!failed)
         return {text:'✓',state:'updated'};
+      // Cache polling is transport housekeeping. Never show its 20-second
+      // countdown as though a new MQTT measurement were due.
       if(Number.isFinite(due)&&now<due)return {text:clock(due-now),state:failed?'failed':'idle'};
-      // An expired upstream schedule is not a running request. Always show the
-      // actual next browser check instead of parking at zero between checks.
-      if(Number.isFinite(retry)&&retry>now)
-        return {text:clock(retry-now),state:late||failed?'failed':'idle'};
-      return {text:'↻',state:late||failed?'failed':'checking'};
+      if(late||failed)return {text:'!',state:'failed'};
+      return Number.isFinite(due)?{text:'↻',state:'checking'}:{text:'…',state:'idle'};
     }
     if(info.checking)return {text:'Перевірка…',state:'checking'};
     if(Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs){
@@ -266,20 +262,26 @@
       mode === 'live' ? 'Дані зі шлюзу EcoFlow; стан перевіряється окремо для кожної станції' :
       mode === 'published' ? 'Реальні показники з EcoFlow API, публікація залежить від графіка GitHub Actions. Не миттєві.' :
       'Немає свіжих даних. Показники приховано.';
-    const readingsHere=devicesHere.map(device=>live?.reading(activeEcoLocation+':'+device.id)?.updatedMs).filter(Number.isFinite);
-    const at = workerMode&&readingsHere.length?Math.min(...readingsHere):summary?.lastFrameMs;
-    const hhmm = Number.isFinite(at) && at > 0 ? new Date(at).toLocaleTimeString('uk-UA', {hour:'2-digit',minute:'2-digit'}) : '—';
     const counts='Станції: '+liveHere+'/'+devicesHere.length;
     const sources=devicesHere.map(device=>({value:live?.reading(activeEcoLocation+':'+device.id),status:live?.statusFor(activeEcoLocation+':'+device.id)}));
-    const mqttCount=sources.filter(x=>x.status==='live'&&x.value?.source==='private-mqtt').length;
-    const restCount=sources.filter(x=>x.status==='live'&&x.value?.source==='official-api').length;
-    const description=[counts,'Найстаріші дані: '+hhmm,
-      ...sources.map((x,i)=>{const d=devicesHere[i],age=Number.isFinite(x.value?.updatedMs)?Math.max(0,Math.floor((Date.now()-x.value.updatedMs)/1000)):null;const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'Official API':'шлюз';const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));return d.name+': '+(d.depleted?'ймовірна повна розрядка (останній заряд '+pctLabel(d.lastDepletedSoc)+')':age===null?'немає свіжих даних':src+' · '+Math.floor(age/60)+' хв '+age%60+' с'+(full?'':' · неповна телеметрія'));}),
-      ...(summary?.mqttEnabled?['MQTT: '+mqttCount+' · Official API: '+restCount+' · GitHub: '+backupHere,
-      'Збір MQTT кожні 2 хв; перевірка кешу приблизно кожні 20 с. Після завершення відліку показуємо найближчу фактичну перевірку.',
-      'Наступний збір MQTT: '+(Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо')]:[]),
-      labels[stateHere]||'Немає зв’язку'].join('\n');
-    const detail=$('eco-status-detail');if(detail)detail.textContent=description;
+    const rows=sources.map((x,i)=>{
+      const d=devicesHere[i],age=Number.isFinite(x.value?.updatedMs)?Math.max(0,Math.floor((Date.now()-x.value.updatedMs)/1000)):null;
+      const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'API':'Шлюз';
+      const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));
+      const name=d.hasAddon?(d.id==='dp3'?'DELTA Pro 3 + EB':'DELTA 2 + EB'):d.name;
+      const value=d.depleted?'Ймовірна повна розрядка':age===null?'Немає даних':src+' · '+(age>=60?Math.floor(age/60)+' хв '+age%60+' с':age+' с')+(full?'':' · неповні');
+      return [name,value];
+    });
+    const sections=[['Моніторинг',counts],...rows];
+    if(summary?.mqttEnabled){
+      const next=Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо';
+      sections.push(['Наступний збір MQTT',next],['Інтервал збору','2 хв'],['Перевірка кешу','≈ 20 с']);
+    }
+    const detail=$('eco-status-detail');if(detail){
+      detail.dataset.helpRows=JSON.stringify(sections);
+      const description=sections.map(([name,value])=>name+': '+value).join('\n').replace(/Ймовірна повна розрядка/g,'ймовірна повна розрядка');
+      if(detail.textContent!==description)detail.textContent=description;
+    }
     element.removeAttribute('title');
     const markup='<i aria-hidden="true"></i><span class="eco-poll-timer" aria-hidden="true">…</span><span class="eco-status-sr">'+textEscape(labels[stateHere]||'Немає зв’язку')+'</span>';
     if(element.dataset.ecoStatusMarkup!==markup){element.innerHTML=markup;element.dataset.ecoStatusMarkup=markup;}
@@ -355,7 +357,7 @@
     return device.lowLoad||device.operation==='holding'?' flow-idle flow-holding':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
   }
   function helpButton(message,label='Пояснення') {
-    return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">?</button>';
+    return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">i</button>';
   }
   function operationBadge(device) {
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
@@ -363,7 +365,8 @@
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
     const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
-    return '<span class="eco-operation eco-operation-' + status + '">' +
+    const moving=!device.depleted&&!device.lowLoad&&(status==='charging'||status==='discharging');
+    return '<span class="eco-operation eco-operation-' + status + (moving?' eco-flow-motion':'') + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
       label + (explanation?helpButton(explanation,'Пояснення стану '+device.name):'') + '</span>';
   }
