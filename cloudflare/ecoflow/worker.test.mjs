@@ -94,3 +94,9 @@ test('simultaneous input and output use net power for portable stations',()=>{
  assert.equal(frame.devices['dacha:d3p'].operation,'holding');
  assert.equal(frame.devices['naumenky:d2'].operation,'charging');
 });
+
+test('gateway exposes actual collection time separately from its own response time',()=>{
+ const now=Date.now(),emittedAt=new Date(now-60000).toISOString(),nextCollectionAt=new Date(now+40000).toISOString();
+ const f=mergeSources({emittedAt,nextCollectionAt,devices:{}},null,now);
+ assert.equal(f.mqttCollectionAt,emittedAt);assert.equal(f.nextCollectionAt,nextCollectionAt);assert.notEqual(f.emittedAt,f.mqttCollectionAt);
+});

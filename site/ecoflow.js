@@ -61,7 +61,7 @@
     'dacha:dp3':'Живлення будинку',
     'dacha:d2':'Головний роутер',
     'dacha:d3p':'PlayStation 5 Pro',
-    'dacha:r3pw':'Додатковий роутер',
+    'dacha:r3pw':'Додатковий роутер + тепло',
     'home:po':'Квартира',
     'solovky:d2':'Квартира',
     'solovky:r2':'Роутер',
@@ -154,9 +154,18 @@
   function pollPresentation(info,now,local) {
     if(info?.mode!=='worker'&&info?.mode!=='published')return {text:'',state:'idle'};
     if(info.mqttEnabled){
-      if(!Number.isFinite(info.nextCollectionMs))return {text:'MQTT · кожні 2 хв',state:'idle'};
-      const seconds=Math.max(0,Math.ceil((info.nextCollectionMs-now)/1000));
-      return {text:seconds?'MQTT через '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Очікуємо MQTT…',state:seconds?'idle':'checking'};
+      const clock=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
+      const due=info.nextCollectionMs, retry=info.nextCheckMs;
+      const late=Number.isFinite(due)&&now>due+45000;
+      if(info.checkResult==='failed'&&!info.checking&&Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs)
+        return {text:'!',state:'failed'};
+      if(Number.isFinite(info.collectionChangedMs)&&now-info.collectionChangedMs<2200&&!late)
+        return {text:'✓',state:'updated'};
+      if(Number.isFinite(due)&&now<due)return {text:clock(due-now),state:'idle'};
+      if(Number.isFinite(due)&&!late)return {text:'0:00',state:'checking'};
+      if(info.checking)return {text:'0:00',state:late?'failed':'checking'};
+      if(Number.isFinite(retry))return {text:clock(retry-now),state:late?'failed':'idle'};
+      return {text:'!',state:'failed'};
     }
     if(info.checking)return {text:'Перевірка…',state:'checking'};
     if(Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs){
@@ -176,7 +185,7 @@
     const timer=indicator?.querySelector('.eco-poll-timer');
     if(!timer)return;
     const state=pollPresentation(live?.summary(),Date.now(),localPollResult);
-    if(timer.textContent!==state.text)timer.textContent=state.text;
+    if(timer.textContent!==state.text)timer.textContent=state.text||'…';
     for(const name of ['checking','updated','checked','failed'])indicator.classList.toggle('is-'+name,state.state===name);
   }
   function renderConnection() {
@@ -211,12 +220,17 @@
     const readingsHere=devicesHere.map(device=>live?.reading(activeEcoLocation+':'+device.id)?.updatedMs).filter(Number.isFinite);
     const at = workerMode&&readingsHere.length?Math.min(...readingsHere):summary?.lastFrameMs;
     const hhmm = Number.isFinite(at) && at > 0 ? new Date(at).toLocaleTimeString('uk-UA', {hour:'2-digit',minute:'2-digit'}) : '—';
-    const nextStatusHtml = '<i aria-hidden="true"></i>' + (!devicesHere.length?'API · немає станцій':workerMode&&liveHere?((primaryHere?'API · '+primaryHere+'/'+devicesHere.length:'Резерв · '+backupHere+'/'+devicesHere.length)+(primaryHere&&backupHere?' · резерв '+backupHere:'')+' · '+hhmm):mode === 'published'
-      ? ('API · ' + liveHere + '/' + devicesHere.length + ' · ' + hhmm)
-      : mode === 'live' ? ('Live · ' + liveHere + '/' + devicesHere.length + ' станцій')
-      : labels[mode] || 'Немає зв’язку');
-    if(workerMode&&liveHere)element.title=primaryHere?(summary?.mqttEnabled?'Cloudflare: Private MQTT кожні 2 хвилини; Official API резервний. Відлік показує запланований наступний збір MQTT; фактичне надходження може запізнитися.':'Cloudflare: опитування EcoFlow API приблизно раз на хвилину; час найстарішого показника в локації. Відлік 20 с починається після результату перевірки.') : 'Резервні дані GitHub Actions; Cloudflare недоступний для цієї локації.';
-    const markup=nextStatusHtml+((workerMode||summary?.mode==='published')&&devicesHere.length?' <span class="eco-poll-timer" aria-hidden="true"></span>':'');
+    const counts='Станції: '+liveHere+'/'+devicesHere.length;
+    const sources=devicesHere.map(device=>({value:live?.reading(activeEcoLocation+':'+device.id),status:live?.statusFor(activeEcoLocation+':'+device.id)}));
+    const mqttCount=sources.filter(x=>x.status==='live'&&x.value?.source==='private-mqtt').length;
+    const restCount=sources.filter(x=>x.status==='live'&&x.value?.source==='official-api').length;
+    const description=[counts,'Найстаріші дані: '+hhmm,
+      ...(summary?.mqttEnabled?['MQTT: '+mqttCount+' · Official API: '+restCount+' · GitHub: '+backupHere,
+      'Збір MQTT кожні 2 хв; перевірка кешу кожні 20 с. Після затримки відлік показує повторну перевірку.']:[]),
+      labels[stateHere]||'Немає зв’язку'].join('\n');
+    const detail=$('eco-status-detail');if(detail)detail.textContent=description;
+    element.title=description;
+    const markup='<i aria-hidden="true"></i><span class="eco-poll-timer" aria-hidden="true">…</span><span class="eco-status-sr">'+textEscape(labels[stateHere]||'Немає зв’язку')+'</span>';
     if(element.dataset.ecoStatusMarkup!==markup){element.innerHTML=markup;element.dataset.ecoStatusMarkup=markup;}
     renderPollIndicator();
     root.dataset.telemetryState = stateHere;
@@ -327,7 +341,9 @@
     if ((Number.isFinite(d.inputW)&&d.inputW>0&&(!Number.isFinite(d.outputW)||d.inputW>=d.outputW)) ||
         (d.outputW===0&&!d.lowLoad&&d.operation!=='discharging') ||
         d.runtimeMinutes>=5939) return {minutes:null,source:'Немає прогнозу'};
-    if (Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0)
+    const net=Number.isFinite(d.outputW)&&Number.isFinite(d.inputW)?d.outputW-d.inputW:null;
+    const physicalMax=net>2&&Number.isFinite(pct)?capWh*pct/100/net*60:null;
+    if (Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0&&(physicalMax===null||d.runtimeMinutes<=physicalMax*1.25+5))
       return {minutes:d.runtimeMinutes,source:'Прогноз EcoFlow'};
     const estimate=Number.isFinite(d.outputW)&&d.outputW>0&&Number.isFinite(pct)
       ? Math.round(capWh*pct/100*0.85/d.outputW*60/5)*5:null;
@@ -436,7 +452,7 @@
         node.textContent=numberText(item.kind,item.target);
         delete node.dataset.ecoSocShown;
         node.classList.remove('eco-soc-transition');
-        if(node.id==='eco-location-charge-value')$('eco-location-charge-fill').style.width=item.target+'%';
+        
       }
       renderPollIndicator();return;
     }
@@ -447,13 +463,13 @@
         if(Number.isFinite(item.target)){
           node.textContent=numberText(item.kind,item.target);
           delete node.dataset.ecoSocShown;node.classList.remove('eco-soc-transition');
-          const fill=item.soc?node.closest('article')?.querySelector('.eco-charge-track i'):node.id==='eco-location-charge-value'?$('eco-location-charge-fill'):null;
+          const fill=item.soc?node.closest('article')?.querySelector('.eco-charge-track i'):null;
           if(fill)fill.style.width=item.target+'%';
         }
         continue;
       }
       const card=item.soc?node.closest('article'):null;
-      const fill=item.soc?card?.querySelector('.eco-charge-track i'):node.id==='eco-location-charge-value'?$('eco-location-charge-fill'):null;
+      const fill=item.soc?card?.querySelector('.eco-charge-track i'):null;
       changes.push({node,fill,kind:item.kind,from:prior.shown,to:item.target});
       node.classList.add('eco-soc-transition');
     }
@@ -643,11 +659,29 @@
           d.availability==='invalid_data'?'EcoFlow не повернув коректного заряду':
           'Немає свіжих даних · повторюємо перевірку') +
           '</small></div>');
-      } else active.push(addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d));
+      } else {
+        const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
+        active.push({markup,wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')});
+      }
     }
     const partialFailure = devices.some(d => d.type !== 'battery' &&
       liveMode && !Number.isFinite(d.pct) && d.availability !== 'unsupported');
-    return active.join('') + (pending.length ?
+    const rows=[];
+    const withLayout=(card,layout)=>card.markup.replace(/^<article class="([^"]+)"/,(_,classes)=>'<article class="'+classes+' '+layout+'"');
+    let compact=[];
+    function flushCompact(){
+      while(compact.length){
+        const count=compact.length===3?3:Math.min(2,compact.length);
+        const group=compact.splice(0,count);
+        rows.push(...group.map((card,i)=>withLayout(card,count===1?'eco-layout-wide':count===2?'eco-layout-half':'eco-layout-third'+(i===2?' eco-layout-third-last':''))));
+      }
+    }
+    for(const card of active){
+      if(card.wide){flushCompact();rows.push(withLayout(card,'eco-layout-wide'));}
+      else compact.push(card);
+    }
+    flushCompact();
+    return rows.join('') + (pending.length ?
       '<details class="eco-pending"' + (pendingExpanded.has(activeEcoLocation)?' open':'') +
       ' data-eco-pending="' + activeEcoLocation + '"><summary><span><strong>' +
       (partialFailure ? 'Частина моніторингу недоступна' : 'Немає свіжих даних') + '</strong>' +
@@ -802,6 +836,7 @@
     const generatorAvailable = activeEcoLocation === 'dacha';
     backupTab = name === 'ecoflow' ? 'ecoflow' : generatorAvailable && name === 'generator' ? 'generator' : null;
     root.classList.toggle('is-generator-tab', backupTab === 'generator');
+    const tools=$('eco-monitor-tools');if(tools)tools.hidden=backupTab!=='ecoflow';
     $('eco-section-title').textContent = backupTab === 'generator' ? 'Генератор' : 'EcoFlow';
     $('eco-tab-ecoflow').hidden = backupTab !== 'ecoflow';
     $('eco-tab-generator').hidden = backupTab !== 'generator';
@@ -901,7 +936,19 @@
     setAggregateNumber($('eco-location-charge-value'),weighted,aggregateKind,aggregateKey,!refreshOnly);
     overallTrack.dataset.level = weighted === null ? 'unknown' : level(weighted);
     overallTrack.setAttribute('aria-label', averageLabel);
-    if(aggregateChanged||!refreshOnly) $('eco-location-charge-fill').style.width = weighted === null ? '0%' : weighted + '%';
+    const shortName=d=>d.id==='dp3'?'DELTA Pro 3 + EB':d.id==='d2'&&d.hasAddon?'DELTA 2 + EB':d.name;
+    const segmentMarkup=systems.map(d=>{
+      const known=Number.isFinite(d.pct),label=shortName(d);
+      const tip=label+' · '+niceWh(d.capacityWh)+' · '+(known?pctLabel(d.pct)+' · '+niceWh(Math.round(d.capacityWh*d.pct/100)):'немає даних');
+      return '<span class="eco-cap-segment charge-'+level(d.pct)+(known?'':' eco-segment-unknown')+'" style="flex-grow:'+d.capacityWh+'" title="'+textEscape(tip)+'" aria-label="'+textEscape(tip)+'"><i style="width:'+(known?d.pct:0)+'%"></i></span>';
+    }).join('');
+    const segmentFill=$('eco-location-charge-fill');
+    if(segmentFill.dataset.segments!==segmentMarkup){segmentFill.innerHTML=segmentMarkup;segmentFill.dataset.segments=segmentMarkup;}
+    const legend=$('eco-location-charge-legend');
+    if(legend){
+      const legendMarkup=systems.map(d=>'<span class="eco-segment-key charge-'+level(d.pct)+'"><i aria-hidden="true"></i>'+textEscape(shortName(d))+' <b>'+pctLabel(d.pct)+'</b></span>').join('');
+      if(legend.dataset.segments!==legendMarkup){legend.innerHTML=legendMarkup;legend.dataset.segments=legendMarkup;}
+    }
     if (weighted === null) {
       overallTrack.removeAttribute('aria-valuenow');
       overallTrack.setAttribute('aria-valuetext', 'Заряд невідомий');

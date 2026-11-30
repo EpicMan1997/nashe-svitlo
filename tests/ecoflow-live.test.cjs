@@ -326,3 +326,12 @@ test('MQTT browser summary exposes scheduled collection timestamp',async()=>{
  f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,nextCollectionAt:new Date(next).toISOString(),emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'home:po':{socPercent:61,batteryW:-365,source:'private-mqtt'}},availability:{'home:po':'readable'}})}:{ok:false});
  await f.api.start();assert.equal(f.api.summary().nextCollectionMs,next);assert.equal(f.api.reading('home:po').batteryW,-365);
 });
+
+test('MQTT metadata survives an omitted schedule, new collection resets countdown',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ let at=f.now(),due=at+100000;
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,mqttCollectionAt:new Date(at).toISOString(),...(due?{nextCollectionAt:new Date(due).toISOString()}:{}),emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'home:po':{socPercent:61,source:'private-mqtt'}},availability:{'home:po':'readable'}})}:{ok:false});
+ await f.api.start();const original=f.api.summary().nextCollectionMs;due=null;await f.poll();assert.equal(f.api.summary().nextCollectionMs,original);
+ at=f.now();due=at+120000;await f.poll();assert.equal(f.api.summary().nextCollectionMs,due);assert.ok(Number.isFinite(f.api.summary().collectionChangedMs));
+});

@@ -158,8 +158,9 @@ function safeReading(raw,source,now,key){
 }
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
- const scheduled=Date.parse(privateFrame?.nextCollectionAt??'');
- if(Number.isFinite(scheduled)&&scheduled>=now-240000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
+ const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');
+ if(Number.isFinite(scheduled)&&scheduled>=now-360000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
+ if(Number.isFinite(collected)&&collected<=now&&collected>=now-360000)frame.mqttCollectionAt=new Date(collected).toISOString();
  for(const key of STATIONS){
   const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);

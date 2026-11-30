@@ -132,7 +132,7 @@ test('partially connected live location shows unknown data, not sample values', 
   assert.equal(m.get('eco-demo-total').textContent, '40%');
   assert.equal(m.get('eco-location-charge-label').textContent, 'Заряд доступних станцій');
   assert.match(m.get('eco-devices').innerHTML, /500 W/);
-  assert.match(m.get('eco-status').innerHTML, /1\/2/);
+  assert.match(m.get('eco-status-detail').textContent, /1\/2/);
   // Simulate a disconnected gateway; stale numbers must never linger.
   mode = 'stale';
   online = {};
@@ -184,7 +184,7 @@ test('scheduled API snapshot excludes unsupported devices and shows 3 unassigned
     subscribe() {}, start() {}
   };
   const m = mount(live);
-  assert.match(m.get('eco-status').innerHTML, /API · 1\/2/);
+  assert.match(m.get('eco-status-detail').textContent, /Станції: 1\/2/);
   assert.match(m.get('eco-devices').innerHTML, /62%/);
   assert.match(m.get('eco-devices').innerHTML, /eco-api-unavailable/);
   assert.doesNotMatch(m.get('eco-devices').innerHTML, /DELTA 3 Plus|RIVER 3/);
@@ -505,7 +505,7 @@ test('station purpose labels remain location-specific for current and future tel
  const online=new Set(keys);
  const m=mount({summary:()=>({status:'live'}),statusFor:k=>online.has(k)?'live':'waiting',reading:k=>online.has(k)?{socPercent:50,inputW:0,outputW:10}:null,subscribe(){},start(){}});
  const html=()=>m.get('eco-devices').innerHTML;
- for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 Pro','Додатковий роутер'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
+ for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 Pro','Додатковий роутер + тепло'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
  for(const [id,labels] of [['home',['Квартира']],['solovky',['Квартира','Роутер']],['naumenky',['Роутер і телевізор']]]){
   m.events['svitlo:location-change']({detail:{id}});
   for(const label of labels)assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
@@ -539,4 +539,27 @@ test('PowerOcean no grid and no solar can infer discharge, but missing battery d
  assert.match(m.get('eco-devices').innerHTML,/flow-discharging/);
  delete r['home:po'].solarW;refresh();
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/flow-discharging/);
+});
+
+test('MQTT countdown never waits indefinitely and resets after a new collection',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testPoll={pollPresentation};})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const window={document:doc,addEventListener(){}};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const show=(now,extra={})=>window.testPoll.pollPresentation({mode:'worker',mqttEnabled:true,nextCollectionMs:120000,nextCheckMs:now+18000,...extra},now,null);
+ assert.equal(show(60000).text,'1:00');assert.equal(show(130000).state,'checking');
+ assert.equal(show(180000).state,'failed');assert.equal(show(180000).text,'0:18');
+ assert.equal(show(600000).text,'0:18');assert.equal(show(180000,{nextCollectionMs:240000,collectionChangedMs:179999}).state,'updated');
+ assert.equal(show(183000,{nextCollectionMs:240000,collectionChangedMs:179999}).text,'0:57');
+});
+test('capacity segments and compact row grouping reflect the actual four Dacha stations',()=>{
+ const readings={'dacha:dp3':{socPercent:93.8,inputW:0,outputW:335,operation:'discharging'},'dacha:d3p':{socPercent:77,inputW:32,outputW:32,operation:'holding'},'dacha:d2':{socPercent:80,inputW:23,outputW:23,operation:'holding'},'dacha:r3pw':{socPercent:100,inputW:0,outputW:72,runtimeMinutes:2459,operation:'discharging'}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
+ const markup=m.get('eco-devices').innerHTML;
+ assert.equal((markup.match(/eco-layout-wide/g)||[]).length,2);assert.equal((markup.match(/eco-layout-half/g)||[]).length,2);
+ assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер \+ тепло/);
+ const bar=m.get('eco-location-charge-fill').innerHTML;
+ assert.equal((bar.match(/eco-cap-segment/g)||[]).length,4);assert.match(bar,/flex-grow:8192/);assert.match(bar,/flex-grow:286/);
+ assert.match(m.get('eco-location-charge-legend').innerHTML,/DELTA Pro 3 \+ EB/);
 });
