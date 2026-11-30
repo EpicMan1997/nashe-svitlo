@@ -76,8 +76,8 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("new CustomEvent('svitlo:location-change'", HTML)
         self.assertNotIn('href="#ecoflow"', HTML)
         self.assertIn('<section class="eco-shell"', HTML)
-        self.assertIn('"./ecoflow.css?v=104"', SW)
-        self.assertIn('"./ecoflow.js?v=104"', SW)
+        for asset in ('ecoflow.css', 'ecoflow.js', 'ecoflow-live.js'):
+            self.assertRegex(SW, r'"\./' + re.escape(asset) + r'\?v=[1-9][0-9]*"')
 
 
     def test_device_section_first_and_header_rearranged(self):
@@ -294,10 +294,13 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('eco-title-monogram', HTML)
         self.assertIn('<path d="M14 20H26" stroke="currentColor"', HTML)
         self.assertNotIn('stroke="#67E8F9"', HTML)
-        self.assertIn('href="./ecoflow.css?v=104"', HTML)
-        self.assertIn('src="./ecoflow.js?v=104"', HTML)
+        cache = re.search(r'const SHELL_CACHE = "nashe-svitlo-static-v([1-9][0-9]*)"', SW)
+        self.assertIsNotNone(cache, 'Missing versioned shell cache')
+        version = cache.group(1)
+        for asset, attribute in (('ecoflow.css', 'href'), ('ecoflow.js', 'src'), ('ecoflow-live.js', 'src')):
+            self.assertIn(f'{attribute}="./{asset}?v={version}"', HTML)
+            self.assertIn(f'"./{asset}?v={version}"', SW)
         self.assertIn("updateViaCache:'none'", HTML)
-        self.assertIn('nashe-svitlo-static-v104', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.css")', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.js")', SW)
         self.assertIn('fetch(request, {cache: "no-store"})', SW)
