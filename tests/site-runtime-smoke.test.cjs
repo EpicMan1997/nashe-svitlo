@@ -698,3 +698,33 @@ test('monitor help uses compact rows and charging/discharging motion excludes id
  assert.match(markup,/aria-controls="siteHelpPopover">i<\/button>/);
  assert.doesNotMatch(index,/aria-controls="siteHelpPopover">\?<\/button>/);
 });
+
+test('charging forecast uses full system capacity, net power and signed PowerOcean battery power',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testCharge=chargeForecast;})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const window={document:doc,addEventListener(){}};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const calc=(d,cap,pct)=>window.testCharge({id:'d2',operation:'charging',...d},cap,pct)?.minutes??null;
+ assert.equal(calc({inputW:1531,outputW:0},8192,37.4),201);
+ assert.equal(calc({inputW:150,outputW:0},286,61),45);
+ assert.equal(calc({inputW:500,outputW:200},1000,50),100);
+ assert.equal(calc({id:'po',inputW:1000,outputW:300,batteryW:500},5000,80),120);
+ assert.equal(calc({id:'po',inputW:1000,outputW:300},5000,80),null);
+ assert.equal(calc({inputW:100,outputW:null},1000,50),null);
+ assert.equal(calc({inputW:100,outputW:100},1000,50),null);
+ assert.equal(calc({inputW:100,outputW:0},1000,100),null);
+ assert.equal(calc({inputW:100,outputW:0,maintenance:true},1000,78),null);
+ assert.equal(calc({inputW:100,outputW:0,depleted:true},1000,0),null);
+ assert.equal(calc({inputW:0,outputW:100,operation:'discharging'},1000,50),null);
+});
+test('charging cards show compact time to 100 percent and idle cards omit it',()=>{
+ const readings={'dacha:dp3':{socPercent:37.4,inputW:1531,outputW:0},'dacha:r3pw':{socPercent:61,inputW:150,outputW:0},'dacha:d2':{socPercent:80,inputW:85,outputW:85},'dacha:d3p':{socPercent:78,inputW:0,outputW:0},'home:po':{socPercent:80,inputW:1000,outputW:300,batteryW:500}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const markup=m.get('eco-devices').innerHTML;
+ assert.equal((markup.match(/class="eco-device-stat eco-charge-forecast"/g)||[]).length,2);
+ assert.match(markup,/3 год 21 хв/);assert.match(markup,/45 хв/);
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
+ assert.match(m.get('eco-devices').innerHTML,/2 год/);
+});

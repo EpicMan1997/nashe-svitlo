@@ -431,7 +431,20 @@
       durationLabel:outage.current?'До світла':'Відключення',duration:timeText(outage.minutes),
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
+  function chargeForecast(d,capWh,pct) {
+    if(d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
+    // PowerOcean exposes signed battery power; the grid reading also supplies
+    // the home. Portable devices use measured input minus measured output.
+    const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
+    if(!Number.isFinite(watts)||watts<=2)return null;
+    const minutes=Math.max(1,Math.ceil(capWh*(100-pct)/100/watts*60));
+    return {minutes,source:(d.id==='po'?'За поточною потужністю батареї. ':'За поточною різницею входу та виходу. ')+'Орієнтовний час до 100% за незмінної потужності, без урахування втрат, сповільнення наприкінці та можливого ліміту заряду.'};
+  }
   function autonomyCards(d,capWh,pct) {
+    if(d.operation==='charging'){
+      const forecast=chargeForecast(d,capWh,pct);
+      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">До 100%'+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>≈ '+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time')+'</strong></div>':'';
+    }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
     return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">Автономність'+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
