@@ -203,7 +203,9 @@ export class TelemetryGate {
     if(typeof this.env.PRIVATE_MQTT_TOKEN==='string'&&this.env.PRIVATE_MQTT_TOKEN.length>=32){
       const now=Date.now();
       await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:now+20000});
-      let mqtt=null,problem=null,official=prior.officialFrame??prior.frame??null;
+      // A transient private-cache HTTP failure must not erase still-fresh MQTT readings.
+      // mergeSources validates every original measurement timestamp; a successful empty snapshot is not a transport failure.
+      let mqtt=prior.privateFrame??null,problem=null,official=prior.officialFrame??prior.frame??null;
       // A prior merged frame is never reclassified as official.
       if(official?.mqttEnabled)official=null;
       try{mqtt=await privateSnapshot(this.env);}catch(e){problem=e.kind??'private_unavailable';}
@@ -218,7 +220,7 @@ export class TelemetryGate {
       }
       const frame=mergeSources(mqtt,official,Date.now());
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
-      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,officialFrame:official,officialNextAt,officialDelay};
+      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,officialFrame:official,officialNextAt,officialDelay};
       await this.state.storage.put('state',next);return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.

@@ -121,3 +121,31 @@ test('charge ETA survives gateway without altering MQTT priority or accepting ca
  assert.equal(normalize({cmsBattSoc:40,powInSumW:1500,powOutSumW:0,cmsChgRemTime:218,bmsChgRemTime:55},'dp3',updatedAt).chargeMinutes,218);
  assert.equal(normalize({'pd.soc':40,'bms_emsStatus.chgRemainTime':90},'d2',updatedAt).chargeMinutes,90);
 });
+
+test('transient private-cache transport failures retain only still-fresh MQTT readings',async t=>{
+ const prev=globalThis.fetch;t.after(()=>{globalThis.fetch=prev;});
+ const now=Date.now(),updatedAt=new Date(now-1000).toISOString();
+ const records=Object.fromEntries(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2','dacha:d3p','dacha:r3pw','solovky:r2'].map(k=>[k,{socPercent:80,inputW:0,outputW:20,updatedAt}]));
+ records['home:po']={socPercent:61,gridW:0,homeW:365,batteryW:-365,updatedAt};
+ const snapshot={version:1,mode:'private-mqtt',emittedAt:updatedAt,devices:records};
+ const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v);}};
+ const gate=new TelemetryGate({storage},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)});
+ globalThis.fetch=async()=>Response.json(snapshot);
+ const read=async()=>(await gate.fetch(new Request('https://internal/snapshot'))).json();
+ assert.equal((await read()).devices['home:po'].socPercent,61);
+ map.get('state').nextAt=0;
+ globalThis.fetch=async()=>{throw Error('network');};
+ const cached=await read();
+ assert.equal(cached.devices['home:po'].updatedAt,updatedAt);
+ assert.equal(cached.devices['solovky:r2'].outputW,20);
+ assert.equal(map.get('state').problem,'private_unavailable');
+ // Explicit successful snapshot omitting a station must supersede the previous snapshot.
+ map.get('state').nextAt=0;
+ globalThis.fetch=async()=>Response.json({...snapshot,devices:Object.fromEntries(Object.entries(records).filter(([k])=>k!=='home:po'))});
+ assert.equal((await read()).devices['home:po'],undefined);
+ // Expired fields are never made current by an HTTP retry.
+ map.get('state').nextAt=0;
+ map.get('state').privateFrame.devices['solovky:r2'].updatedAt=new Date(now-240001).toISOString();
+ globalThis.fetch=async()=>{throw Error('network');};
+ assert.equal((await read()).devices['solovky:r2'],undefined);
+});
