@@ -218,7 +218,7 @@ test('expanded batteries have one rounded provider SOC and clearly doubled capac
   assert.match(markup, /7[\s\u00a0\u202f]404 Wh/);
   assert.match(markup, /20 год 45 хв/);
   assert.doesNotMatch(markup, /За графіком/); // no outage context in this fixture
-  assert.match(markup, /class="eco-operation eco-operation-discharging"/);
+  assert.match(markup, /class="eco-operation eco-operation-discharging(?: eco-flow-motion)?"/);
   assert.match(markup, /Розряджається/);
   assert.match(markup, /8[\s\u00a0\u202f]192 Wh/);
   assert.match(markup, /4[\s\u00a0\u202f]096 Wh/);
@@ -227,7 +227,7 @@ test('expanded batteries have one rounded provider SOC and clearly doubled capac
   m.events['svitlo:location-change']({detail:{id:'solovky'}});
   markup = m.get('eco-devices').innerHTML;
   assert.match(markup, /80,5%/);
-  assert.match(markup, /class="eco-operation eco-operation-discharging"/);
+  assert.match(markup, /class="eco-operation eco-operation-discharging(?: eco-flow-motion)?"/);
   assert.match(markup, /2[\s\u00a0\u202f]048 Wh/);
   assert.match(markup, /1[\s\u00a0\u202f]024 Wh/);
   assert.equal((markup.match(/class="eco-system-combined-percent"/g) || []).length, 1);
