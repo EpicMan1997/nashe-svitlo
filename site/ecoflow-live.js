@@ -275,6 +275,18 @@
     notifyPoll();
     return snapshotInFlight;
   }
+  // Navigation is a read-only cache refresh, not a new upstream MQTT collection.
+  // Use the existing in-flight request and avoid repeated network requests when
+  // switching quickly between locations; scheduled polling remains authoritative.
+  function refreshForLocation(keys=[]){
+    if(!enabled||hidden())return;
+    refreshStatus();
+    if(snapshotInFlight)return snapshotInFlight;
+    const missing=Array.isArray(keys)&&keys.some(key=>KNOWN.has(key)&&!reading(key));
+    const elapsed=checkFinishedMs===null?Infinity:Date.now()-checkFinishedMs;
+    if(elapsed<(missing?2000:5000))return;
+    return getSnapshot();
+  }
   function connectStream() {
     if (!enabled || !streamUrl || typeof EventSource === 'undefined') return;
     if (eventSource) eventSource.close();
@@ -337,7 +349,7 @@
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, statusFor, summary,
+    start, subscribe, reading, statusFor, summary, refreshForLocation,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.

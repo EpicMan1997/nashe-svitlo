@@ -601,3 +601,27 @@ test('DELTA 3 Plus maintenance card remains neutral with real watts and SOC',()=
  r['dacha:d3p'].inputW=0;refresh();markup=m.get('eco-devices').innerHTML;
  assert.match(markup,/flow-discharging/);assert.match(markup,/Розряджається/);
 });
+
+test('location navigation rereads the current cache and requests telemetry without page reload',()=>{
+ const readings={'dacha:dp3':{socPercent:80,inputW:0,outputW:200}};
+ const calls=[];let subscriber;
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){subscriber=fn;},start(){},refreshForLocation(keys){calls.push([...keys]);}});
+ // New data can be in the transport cache before the coalesced UI notification.
+ readings['home:po']={socPercent:61,inputW:0,outputW:365,batteryW:-365,operation:'discharging'};
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/61%/);
+ assert.match(m.get('eco-devices').innerHTML,/flow-discharging/);
+ assert.deepEqual(calls[0],['home:po']);
+ m.events['svitlo:location-change']({detail:{id:'dacha'}});
+ assert.match(m.get('eco-devices').innerHTML,/80%/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/PowerOcean/);
+ delete readings['home:po'];
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/Немає свіжих даних/);
+ readings['home:po']={socPercent:72,inputW:1000,outputW:365,batteryW:635};
+ subscriber({kind:'poll',checkId:1});
+ assert.match(m.get('eco-devices').innerHTML,/72%/);
+ assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
+ m.events['svitlo:location-change']({detail:{id:'invalid'}});
+ assert.equal(m.root.dataset.location,'home');
+});

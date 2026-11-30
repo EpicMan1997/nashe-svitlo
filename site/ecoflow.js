@@ -909,7 +909,10 @@
   }
 
   function updateLocation(id, refreshOnly = false, completedCheckId = null) {
-    if (!Object.prototype.hasOwnProperty.call(inventory, id)) return;
+    if (!Object.prototype.hasOwnProperty.call(demoInventory, id)) return;
+    // Rebuild from the current per-device transport cache, even if no poll event
+    // has fired since a location change. Never reuse an expired UI snapshot.
+    applyReadings();
     const place = inventory[id];
     const packs = physicalDevices(place.devices);
     const systems = batterySystems(place.devices);
@@ -1013,17 +1016,22 @@
   },true);
   const selectedButton = document.querySelector('[data-location].selected');
   const restored = selectedButton?.dataset.location || 'dacha';
-  applyReadings();
   updateLocation(restored);
   live?.subscribe(event => {
-    applyReadings();
     updateLocation(activeEcoLocation,true,event?.kind==='poll'?event.checkId:null);
   });
   live?.subscribePoll?.(renderPollIndicator);
   live?.start();
   // Local clock only; transport owns the polling schedule.
   window.setInterval?.(renderPollIndicator,200);
-  window.addEventListener('svitlo:location-change', e => updateLocation(e.detail?.id));
+  window.addEventListener('svitlo:location-change', e => {
+    const id=e.detail?.id;
+    if(!Object.prototype.hasOwnProperty.call(demoInventory,id))return;
+    updateLocation(id);
+    // Transport coalesces rapid navigation and shares one global snapshot.
+    const keys=batterySystems(inventory[id].devices).map(d=>id+':'+d.id);
+    live?.refreshForLocation?.(keys);
+  });
   // One tick per minute is enough; skip forecasts whose displayed values did not change.
   let lastOutageRenderKey = null;
   window.addEventListener('svitlo:outage-update', () => {

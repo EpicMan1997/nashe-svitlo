@@ -346,3 +346,27 @@ test('a hanging response times out even without AbortSignal.timeout and schedule
  assert.equal(f.api.summary().checking,false);assert.equal(f.api.summary().checkResult,'failed');
  assert.ok(f.api.summary().nextCheckMs>f.now());assert.equal(f.timerCount(),1);
 });
+
+test('navigation fetches missing location readings and shares a single in-flight check',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const frame=devices=>({version:1,mode:'worker-poll',mqttEnabled:true,emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices,availability:Object.fromEntries(Object.keys(devices).map(k=>[k,'readable']))});
+ const base=Object.fromEntries(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'].map(k=>[k,{socPercent:80,source:'private-mqtt'}]));
+ f.setSnapshotResponder(async()=>({ok:true,json:async()=>frame(base)}));
+ await f.api.start();
+ assert.equal(f.api.reading('home:po'),null);
+ f.advance(2500);
+ let resolve;
+ f.setSnapshotResponder(()=>new Promise(r=>{resolve=r;}));
+ const count=f.snapshotCalls.length;
+ const first=f.api.refreshForLocation(['home:po']);
+ const second=f.api.refreshForLocation(['dacha:dp3']);
+ assert.equal(first,second);assert.equal(f.snapshotCalls.length,count+1);
+ resolve({ok:true,json:async()=>frame({...base,'home:po':{socPercent:61,inputW:0,outputW:365,batteryW:-365,source:'private-mqtt'}})});
+ await first;
+ assert.equal(f.api.reading('home:po').socPercent,61);
+ assert.equal(f.api.reading('home:po').batteryW,-365);
+ assert.equal(f.api.refreshForLocation(['home:po']),undefined);
+ assert.equal(f.snapshotCalls.length,count+1);assert.equal(f.timerCount(),1);
+ f.document.visibilityState='hidden';f.advance(10000);assert.equal(f.api.refreshForLocation(['home:po']),undefined);
+});
