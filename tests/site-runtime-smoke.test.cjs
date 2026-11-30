@@ -576,9 +576,12 @@ test('DELTA 3 Plus maintenance profile distinguishes cycling from real discharge
  const window={document:doc,addEventListener(){}};
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const flow=(socPercent,inputW,outputW,key='dacha:d3p')=>window.testFlow.operationFromReading(key,{socPercent,inputW,outputW,updatedMs:Date.now(),operation:'unknown'});
- for(const [soc,i,o] of [[80,20,30],[77,100,20],[76.9,15,20],[95,200,20],[100,32,32],[79,0,0]]){
+ for(const [soc,i,o] of [[80,20,30],[77,100,20],[76.9,15,20],[79,0,0]]){
   const r=flow(soc,i,o);assert.equal(r.state,'holding');assert.equal(r.maintenance,true);
  }
+ for(const soc of [80.1,85,95,99.9,100]){const r=flow(soc,200,20);assert.equal(r.state,'charging');assert.notEqual(r.maintenance,true);}
+ assert.equal(flow(95,20,30).state,'discharging');
+ assert.equal(flow(100,32,32).state,'holding');
  assert.equal(flow(79,0,30).state,'discharging');
  assert.equal(flow(80,12,100).state,'discharging');
  assert.equal(flow(75,12,30).state,'discharging');

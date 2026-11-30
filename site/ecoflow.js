@@ -101,9 +101,9 @@
   function chargeMaintenance(key,value){
     const p=maintenanceProfiles[key];
     if(!p||!Number.isFinite(value?.socPercent)||!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))return false;
-    if(value.socPercent<p.target-p.cycleDrop-p.socTolerance||value.socPercent>100)return false;
-    // While supplied, small cycling deficits and charging above the configured
-    // target (including periodic full charge) are normal maintenance.
+    if(value.socPercent<p.target-p.cycleDrop-p.socTolerance||value.socPercent>p.target)return false;
+    // While supplied, small cycling deficits and charging within the configured
+    // maintenance band are normal. Above the target use ordinary power flow.
     // Never hide discharge with zero external input and a nonzero load.
     if(value.inputW<=2)return value.inputW===0&&value.outputW===0;
     return value.outputW-value.inputW<=p.maxDeficitW;
@@ -330,7 +330,7 @@
     const { label, sign } = device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
     return '<span class="eco-operation eco-operation-' + status + '"' +
-      (device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80% або періодичний повний заряд; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
+      (device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
       label + '</span>';
   }
