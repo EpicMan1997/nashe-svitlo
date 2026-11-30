@@ -10,10 +10,10 @@ const BINDINGS = Object.freeze({
 const MIN_MS = 60000; // Start conservatively; shorten only after checking upstream limits.
 const MAX_MS = 15*60000;
 const FIELDS = {
-  dp3: {socPercent:['cmsBattSoc'],inputW:['powInSumW'],outputW:['powOutSumW'],runtimeMinutes:['cmsDsgRemTime']},
-  d2: {socPercent:['pd.soc'],inputW:['pd.wattsInSum'],outputW:['pd.wattsOutSum'],runtimeMinutes:['pd.remainTime','bms_emsStatus.dsgRemainTime']}
+  dp3: {socPercent:['cmsBattSoc'],inputW:['powInSumW'],outputW:['powOutSumW'],runtimeMinutes:['cmsDsgRemTime'],chargeMinutes:['cmsChgRemTime']},
+  d2: {socPercent:['pd.soc'],inputW:['pd.wattsInSum'],outputW:['pd.wattsOutSum'],runtimeMinutes:['pd.remainTime','bms_emsStatus.dsgRemainTime'],chargeMinutes:['bms_emsStatus.chgRemainTime']}
 };
-const RANGES={socPercent:[0,100],inputW:[0,20000],outputW:[0,20000],runtimeMinutes:[1,10080]};
+const RANGES={socPercent:[0,100],inputW:[0,20000],outputW:[0,20000],runtimeMinutes:[1,10080],chargeMinutes:[1,5938]};
 const encoder=new TextEncoder();
 async function hmac(secret,message) {
   const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -140,7 +140,7 @@ function safeReading(raw,source,now,key){
  const at=Date.parse(raw.updatedAt),age=source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE;
  if(!Number.isFinite(at)||at>now||now-at>age||!validNumber(raw.socPercent,'socPercent'))return null;
  const r={socPercent:raw.socPercent,updatedAt:new Date(at).toISOString(),source};
- for(const k of ['inputW','outputW','runtimeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
+ for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
  if(key==='home:po'){
   // Preserve the semantics of grid import and house consumption; no invented battery watts.
   if(typeof raw.gridW==='number'&&Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000)r.inputW=Math.max(0,raw.gridW);

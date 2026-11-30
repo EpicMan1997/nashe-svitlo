@@ -391,3 +391,13 @@ test('server history is available after opening a fresh browser and is not live 
  assert.equal(f.api.reading('dacha:r3pw'),null);
  assert.notEqual(f.api.statusFor('dacha:r3pw'),'live');
 });
+
+test('explicit provider charging duration is normalized independently of discharge time',async()=>{
+ const f=fixture();await f.api.start();
+ const at=new Date(f.now()).toISOString();
+ f.api.acceptFrame({version:1,emittedAt:at,devices:{'dacha:dp3':{socPercent:40,chargeMinutes:218,runtimeMinutes:400},'dacha:r3pw':{socPercent:60,chargeMinutes:5939},'dacha:d3p':{socPercent:80,chargeMinutes:0}}});
+ assert.equal(f.api.reading('dacha:dp3').chargeMinutes,218);
+ assert.equal(f.api.reading('dacha:dp3').runtimeMinutes,400);
+ assert.equal(f.api.reading('dacha:r3pw').chargeMinutes,null);
+ assert.equal(f.api.reading('dacha:d3p').chargeMinutes,null);
+});

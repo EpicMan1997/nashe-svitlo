@@ -109,3 +109,15 @@ test('gateway validates last-known history without manufacturing zero or exposin
  assert.equal(f.devices['dacha:r3pw'],undefined);
  assert.equal(mergeSources({emittedAt:new Date(now-360001).toISOString(),devices:{},lastKnown:{}},null,now).lastKnown,undefined);
 });
+
+test('charge ETA survives gateway without altering MQTT priority or accepting capped values',()=>{
+ const now=Date.now(),updatedAt=new Date(now-1000).toISOString();
+ const actual={socPercent:40,inputW:1500,outputW:0,chargeMinutes:218,updatedAt};
+ const f=mergeSources({devices:{'dacha:dp3':actual,'dacha:r3pw':{...actual,chargeMinutes:5939},'dacha:d3p':{...actual,chargeMinutes:0}}},{devices:{'dacha:dp3':{...actual,chargeMinutes:100}}},now);
+ assert.equal(f.devices['dacha:dp3'].chargeMinutes,218);
+ assert.equal(f.devices['dacha:dp3'].source,'private-mqtt');
+ assert.equal(f.devices['dacha:r3pw'].chargeMinutes,undefined);
+ assert.equal(f.devices['dacha:d3p'].chargeMinutes,undefined);
+ assert.equal(normalize({cmsBattSoc:40,powInSumW:1500,powOutSumW:0,cmsChgRemTime:218,bmsChgRemTime:55},'dp3',updatedAt).chargeMinutes,218);
+ assert.equal(normalize({'pd.soc':40,'bms_emsStatus.chgRemainTime':90},'d2',updatedAt).chargeMinutes,90);
+});

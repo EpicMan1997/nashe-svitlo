@@ -707,6 +707,10 @@ test('charging forecast uses full system capacity, net power and signed PowerOce
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const calc=(d,cap,pct)=>window.testCharge({id:'d2',operation:'charging',...d},cap,pct)?.minutes??null;
  assert.equal(calc({inputW:1531,outputW:0},8192,37.4),201);
+ assert.equal(calc({inputW:1500,outputW:0,chargeMinutes:218},8192,40),218);
+ assert.equal(calc({inputW:1531,outputW:0,chargeMinutes:5939},8192,37.4),201);
+ assert.equal(calc({inputW:1531,outputW:0,chargeMinutes:0},8192,37.4),201);
+ assert.equal(calc({inputW:100,outputW:100,chargeMinutes:218},1000,50),null);
  assert.equal(calc({inputW:150,outputW:0},286,61),45);
  assert.equal(calc({inputW:500,outputW:200},1000,50),100);
  assert.equal(calc({id:'po',inputW:1000,outputW:300,batteryW:500},5000,80),120);
@@ -727,4 +731,13 @@ test('charging cards show compact time to 100 percent and idle cards omit it',()
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.match(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
  assert.match(m.get('eco-devices').innerHTML,/2 год/);
+});
+
+test('native charging forecast is preferred and calculation remains fallback',()=>{
+ const readings={'dacha:dp3':{socPercent:40,inputW:1500,outputW:0,chargeMinutes:218},'dacha:r3pw':{socPercent:61,inputW:150,outputW:0}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/До завершення/);assert.match(markup,/3 год 38 хв/);
+ assert.match(markup,/До 100%/);assert.match(markup,/45 хв/);
+ assert.match(markup,/Прогноз EcoFlow до завершення/);
 });

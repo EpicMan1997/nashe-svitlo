@@ -181,6 +181,7 @@
           inputW: value?.inputW ?? null,
           outputW: value?.outputW ?? null,
           runtimeMinutes: value?.runtimeMinutes ?? null,
+          chargeMinutes: value?.chargeMinutes ?? null,
           batteryW: value?.batteryW ?? null,
           solarW: value?.solarW ?? null,
           operation: empty?'discharging':flow.state,
@@ -437,13 +438,15 @@
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
     if(!Number.isFinite(watts)||watts<=2)return null;
+    if(Number.isFinite(d.chargeMinutes)&&d.chargeMinutes>=1&&d.chargeMinutes<5939)
+      return {minutes:Math.ceil(d.chargeMinutes),native:true,source:'Прогноз EcoFlow до завершення заряджання з урахуванням налаштувань станції. Фактичний час може змінюватися.'};
     const minutes=Math.max(1,Math.ceil(capWh*(100-pct)/100/watts*60));
     return {minutes,source:(d.id==='po'?'За поточною потужністю батареї. ':'За поточною різницею входу та виходу. ')+'Орієнтовний час до 100% за незмінної потужності, без урахування втрат, сповільнення наприкінці та можливого ліміту заряду.'};
   }
   function autonomyCards(d,capWh,pct) {
     if(d.operation==='charging'){
       const forecast=chargeForecast(d,capWh,pct);
-      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">До 100%'+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>≈ '+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time')+'</strong></div>':'';
+      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До 100%')+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong></div>':'';
     }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
