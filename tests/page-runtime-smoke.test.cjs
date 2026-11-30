@@ -427,3 +427,24 @@ test('new history highlights exact changes and keeps full schedules optional',as
  assert.doesNotMatch(unknown,/history-impact|<details class="history-full"/);
  assert.match(unknown,/Стало/);
 });
+
+test('outage context includes separate charge deadline across midnight, rejects stale or unconfirmed schedules',async()=>{
+ const r=runDashboard(payload=>{
+  const days=payload.locations.dacha.days;
+  days[payload.today_date]={status:'normal',outages:[['22:00','24:00']]};
+  days[payload.tomorrow_date]={status:'normal',outages:[['06:00','08:00']]};
+ });
+ await new Promise(setImmediate);
+ const ctx=r.context.window.NasheSvitloOutageContext;
+ const n={iso:r.payload.today_date,h:18,m:35,s:0};
+ assert.equal(ctx('dacha',n).minutes,120);
+ assert.equal(ctx('dacha',n).nextStartMinutes,205);
+ assert.equal(ctx('dacha',{...n,h:23}).nextStartMinutes,null);
+ r.payload.locations.dacha.days[r.payload.today_date].outages=[];
+ assert.equal(ctx('dacha',{...n,h:23,m:0}).nextStartMinutes,420);
+ r.payload.locations.dacha.days[r.payload.tomorrow_date].status='preliminary';
+ assert.equal(ctx('dacha',n),null);
+ r.payload.locations.dacha.days[r.payload.tomorrow_date].status='normal';
+ r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
+ assert.equal(ctx('dacha',n).nextStartMinutes,null);
+});
