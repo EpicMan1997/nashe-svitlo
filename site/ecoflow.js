@@ -93,6 +93,21 @@
     socBaseline.set(key,reading);
     try { window.localStorage?.setItem(socMemoryKey(key),JSON.stringify(reading)); } catch (_) {}
   }
+  // User-configured charge maintenance profile, not a setting read from EcoFlow.
+  // External input is evidence of power at the station; a timetable is not.
+  const maintenanceProfiles=Object.freeze({
+    'dacha:d3p':Object.freeze({target:80,cycleDrop:3,socTolerance:0.5,maxDeficitW:30})
+  });
+  function chargeMaintenance(key,value){
+    const p=maintenanceProfiles[key];
+    if(!p||!Number.isFinite(value?.socPercent)||!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))return false;
+    if(value.socPercent<p.target-p.cycleDrop-p.socTolerance||value.socPercent>100)return false;
+    // While supplied, small cycling deficits and charging above the configured
+    // target (including periodic full charge) are normal maintenance.
+    // Never hide discharge with zero external input and a nonzero load.
+    if(value.inputW<=2)return value.inputW===0&&value.outputW===0;
+    return value.outputW-value.inputW<=p.maxDeficitW;
+  }
   function operationFromReading(key,value) {
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
@@ -105,6 +120,7 @@
         return {state:'discharging',inferred:true};
       return {state,inferred:false};
     }
+    if(chargeMaintenance(key,value))return {state:'holding',inferred:false,maintenance:true};
     const prev=readSocBaseline(key),idleWatts=value.inputW===0&&value.outputW===0;
     const falling=idleWatts&&prev&&at>prev.at+5*60000&&at-prev.at<=3*3600000&&prev.soc-soc>=0.5;
     if (!prev||at>prev.at&&(soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
@@ -140,6 +156,7 @@
           solarW: value?.solarW ?? null,
           operation: flow.state,
           inferredOperation: flow.inferred,
+          maintenance: flow.maintenance===true,
           lowLoad: flow.lowLoad===true,
           estimated: value?.estimated === true,
           availability: live?.availabilityFor?.(key + ':' + device.id) || 'unavailable',
@@ -313,7 +330,7 @@
     const { label, sign } = device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
     return '<span class="eco-operation eco-operation-' + status + '"' +
-      (device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
+      (device.maintenance ? ' title="Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80% або періодичний повний заряд; фактичні показники не змінено"' : device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
       label + '</span>';
   }
@@ -335,6 +352,7 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
+    if(d.maintenance)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;

@@ -568,3 +568,33 @@ test('capacity segments and compact row grouping reflect the actual four Dacha s
  assert.equal((bar.match(/eco-cap-segment/g)||[]).length,4);assert.match(bar,/flex-grow:8192/);assert.match(bar,/flex-grow:286/);
  assert.match(m.get('eco-location-charge-legend').innerHTML,/DELTA Pro 3 \+ EB/);
 });
+
+test('DELTA 3 Plus maintenance profile distinguishes cycling from real discharge',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testFlow={operationFromReading, runtimeReading};})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const window={document:doc,addEventListener(){}};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const flow=(socPercent,inputW,outputW,key='dacha:d3p')=>window.testFlow.operationFromReading(key,{socPercent,inputW,outputW,updatedMs:Date.now(),operation:'unknown'});
+ for(const [soc,i,o] of [[80,20,30],[77,100,20],[76.9,15,20],[95,200,20],[100,32,32],[79,0,0]]){
+  const r=flow(soc,i,o);assert.equal(r.state,'holding');assert.equal(r.maintenance,true);
+ }
+ assert.equal(flow(79,0,30).state,'discharging');
+ assert.equal(flow(80,12,100).state,'discharging');
+ assert.equal(flow(75,12,30).state,'discharging');
+ assert.equal(flow(75,100,20).state,'charging');
+ assert.equal(flow(79,20,30,'dacha:d2').state,'discharging');
+ assert.equal(flow(79,null,30).state,'unknown');
+ assert.equal(window.testFlow.runtimeReading({id:'d3p',maintenance:true,inputW:20,outputW:30,runtimeMinutes:1000},1024,79).minutes,null);
+});
+test('DELTA 3 Plus maintenance card remains neutral with real watts and SOC',()=>{
+ const r={'dacha:d3p':{socPercent:78,inputW:20,outputW:32,operation:'discharging',runtimeMinutes:500}};
+ let refresh;
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>r[k]??null,statusFor:k=>r[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ let markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/flow-idle flow-holding/);assert.match(markup,/Підтримує заряд/);assert.match(markup,/Підтримка ліміту 80%/);
+ assert.doesNotMatch(markup,/Автономність/);
+ assert.match(markup,/78%/);assert.match(markup,/20 W/);assert.match(markup,/32 W/);
+ r['dacha:d3p'].inputW=0;refresh();markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/flow-discharging/);assert.match(markup,/Розряджається/);
+});
