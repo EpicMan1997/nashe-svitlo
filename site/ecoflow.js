@@ -540,6 +540,7 @@
       }
       renderPollIndicator();return;
     }
+    const fillFor=(node,item)=>node.id==='eco-location-charge-value'?$('eco-location-charge-fill'):item.soc?node.closest('article')?.querySelector('.eco-charge-track i'):null;
     const changes=[];
     for(const node of numericNodes(grid)){
       const item=numericMeta(node),prior=old.get(item.key);
@@ -547,13 +548,12 @@
         if(Number.isFinite(item.target)){
           node.textContent=numberText(item.kind,item.target);
           delete node.dataset.ecoSocShown;node.classList.remove('eco-soc-transition');
-          const fill=item.soc?node.closest('article')?.querySelector('.eco-charge-track i'):null;
+          const fill=fillFor(node,item);
           if(fill)fill.style.width=item.target+'%';
         }
         continue;
       }
-      const card=item.soc?node.closest('article'):null;
-      const fill=item.soc?card?.querySelector('.eco-charge-track i'):null;
+      const fill=fillFor(node,item);
       changes.push({node,fill,kind:item.kind,from:prior.shown,to:item.target});
       node.classList.add('eco-soc-transition');
     }
@@ -586,8 +586,57 @@
     const attributes=Number.isFinite(d.pct)?' data-eco-soc-key="'+key+'" data-eco-soc="'+d.pct+'" aria-label="Заряд '+pctLabel(d.pct)+'"':'';
     return '<'+tag+' class="'+cls+'"'+attributes+'>'+pctLabel(d.pct)+'</'+tag+'>';
   }
-  function chargeTrack(pct, name) {
-    return '<div class="eco-charge-track" role="progressbar" aria-label="Заряд ' + name +
+  function energyDirection(d) {
+    if(!Number.isFinite(d.pct)||d.estimated||d.depleted||d.lowLoad||d.maintenance)return 'idle';
+    return d.operation==='charging'?'up':d.operation==='discharging'?'down':'idle';
+  }
+  function aggregateDirection(systems) {
+    if(!systems.length||systems.some(d=>!Number.isFinite(d.pct)||d.estimated||d.depleted||d.operation==='unknown'))return 'idle';
+    let net=0;
+    for(const d of systems){
+      const dir=energyDirection(d);
+      if(dir==='idle')continue;
+      const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
+      if(!Number.isFinite(watts)||(dir==='up'?watts<=2:watts>=-2))return 'idle';
+      net+=watts;
+    }
+    return net>2?'up':net< -2?'down':'idle';
+  }
+  // A one-shot visual entrance, not a simulated reading. The exact SOC,
+  // accessible value and actual width remain intact throughout.
+  const entranceSeen=new Set();
+  let entranceTimer=null,entranceLocation=null;
+  function entranceFrames(pct,dir){
+    if(!Number.isFinite(pct)||pct<=0||pct>100||!['up','down'].includes(dir))return null;
+    const delta=Math.min(3,dir==='up'?pct*.18:100-pct);
+    if(delta<=0)return null;
+    const from=dir==='up'?pct-delta:pct+delta;
+    return [{transform:'scaleX('+from/pct+')',filter:'brightness(1.28)'},{transform:'scaleX(1)',filter:'brightness(1)'}];
+  }
+  function scheduleEnergyEntrance(id,ready){
+    if(entranceLocation!==id){
+      if(entranceTimer!==null)window.clearTimeout?.(entranceTimer);
+      entranceTimer=null;entranceLocation=id;
+    }
+    if(!ready||entranceSeen.has(id)||entranceTimer!==null||typeof window.setTimeout!=='function'||!chargeMotionAllowed())return;
+    entranceTimer=window.setTimeout(()=>{
+      entranceTimer=null;
+      if(activeEcoLocation!==id||!chargeMotionAllowed()||backupTab!=='ecoflow')return;
+      if(chargeAnimationFrame!==null){scheduleEnergyEntrance(id,true);return;}
+      entranceSeen.add(id);
+      const tracks=[...$('eco-devices').querySelectorAll('.eco-charge-track[data-energy-direction]')];
+      if(!$('eco-location-summary').hidden)tracks.push($('eco-location-charge-track'));
+      for(const track of tracks){
+        const pct=Number(track.getAttribute('aria-valuenow')),dir=track.dataset.energyDirection;
+        const frames=entranceFrames(pct,dir),fill=track.querySelector('i, span');
+        if(frames&&fill&&typeof fill.animate==='function'){
+          fill.animate(frames,{duration:950,easing:'cubic-bezier(.18,.72,.28,1)',fill:'none'});
+        }
+      }
+    },2000);
+  }
+  function chargeTrack(pct, name, device) {
+    return '<div class="eco-charge-track" data-energy-direction="'+energyDirection(device)+'" role="progressbar" aria-label="Заряд ' + name +
       '" aria-valuemin="0" aria-valuemax="100"' +
       (Number.isFinite(pct) ? ' aria-valuenow="' + pct + '"' : ' aria-valuetext="Заряд невідомий"') + '>' +
       '<i style="width:' + (Number.isFinite(pct) ? pct : 0) + '%"></i></div>';
@@ -663,7 +712,7 @@
       '<div class="eco-battery"><span class="eco-mobile-charge-label">Заряд</span>' + chargeLabel(d,'eco-battery-percent') +
       '<span class="eco-battery-art" aria-hidden="true"><i style="width:' +
       (Number.isFinite(d.pct) ? d.pct : 0) + '%"></i></span></div>' +
-      chargeTrack(d.pct, d.name) +
+      chargeTrack(d.pct, d.name, d) +
       '<div class="eco-capacity-line"><strong>' + capacity + '</strong><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
       energyStats(d, d.capacityWh, d.pct) +
       solarDisclosure(d) +
@@ -679,7 +728,7 @@
       '</span></div>' + operationBadge(d) + '</div>' +
       '<div class="eco-ocean-body"><div class="eco-ocean-battery"><span class="eco-ocean-label">Акумулятор</span>' +
       '<div class="eco-battery">' + chargeLabel(d,'eco-battery-percent') + '</div>' +
-      chargeTrack(d.pct, d.name) + '<span>' + cap + '</span><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
+      chargeTrack(d.pct, d.name, d) + '<span>' + cap + '</span><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
       '<div class="eco-ocean-energy"><div><span>Мережа / заряд</span>' + powerReading(d,'in') + '</div>' +
       '<div class="eco-ocean-flow" aria-hidden="true">→</div><div><span>Будинок</span>' +
       powerReading(d,'out') + '</div></div></div>' +
@@ -706,7 +755,7 @@
       '<div class="eco-system-total"><strong>' + niceWh(capacityWh) + '</strong>' + operationBadge(main) + '</div></div>' +
       '<div class="eco-system-combined-charge"><div class="eco-system-combined-heading">' +
       '<span class="eco-system-charge-label">Заряд усієї системи</span>' + chargeLabel(main,'eco-system-combined-percent','strong') +
-      '</div>' + chargeTrack(soc, main.name + ' разом із батареєю') +
+      '</div>' + chargeTrack(soc, main.name + ' разом із батареєю', main) +
       '<small class="eco-remaining-energy">Залишок: ' + remainingEnergy(capacityWh,soc,main) + '</small>' +
       '</div>' +
       (liveMode && (!Number.isFinite(soc)||main.depleted) ? availabilityNote(main) : '') +
@@ -1026,6 +1075,7 @@
     const overallTrack = $('eco-location-charge-track');
     setAggregateNumber($('eco-location-charge-value'),weighted,aggregateKind,aggregateKey,!refreshOnly);
     overallTrack.dataset.level = weighted === null ? 'unknown' : level(weighted);
+    overallTrack.dataset.energyDirection = aggregateDirection(systems);
     overallTrack.setAttribute('aria-label', averageLabel);
     $('eco-location-charge-fill').style.width = weighted === null ? '0%' : weighted + '%';
     if (weighted === null) {
@@ -1048,6 +1098,7 @@
     if(completedCheckId!==null)localPollResult={checkId:completedCheckId,outcome:numericOutcome(old,captureChargeLabels(grid))};
     renderConnection();
     if(redraw||aggregateChanged)animateChargeChanges(grid,old);
+    scheduleEnergyEntrance(id,knownSystems.length>0);
     renderSolar(place);
     if (refreshOnly && metricOpen && detailPanel && !detailPanel.hidden) {
       detailPanel.innerHTML = metricBreakdown(metricOpen);

@@ -2548,3 +2548,9 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong,#ecoflow #eco-tab-ecoflow .eco-charge-forecast .eco-charge-time{color:#a7f3d0;font:inherit;font-weight:750;display:inline;font-variant-numeric:tabular-nums}
 #ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong{display:block;font-size:16px}
 @media(max-width:640px){#ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong{font-size:15px}}
+
+/* Delayed one-shot directional fill motion; true width and SOC stay unchanged. */
+#ecoflow .eco-charge-track i,#ecoflow .eco-location-charge-track>span{transform-origin:left center}
+/* First arrow pulse after ~2 seconds, then a long quiet interval. */
+@keyframes eco-energy-up{0%,14%,24%,100%{transform:translateY(0);opacity:1;box-shadow:none}17%{transform:translateY(2px);opacity:.65}21%{transform:translateY(-3px);opacity:1;box-shadow:0 3px 7px #22c55e70}}
+@keyframes eco-energy-down{0%,14%,24%,100%{transform:translateY(0);opacity:1;box-shadow:none}17%{transform:translateY(-2px);opacity:.65}21%{transform:translateY(3px);opacity:1;box-shadow:0 -3px 7px #ef444470}}

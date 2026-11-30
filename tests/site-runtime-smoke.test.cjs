@@ -741,3 +741,34 @@ test('native charging forecast is preferred and calculation remains fallback',()
  assert.match(markup,/До 100%/);assert.match(markup,/45 хв/);
  assert.match(markup,/Прогноз EcoFlow до завершення/);
 });
+
+test('directional entrance follows measured status and aggregate net, without inventing charge',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testEntrance={energyDirection,aggregateDirection,entranceFrames};})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const window={document:doc,addEventListener(){}};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const {energyDirection,aggregateDirection,entranceFrames}=window.testEntrance;
+ const up={pct:40,operation:'charging',inputW:1500,outputW:0},down={pct:80,operation:'discharging',inputW:0,outputW:500};
+ assert.equal(energyDirection(up),'up');assert.equal(energyDirection(down),'down');
+ assert.equal(energyDirection({...down,estimated:true}),'idle');
+ assert.equal(energyDirection({...up,maintenance:true}),'idle');
+ assert.equal(aggregateDirection([up,down]),'up');
+ assert.equal(aggregateDirection([{...up,inputW:300},down]),'down');
+ assert.equal(aggregateDirection([{...up,inputW:500},down]),'idle');
+ assert.equal(aggregateDirection([up,{...down,pct:null}]),'idle');
+ assert.equal(aggregateDirection([{id:'po',pct:40,operation:'discharging',batteryW:-100}]),'down');
+ assert.match(entranceFrames(40,'up')[0].transform,/scaleX\(0\.925\)/);
+ assert.ok(parseFloat(entranceFrames(80,'down')[0].transform.slice(7))>1);
+ assert.equal(entranceFrames(80,'down')[1].transform,'scaleX(1)');
+ assert.equal(entranceFrames(100,'down'),null);assert.equal(entranceFrames(0,'up'),null);
+ assert.equal(entranceFrames(50,'idle'),null);
+});
+test('rendered energy tracks reflect station and location direction',()=>{
+ const readings={'dacha:dp3':{socPercent:45,inputW:1497,outputW:0},'dacha:r3pw':{socPercent:82,inputW:150,outputW:0},'dacha:d2':{socPercent:81,inputW:95,outputW:95},'dacha:d3p':{socPercent:77.3,inputW:0,outputW:0}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const markup=m.get('eco-devices').innerHTML;
+ assert.equal((markup.match(/data-energy-direction="up"/g)||[]).length,2);
+ assert.equal((markup.match(/data-energy-direction="idle"/g)||[]).length,2);
+ assert.equal(m.get('eco-location-charge-track').dataset.energyDirection,'up');
+});
