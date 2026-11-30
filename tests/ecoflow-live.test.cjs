@@ -370,3 +370,15 @@ test('navigation fetches missing location readings and shares a single in-flight
  assert.equal(f.snapshotCalls.length,count+1);assert.equal(f.timerCount(),1);
  f.document.visibilityState='hidden';f.advance(10000);assert.equal(f.api.refreshForLocation(['home:po']),undefined);
 });
+
+test('server history is available after opening a fresh browser and is not live telemetry',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const stamp=new Date(f.now()-300000).toISOString();
+ f.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?{version:1,mode:'worker-poll',mqttEnabled:true,emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'dacha:dp3':{socPercent:60}},lastKnown:{'dacha:r3pw':{socPercent:4,updatedAt:stamp,discharging:true}}}:{version:1,mode:'scheduled',emittedAt:stamp,connection:'ok',devices:{}}}));
+ await f.api.start();
+ assert.equal(f.api.lastKnownFor('dacha:r3pw').soc,4);
+ assert.equal(f.api.lastKnownFor('dacha:r3pw').draining,true);
+ assert.equal(f.api.reading('dacha:r3pw'),null);
+ assert.notEqual(f.api.statusFor('dacha:r3pw'),'live');
+});

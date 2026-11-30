@@ -20,7 +20,7 @@
   let mqttEnabled=false, nextCollectionMs=null, mqttCollectionMs=null, collectionChangedMs=null;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
-  let workerReadings = new Map(), fallbackReadings = new Map();
+  let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null;
   let workerAvailability = {}, fallbackAvailability = {}, workerSignature = '', fallbackSignature = '';
   let workerFrameMs = 0, fallbackFrameMs = 0;
   let mode = 'stream';
@@ -105,10 +105,19 @@
   function fallbackFresh(value) {
     return Boolean(value && Date.now()-value.updatedMs<=PUBLISHED_MAX_AGE_MS && Date.now()>=value.updatedMs-60000);
   }
+  function lastKnownFor(key){
+    if(mode!=='worker'||serverHistory===null||Date.now()-workerFrameMs>WORKER_MAX_AGE_MS)return undefined;
+    const r=serverHistory.get(key);
+    return r&&Date.now()-r.at<=86400000?{...r}:null;
+  }
+  function fallbackUsable(key,value){
+    const h=lastKnownFor(key);
+    return fallbackFresh(value)&&(!h||value.updatedMs>=h.at);
+  }
   function reading(key) {
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
-      return workerFresh(primary)?{...primary}:fallbackFresh(backup)?{...backup}:null;
+      return workerFresh(primary)?{...primary}:fallbackUsable(key,backup)?{...backup}:null;
     }
     // Expiry is checked per device, not only by the health of the SSE socket.
     const value = telemetry.get(key);
@@ -118,7 +127,7 @@
     if (!enabled) return 'preview';
     if(mode==='worker') {
       if(workerFresh(workerReadings.get(key))) return 'live';
-      if(fallbackFresh(fallbackReadings.get(key))) return 'published';
+      if(fallbackUsable(key,fallbackReadings.get(key))) return 'published';
       return workerReadings.has(key)||fallbackReadings.has(key)?'stale':'waiting';
     }
     const value = telemetry.get(key);
@@ -169,7 +178,18 @@
     }
     const allowed=new Set(['unavailable','unsupported','unassigned','readable','not_listed','api_error','invalid_data','rate_limited']);
     const avail=Object.fromEntries(Object.entries(raw.availability||{}).filter(([key,val])=>KNOWN.has(key)&&allowed.has(val)));
-    if(primary){workerReadings=next;workerAvailability=avail;workerFrameMs=emitted;workerSignature=signature;}
+    if(primary){
+      workerReadings=next;workerAvailability=avail;workerFrameMs=emitted;workerSignature=signature;
+      serverHistory=null;
+      if(raw.lastKnown&&typeof raw.lastKnown==='object'&&!Array.isArray(raw.lastKnown)){
+        serverHistory=new Map();
+        for(const [key,r] of Object.entries(raw.lastKnown)){
+          const at=isoTime(r?.updatedAt),soc=number(r?.socPercent,0,100);
+          if(WORKER_KEYS.includes(key)&&at!==null&&soc!==null&&typeof r.discharging==='boolean')
+            serverHistory.set(key,{at,soc,draining:r.discharging});
+        }
+      }
+    }
     else{fallbackReadings=next;fallbackAvailability=avail;fallbackFrameMs=emitted;fallbackSignature=signature;unassigned=Array.isArray(raw.unassigned)?raw.unassigned.filter(key=>KNOWN.has(key)&&key.startsWith('unassigned:')):[];}
     newestEmittedMs=Math.max(workerFrameMs,fallbackFrameMs);
     revision++;refreshStatus();return usable>0;
@@ -349,7 +369,7 @@
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, statusFor, summary, refreshForLocation,
+    start, subscribe, reading, statusFor, summary, refreshForLocation, lastKnownFor,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.

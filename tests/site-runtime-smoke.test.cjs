@@ -672,3 +672,12 @@ test('explanatory text is available through compact help controls instead of dep
  assert.match(markup,/data-site-help="Прогноз EcoFlow"/);assert.doesNotMatch(markup,/<small>Прогноз EcoFlow<\/small>/);
  assert.match(index,/id="siteHelpPopover" role="tooltip" hidden/);
 });
+
+test('server low-SOC history renders depletion without prior browser readings',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300}};
+ let refresh;let last={soc:4,at:Date.now()-300000,draining:true};
+ const m=mount({summary:()=>({status:'live',mode:'worker',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'stale',lastKnownFor:k=>k==='dacha:r3pw'?last:null,subscribe(fn){refresh=fn;},start(){}});
+ assert.match(m.get('eco-devices').innerHTML,/Повна розрядка/);
+ last={soc:70,at:Date.now()-1000,draining:true};refresh();
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/Повна розрядка/);
+});

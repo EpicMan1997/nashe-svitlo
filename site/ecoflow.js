@@ -148,11 +148,12 @@
     return null;
   }
   function depletionEvidence(k,value,flow,now=Date.now()){
-    const prev=lastActual(k);
+    const server=live?.lastKnownFor?.(k);
+    const prev=server===undefined?lastActual(k):server;
     if(value&&Number.isFinite(value.socPercent)&&value.estimated!==true&&Number.isFinite(value.updatedMs)&&value.updatedMs<=now+60000&&(!prev||value.updatedMs>prev.at)){
       const r={at:value.updatedMs,soc:value.socPercent,draining:flow.state==='discharging'};
-      depletionHistory.set(k,r);
-      try{window.localStorage?.setItem(depletionKey(k),JSON.stringify(r));}catch(_){}
+      if(server===undefined){depletionHistory.set(k,r);
+      try{window.localStorage?.setItem(depletionKey(k),JSON.stringify(r));}catch(_){}}
       return null;
     }
     if(value)return null;

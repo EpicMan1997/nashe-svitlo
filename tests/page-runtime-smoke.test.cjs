@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const html=fs.readFileSync('site/index.html','utf8');
 const source=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
-  .filter(m=>!/\bsrc\s*=/.test(m[1]))[0]?.[2];
+  .find(m=>!/\bsrc\s*=/.test(m[1])&&m[2].includes('function updateCurrentPower'))?.[2];
 assert.ok(source,'Expected one embedded dashboard script');
 
 class NodeStub {

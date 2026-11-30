@@ -161,12 +161,22 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');
  if(Number.isFinite(scheduled)&&scheduled>=now-360000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
  if(Number.isFinite(collected)&&collected<=now&&collected>=now-360000)frame.mqttCollectionAt=new Date(collected).toISOString();
+ if(privateFrame?.lastKnown&&typeof privateFrame.lastKnown==='object'&&Number.isFinite(collected)&&collected<=now&&now-collected<=360000){
+  frame.lastKnown={};
+  for(const key of STATIONS){
+   const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
+   if(validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
+    frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),discharging:r.discharging};
+  }
+ }
  for(const key of STATIONS){
   const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
   // Prefer one coherent MQTT measurement; use an entire official reading only if
   // MQTT is missing or incomplete and official has the required fields.
-  const value=COMPLETE(p)?p:COMPLETE(o)?o:p??o;
+  const history=frame.lastKnown?.[key];
+  const official=history&&o&&Date.parse(o.updatedAt)<Date.parse(history.updatedAt)?null:o;
+  const value=COMPLETE(p)?p:COMPLETE(official)?official:p??official;
   if(value){frame.devices[key]=value;frame.availability[key]='readable';}
   else frame.availability[key]=OFFICIAL_KEYS.includes(key)?(officialFrame?.availability?.[key]??'unavailable'):'unavailable';
  }

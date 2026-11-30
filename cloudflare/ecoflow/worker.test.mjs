@@ -100,3 +100,12 @@ test('gateway exposes actual collection time separately from its own response ti
  const f=mergeSources({emittedAt,nextCollectionAt,devices:{}},null,now);
  assert.equal(f.mqttCollectionAt,emittedAt);assert.equal(f.nextCollectionAt,nextCollectionAt);assert.notEqual(f.emittedAt,f.mqttCollectionAt);
 });
+
+test('gateway validates last-known history without manufacturing zero or exposing extra fields',()=>{
+ const now=Date.now(),at=new Date(now-300000).toISOString(),emittedAt=new Date(now-1000).toISOString();
+ const record={socPercent:4,updatedAt:at,discharging:true,serial:'not-public'};
+ const f=mergeSources({emittedAt,devices:{},lastKnown:{'dacha:r3pw':record,'dacha:d2':{...record,socPercent:101},'unknown':record,'home:po':{...record,updatedAt:new Date(now-86400001).toISOString()}}},null,now);
+ assert.deepEqual(f.lastKnown,{'dacha:r3pw':{socPercent:4,updatedAt:at,discharging:true}});
+ assert.equal(f.devices['dacha:r3pw'],undefined);
+ assert.equal(mergeSources({emittedAt:new Date(now-360001).toISOString(),devices:{},lastKnown:{}},null,now).lastKnown,undefined);
+});
