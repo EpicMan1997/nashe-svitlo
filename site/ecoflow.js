@@ -438,15 +438,35 @@
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
     if(!Number.isFinite(watts)||watts<=2)return null;
+    // Explicit local maintenance target applies below the configured limit;
+    // charging above it is an exceptional full-charge cycle, as before.
+    const configured=maintenanceProfiles[activeEcoLocation+':'+d.id]?.target;
+    const target=Number.isFinite(configured)&&pct<configured?configured:100;
     if(Number.isFinite(d.chargeMinutes)&&d.chargeMinutes>=1&&d.chargeMinutes<5939)
-      return {minutes:Math.ceil(d.chargeMinutes),native:true,source:'Прогноз EcoFlow до завершення заряджання з урахуванням налаштувань станції. Фактичний час може змінюватися.'};
-    const minutes=Math.max(1,Math.ceil(capWh*(100-pct)/100/watts*60));
-    return {minutes,source:(d.id==='po'?'За поточною потужністю батареї. ':'За поточною різницею входу та виходу. ')+'Орієнтовний час до 100% за незмінної потужності, без урахування втрат, сповільнення наприкінці та можливого ліміту заряду.'};
+      return {minutes:Math.ceil(d.chargeMinutes),target,native:true,source:'Прогноз EcoFlow до завершення заряджання з урахуванням налаштувань станції. Фактичний час може змінюватися.'};
+    const minutes=Math.max(1,Math.ceil(capWh*(target-pct)/100/watts*60));
+    return {minutes,target,source:(d.id==='po'?'За поточною потужністю батареї. ':'За поточною різницею входу та виходу. ')+'Орієнтовний час до '+target+'% за незмінної потужності, без урахування втрат, сповільнення наприкінці та інших можливих лімітів заряду.'};
+  }
+  function chargeOutageComparison(forecast,outage) {
+    if(outage?.current)return {color:'unknown',value:'Триває відключення',detail:'Прогноз залежить від джерела живлення'};
+    if(!Number.isFinite(outage?.nextStartMinutes)||outage.nextStartMinutes<=0)
+      return {color:'unknown',value:'Час відключення невідомий',detail:''};
+    const diff=outage.nextStartMinutes-forecast.minutes;
+    const fits=diff>=0;
+    // Round the margin conservatively: never overstate the available time.
+    const margin=timeText(fits?Math.floor(diff):Math.ceil(-diff));
+    return {color:fits?'safe':'danger',value:(fits?'Встигне до ':'Не встигне до ')+forecast.target+'%',
+      detail:(fits?'Запас: ':'Бракує: ')+margin};
+  }
+  function chargeOutageMarkup(forecast) {
+    const comp=chargeOutageComparison(forecast,window.NasheSvitloOutageContext?.(activeEcoLocation));
+    return '<span class="eco-charge-outage eco-charge-outage-'+comp.color+'">'+comp.value+
+      (comp.detail?'<small>'+comp.detail+'</small>':'')+'</span>';
   }
   function autonomyCards(d,capWh,pct) {
     if(d.operation==='charging'){
       const forecast=chargeForecast(d,capWh,pct);
-      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До 100%')+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong></div>':'';
+      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До '+forecast.target+'%')+helpButton(forecast.source,'Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+chargeOutageMarkup(forecast)+'</div>':'';
     }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
@@ -1183,7 +1203,7 @@
     const context = window.NasheSvitloOutageContext?.(activeEcoLocation);
     const key = activeEcoLocation + ':' +
       (context && Number.isFinite(context.minutes)
-        ? (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes)
+        ? (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown')
         : 'unknown');
     if (key === lastOutageRenderKey) return;
     lastOutageRenderKey = key;
