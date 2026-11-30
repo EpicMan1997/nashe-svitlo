@@ -45,7 +45,7 @@ class Element {
   focus() {}
 }
 
-function mount(live = null) {
+function mount(live = null, outageContext = undefined) {
   const nodes = new Map();
   const get = id => {
     if (!nodes.has(id)) nodes.set(id, new Element(id));
@@ -65,7 +65,8 @@ function mount(live = null) {
     document: doc,
     scrollY: 0,
     addEventListener(name, callback) { windowEvents[name] = callback; },
-    NasheSvitloEcoFlowLive: live
+    NasheSvitloEcoFlowLive: live,
+    NasheSvitloOutageContext: outageContext
   };
   vm.runInNewContext(eco, {window, document:doc, console});
   return {get, events:windowEvents, root};
@@ -826,4 +827,24 @@ test('entrance waits for each visible bar, survives redraws and runs only once',
  reduced=true;window.testEntrance('dacha',true);
  assert.equal(observer.targets.size,0);assert.equal(unknown.dataset.energyEntrance,undefined);
  observer.emit(unknown,1);assert.equal(calls.length,3);
+});
+
+test('charge deadline uses time until outage, not its duration, and honors configured 80% limit',()=>{
+ const readings={'dacha:dp3':{socPercent:58,inputW:1497,outputW:0,chargeMinutes:159},'dacha:d3p':{socPercent:50,inputW:600,outputW:0}};
+ let context={minutes:120,current:false,nextStartMinutes:205};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}},()=>context);
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/Встигне до 100%<small>Запас: 46 хв/);
+ assert.match(html(),/До 80%/);
+ assert.match(html(),/Встигне до 80%/);
+ context={minutes:120,current:false,nextStartMinutes:114};
+ m.events['svitlo:outage-update']({});
+ assert.match(html(),/Не встигне до 100%<small>Бракує: 45 хв/);
+ context={minutes:120,current:true,nextStartMinutes:null};
+ m.events['svitlo:outage-update']({});
+ assert.match(html(),/Триває відключення/);
+ assert.doesNotMatch(html(),/Встигне до 100%/);
+ context=null;
+ m.events['svitlo:outage-update']({});
+ assert.match(html(),/Час відключення невідомий/);
 });
