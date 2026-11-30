@@ -98,6 +98,13 @@
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
     const soc=value.socPercent;
     if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
+    if(key==='home:po'){
+      // Signed battery power is independent of grid and household consumption.
+      if(Number.isFinite(value.batteryW))return {state:value.batteryW>2?'charging':value.batteryW< -2?'discharging':'holding',inferred:false};
+      if(value.inputW===0&&value.solarW===0&&Number.isFinite(value.outputW)&&value.outputW>2)
+        return {state:'discharging',inferred:true};
+      return {state,inferred:false};
+    }
     const prev=readSocBaseline(key),idleWatts=value.inputW===0&&value.outputW===0;
     const falling=idleWatts&&prev&&at>prev.at+5*60000&&at-prev.at<=3*3600000&&prev.soc-soc>=0.5;
     if (!prev||at>prev.at&&(soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
@@ -108,8 +115,10 @@
       const lowLoad=key==='dacha:d2'||falling;
       return {state:'holding',inferred:false,lowLoad};
     }
-    if(key!=='home:po'&&Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)&&Math.abs(value.inputW-value.outputW)<=2)
-      return {state:'holding',inferred:false};
+    if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){
+      const net=value.inputW-value.outputW;
+      return {state:net>2?'charging':net< -2?'discharging':'holding',inferred:false};
+    }
     return {state,inferred:false};
   }
   function applyReadings() {
@@ -128,6 +137,7 @@
           outputW: value?.outputW ?? null,
           runtimeMinutes: value?.runtimeMinutes ?? null,
           batteryW: value?.batteryW ?? null,
+          solarW: value?.solarW ?? null,
           operation: flow.state,
           inferredOperation: flow.inferred,
           lowLoad: flow.lowLoad===true,
@@ -285,7 +295,7 @@
     const { label, sign } = device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
     return '<span class="eco-operation eco-operation-' + status + '"' +
-      (device.inferredOperation ? ' title="Розряджання визначено за зменшенням заряду"' : '') + '>' +
+      (device.inferredOperation ? ' title="Розряджання визначено за доступними показниками, не прямим вимірюванням батареї"' : '') + '>' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
       label + '</span>';
   }
@@ -308,9 +318,9 @@
   }
   function runtimeReading(d,capWh,pct) {
     if(d.id==='po'){
-      const draw=Number.isFinite(d.batteryW)?-d.batteryW:null;
+      const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
-      return {minutes,source:minutes===null?'Немає прогнозу':'Оцінка за потужністю батареї'};
+      return {minutes,source:minutes===null?'Немає прогнозу':Number.isFinite(d.batteryW)?'Оцінка за потужністю батареї':'Оцінка за споживанням'};
     }
     // Time-to-empty is not actionable while charging with zero/net positive load.
     // 98 h 59 min is a capped provider reading, not a useful forecast.
@@ -485,7 +495,7 @@
 
   function energyStats(d, capWh, pct) {
     const output = d.outputW;
-    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span>Вхід</span>' + powerReading(d,'in') + '</div>':'') +
+    const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span'+(activeEcoLocation==='solovky'&&d.id==='d2'?' title="EcoFlow може включати обмін із додатковою батареєю; це не обов’язково живлення від мережі"':'')+'>Вхід</span>' + powerReading(d,'in') + '</div>':'') +
       (Number.isFinite(output)?'<div class="eco-device-stat eco-output-stat"><span>Вихід</span>' + powerReading(d,'out') + '</div>':'') +
       autonomyCards(d,capWh,pct);
     return stats?'<div class="eco-device-stats eco-common-stats">'+stats+'</div>':'';

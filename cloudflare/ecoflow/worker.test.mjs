@@ -86,3 +86,11 @@ test('PowerOcean battery sign controls state, not grid or household load, and sc
  assert.equal(frame.nextCollectionAt,next);assert.equal(frame.devices['home:po'].operation,'discharging');
  assert.equal(frame.devices['home:po'].batteryW,-365);assert.equal(frame.devices['home:po'].outputW,365);
 });
+
+test('simultaneous input and output use net power for portable stations',()=>{
+ const now=Date.now(),updatedAt=new Date(now-1000).toISOString();
+ const frame=mergeSources({devices:{'solovky:d2':{socPercent:81,inputW:24,outputW:61,updatedAt},'dacha:d3p':{socPercent:77,inputW:38,outputW:38,updatedAt},'naumenky:d2':{socPercent:99,inputW:90,outputW:20,updatedAt}}},null,now);
+ assert.equal(frame.devices['solovky:d2'].operation,'discharging');
+ assert.equal(frame.devices['dacha:d3p'].operation,'holding');
+ assert.equal(frame.devices['naumenky:d2'].operation,'charging');
+});

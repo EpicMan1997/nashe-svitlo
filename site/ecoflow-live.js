@@ -78,6 +78,7 @@
     const result = {
       updatedMs: stamp,
       batteryW: number(raw.batteryW,-30000,30000),
+      solarW: number(raw.solarW,0,30000),
       source: ['private-mqtt','official-api'].includes(raw.source)?raw.source:null,
       socPercent: number(raw.socPercent, 0, 100),
       inputW: number(raw.inputW, 0, 20000),

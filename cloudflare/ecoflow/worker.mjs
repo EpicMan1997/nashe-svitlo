@@ -147,7 +147,7 @@ function safeReading(raw,source,now,key){
   if(typeof raw.homeW==='number'&&Number.isFinite(raw.homeW)&&raw.homeW>=0&&raw.homeW<=30000)r.outputW=raw.homeW;
  }
  const i=r.inputW,o=r.outputW;
- r.operation=i===0&&o===0?'holding':i>0&&o===0?'charging':i===0&&o>0?'discharging':'unknown';
+ r.operation=Number.isFinite(i)&&Number.isFinite(o)?(i-o>2?'charging':o-i>2?'discharging':'holding'):'unknown';
  if(key==='home:po'){
    if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000){
      r.batteryW=raw.batteryW;r.operation=raw.batteryW>2?'charging':raw.batteryW< -2?'discharging':'holding';

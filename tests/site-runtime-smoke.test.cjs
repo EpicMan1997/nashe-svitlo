@@ -519,3 +519,24 @@ test('balanced input and output are neutral holding, not unknown',()=>{
  const markup=m.get('eco-devices').innerHTML;
  assert.match(markup,/flow-idle flow-holding/);assert.match(markup,/Підтримує заряд/);
 });
+
+test('PowerOcean battery discharge and Solovky net output both color cards red',()=>{
+ const readings={'home:po':{socPercent:61,inputW:0,outputW:365,batteryW:-365,operation:'unknown'},'solovky:d2':{socPercent:81,inputW:24,outputW:61,operation:'unknown'},'solovky:r2':{socPercent:80,operation:'unknown'}};
+ const m=mount({summary:()=>({status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/eco-powerocean charge-\w+ flow-discharging/);
+ assert.match(m.get('eco-devices').innerHTML,/Розряджається/);
+ m.events['svitlo:location-change']({detail:{id:'solovky'}});
+ assert.match(m.get('eco-devices').innerHTML,/eco-system-combined charge-\w+ flow-discharging/);
+ assert.match(m.get('eco-devices').innerHTML,/додатковою батареєю/);
+ assert.match(m.get('eco-devices').innerHTML,/eco-standalone[^"]*flow-idle/);
+});
+test('PowerOcean no grid and no solar can infer discharge, but missing battery data alone cannot',()=>{
+ const r={'home:po':{socPercent:61,inputW:0,outputW:365,solarW:0,operation:'unknown'}};
+ let refresh;
+ const m=mount({summary:()=>({status:'live',mqttEnabled:true}),reading:k=>r[k]??null,statusFor:k=>r[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/flow-discharging/);
+ delete r['home:po'].solarW;refresh();
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/flow-discharging/);
+});
