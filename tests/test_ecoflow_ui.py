@@ -24,7 +24,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertEqual(JS.count("capacityWh: 5000"), 1)
 
     def test_disconnected_device_values_are_not_claimed_as_live(self):
-        self.assertIn("API · очікуємо дані", HTML)
+        self.assertIn('id="eco-status-detail">Очікуємо дані', HTML)
         self.assertIn("Очікуємо реальні показники EcoFlow API", HTML)
         panel = HTML.split('<section class="eco-shell"', 1)[1].split('</section>', 1)[0]
         self.assertTrue(panel)
@@ -226,7 +226,10 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("overallTrack.dataset.level = weighted === null ? 'unknown' : level(weighted)", JS)
         self.assertIn("overallTrack.setAttribute('aria-valuenow', String(weighted))", JS)
         self.assertIn("overallTrack.removeAttribute('aria-valuenow')", JS)
-        self.assertIn("weighted === null ? '0%' : weighted + '%'", JS)
+        self.assertIn("const segmentMarkup=systems.map(d=>", JS)
+        self.assertIn("flex-grow:'+d.capacityWh", JS)
+        self.assertIn("eco-segment-unknown", JS)
+        self.assertIn('id="eco-location-charge-legend"', HTML)
         self.assertIn('.eco-location-charge-track[data-level="good"]', CSS)
 
     def test_charge_arrows_and_home_layout(self):
@@ -621,7 +624,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("solarPowerLabel(device.solar.maxW)", JS)
         self.assertIn("progress.setAttribute('aria-valuenow'", JS)
         self.assertIn("Очікується підключення EcoFlow", JS)
-        self.assertIn('API · очікуємо дані', HTML)
+        self.assertIn('id="eco-status-detail">Очікуємо дані', HTML)
 
 
     def test_solar_footnote_removed_and_overview_details_closed_initially(self):
