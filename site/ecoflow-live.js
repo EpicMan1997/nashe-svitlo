@@ -243,7 +243,7 @@
     refreshStatus();
     return primaryOk||fallbackOk;
   }
-  async function getSnapshot() {
+  function getSnapshot() {
     if(!enabled||!snapshotUrl||hidden())return;
     if(snapshotInFlight)return snapshotInFlight;
     cancelPoll();
