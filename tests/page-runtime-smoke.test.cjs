@@ -439,9 +439,11 @@ test('outage context includes separate charge deadline across midnight, rejects 
  const n={iso:r.payload.today_date,h:18,m:35,s:0};
  assert.equal(ctx('dacha',n).minutes,120);
  assert.equal(ctx('dacha',n).nextStartMinutes,205);
+ assert.equal(ctx('dacha',n).nextStartLabel,'22:00');
  assert.equal(ctx('dacha',{...n,h:23}).nextStartMinutes,null);
  r.payload.locations.dacha.days[r.payload.today_date].outages=[];
  assert.equal(ctx('dacha',{...n,h:23,m:0}).nextStartMinutes,420);
+ assert.equal(ctx('dacha',{...n,h:23,m:0}).nextStartLabel,'06:00 завтра');
  r.payload.locations.dacha.days[r.payload.tomorrow_date].status='preliminary';
  assert.equal(ctx('dacha',n),null);
  r.payload.locations.dacha.days[r.payload.tomorrow_date].status='normal';
