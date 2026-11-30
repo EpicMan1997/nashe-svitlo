@@ -2549,8 +2549,8 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong{display:block;font-size:16px}
 @media(max-width:640px){#ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong{font-size:15px}}
 
-/* Delayed one-shot directional fill motion; true width and SOC stay unchanged. */
+/* Immediate one-shot directional fill motion; SOC remains the measured value. */
 #ecoflow .eco-charge-track i,#ecoflow .eco-location-charge-track>span{transform-origin:left center}
-/* First arrow pulse after ~2 seconds, then a long quiet interval. */
-@keyframes eco-energy-up{0%,14%,24%,100%{transform:translateY(0);opacity:1;box-shadow:none}17%{transform:translateY(2px);opacity:.65}21%{transform:translateY(-3px);opacity:1;box-shadow:0 3px 7px #22c55e70}}
-@keyframes eco-energy-down{0%,14%,24%,100%{transform:translateY(0);opacity:1;box-shadow:none}17%{transform:translateY(-2px);opacity:.65}21%{transform:translateY(3px);opacity:1;box-shadow:0 -3px 7px #ef444470}}
+/* First arrow pulse begins immediately, then a long quiet interval. */
+@keyframes eco-energy-up{0%,9%,100%{transform:translateY(0);opacity:1;box-shadow:none}2%{transform:translateY(2px);opacity:.65}5%{transform:translateY(-3px);opacity:1;box-shadow:0 3px 7px #22c55e70}}
+@keyframes eco-energy-down{0%,9%,100%{transform:translateY(0);opacity:1;box-shadow:none}2%{transform:translateY(-2px);opacity:.65}5%{transform:translateY(3px);opacity:1;box-shadow:0 -3px 7px #ef444470}}

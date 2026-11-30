@@ -758,10 +758,12 @@ test('directional entrance follows measured status and aggregate net, without in
  assert.equal(aggregateDirection([{...up,inputW:500},down]),'idle');
  assert.equal(aggregateDirection([up,{...down,pct:null}]),'idle');
  assert.equal(aggregateDirection([{id:'po',pct:40,operation:'discharging',batteryW:-100}]),'down');
- assert.match(entranceFrames(40,'up')[0].transform,/scaleX\(0\.925\)/);
- assert.ok(parseFloat(entranceFrames(80,'down')[0].transform.slice(7))>1);
- assert.equal(entranceFrames(80,'down')[1].transform,'scaleX(1)');
+ assert.equal(entranceFrames(40,'up')[0].width,'0%');
+ assert.equal(entranceFrames(40,'up')[1].width,'40%');
+ assert.equal(entranceFrames(80,'down')[0].width,'100%');
+ assert.equal(entranceFrames(80,'down')[1].width,'80%');
  assert.equal(entranceFrames(100,'down'),null);assert.equal(entranceFrames(0,'up'),null);
+ assert.equal(entranceFrames(0,'down')[1].width,'0%');
  assert.equal(entranceFrames(50,'idle'),null);
 });
 test('rendered energy tracks reflect station and location direction',()=>{
@@ -771,4 +773,31 @@ test('rendered energy tracks reflect station and location direction',()=>{
  assert.equal((markup.match(/data-energy-direction="up"/g)||[]).length,2);
  assert.equal((markup.match(/data-energy-direction="idle"/g)||[]).length,2);
  assert.equal(m.get('eco-location-charge-track').dataset.energyDirection,'up');
+});
+
+test('entrance starts synchronously with first valid track, no timer or duplicate animation',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testEntrance=playEnergyEntrance;})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ let reduced=false;
+ const window={document:doc,addEventListener(){},matchMedia:()=>({matches:reduced}),requestAnimationFrame:()=>1};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const calls=[];
+ function track(name,pct,direction){
+   const t=new Element(name),fill=new Element(name+'fill');
+   t.dataset.energyDirection=direction;t.setAttribute('aria-label',name);
+   if(pct!==null)t.setAttribute('aria-valuenow',pct);
+   fill.animate=(frames,options)=>{calls.push({name,frames,options});return {cancel(){}};};
+   t.querySelector=()=>fill;return t;
+ }
+ const up=track('up',45,'up'),down=track('down',30,'down'),idle=track('idle',80,'idle'),unknown=track('unknown',null,'up');
+ get('eco-devices').querySelectorAll=()=>[up,down,idle,unknown];
+ get('eco-location-summary').hidden=true;
+ window.testEntrance('dacha',true);
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].frames[0].width,'0%');assert.equal(calls[1].frames[0].width,'100%');
+ assert.equal(calls[0].options.duration,1150);assert.equal(calls[0].options.delay,undefined);
+ window.testEntrance('dacha',true);assert.equal(calls.length,2);
+ unknown.setAttribute('aria-valuenow','25');window.testEntrance('dacha',true);assert.equal(calls.length,3);
+ reduced=true;window.testEntrance('solovky',true);assert.equal(calls.length,3);
 });

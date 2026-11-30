@@ -602,38 +602,35 @@
     }
     return net>2?'up':net< -2?'down':'idle';
   }
-  // A one-shot visual entrance, not a simulated reading. The exact SOC,
-  // accessible value and actual width remain intact throughout.
+  // One-shot entrance on the first valid render of each track. No timer:
+  // start in the same rendering turn, finish at the exact measured width.
   const entranceSeen=new Set();
-  let entranceTimer=null,entranceLocation=null;
+  let aggregateEntrance=null;
   function entranceFrames(pct,dir){
-    if(!Number.isFinite(pct)||pct<=0||pct>100||!['up','down'].includes(dir))return null;
-    const delta=Math.min(3,dir==='up'?pct*.18:100-pct);
-    if(delta<=0)return null;
-    const from=dir==='up'?pct-delta:pct+delta;
-    return [{transform:'scaleX('+from/pct+')',filter:'brightness(1.28)'},{transform:'scaleX(1)',filter:'brightness(1)'}];
+    if(!Number.isFinite(pct)||pct<0||pct>100||!['up','down'].includes(dir))return null;
+    const from=dir==='up'?0:100;
+    return from===pct?null:[{width:from+'%'},{width:pct+'%'}];
   }
-  function scheduleEnergyEntrance(id,ready){
-    if(entranceLocation!==id){
-      if(entranceTimer!==null)window.clearTimeout?.(entranceTimer);
-      entranceTimer=null;entranceLocation=id;
-    }
-    if(!ready||entranceSeen.has(id)||entranceTimer!==null||typeof window.setTimeout!=='function'||!chargeMotionAllowed())return;
-    entranceTimer=window.setTimeout(()=>{
-      entranceTimer=null;
-      if(activeEcoLocation!==id||!chargeMotionAllowed()||backupTab!=='ecoflow')return;
-      if(chargeAnimationFrame!==null){scheduleEnergyEntrance(id,true);return;}
-      entranceSeen.add(id);
-      const tracks=[...$('eco-devices').querySelectorAll('.eco-charge-track[data-energy-direction]')];
-      if(!$('eco-location-summary').hidden)tracks.push($('eco-location-charge-track'));
-      for(const track of tracks){
-        const pct=Number(track.getAttribute('aria-valuenow')),dir=track.dataset.energyDirection;
-        const frames=entranceFrames(pct,dir),fill=track.querySelector('i, span');
-        if(frames&&fill&&typeof fill.animate==='function'){
-          fill.animate(frames,{duration:950,easing:'cubic-bezier(.18,.72,.28,1)',fill:'none'});
-        }
+  function playEnergyEntrance(id,ready){
+    if(!ready||!chargeMotionAllowed()||backupTab!=='ecoflow')return;
+    const tracks=[...$('eco-devices').querySelectorAll('.eco-charge-track[data-energy-direction]')];
+    if(!$('eco-location-summary').hidden)tracks.push($('eco-location-charge-track'));
+    for(const track of tracks){
+      const raw=track.getAttribute('aria-valuenow');
+      if(raw===null||raw==='')continue;
+      const pct=Number(raw),dir=track.dataset.energyDirection;
+      if(!Number.isFinite(pct)||pct<0||pct>100)continue;
+      const aggregate=track.id==='eco-location-charge-track';
+      const key=id+':'+(aggregate?'aggregate':track.getAttribute('aria-label'));
+      if(entranceSeen.has(key))continue;
+      const frames=entranceFrames(pct,dir),fill=track.querySelector('i, span');
+      if(frames&&chargeAnimationFrame!==null)continue; // don't compete with real-value interpolation
+      entranceSeen.add(key);
+      if(frames&&fill&&typeof fill.animate==='function'){
+        const animation=fill.animate(frames,{duration:1150,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
+        if(aggregate)aggregateEntrance=animation;
       }
-    },2000);
+    }
   }
   function chargeTrack(pct, name, device) {
     return '<div class="eco-charge-track" data-energy-direction="'+energyDirection(device)+'" role="progressbar" aria-label="Заряд ' + name +
@@ -1069,6 +1066,7 @@
     const aggregateKey=id+':average:'+knownSystems.map(d=>d.id).join(',')+':'+hasEstimates;
     const aggregateKind=hasEstimates?'estimated-soc':'soc';
     const aggregateChanged=$('eco-location-charge-value').dataset.ecoNumberKey!==aggregateKey||$('eco-location-charge-value').dataset.ecoNumber!==String(weighted);
+    if(aggregateChanged&&aggregateEntrance){aggregateEntrance.cancel();aggregateEntrance=null;}
     setAggregateNumber($('eco-demo-total'),weighted,aggregateKind,aggregateKey+':metric',!refreshOnly);
     $('eco-demo-total').dataset.level = weighted === null ? 'unknown' : level(weighted);
     // One bar represents the capacity-weighted average charge across physical batteries.
@@ -1098,7 +1096,7 @@
     if(completedCheckId!==null)localPollResult={checkId:completedCheckId,outcome:numericOutcome(old,captureChargeLabels(grid))};
     renderConnection();
     if(redraw||aggregateChanged)animateChargeChanges(grid,old);
-    scheduleEnergyEntrance(id,knownSystems.length>0);
+    playEnergyEntrance(id,knownSystems.length>0);
     renderSolar(place);
     if (refreshOnly && metricOpen && detailPanel && !detailPanel.hidden) {
       detailPanel.innerHTML = metricBreakdown(metricOpen);
