@@ -76,8 +76,8 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("new CustomEvent('svitlo:location-change'", HTML)
         self.assertNotIn('href="#ecoflow"', HTML)
         self.assertIn('<section class="eco-shell"', HTML)
-        self.assertIn('"./ecoflow.css?v=92"', SW)
-        self.assertIn('"./ecoflow.js?v=92"', SW)
+        self.assertIn('"./ecoflow.css?v=93"', SW)
+        self.assertIn('"./ecoflow.js?v=93"', SW)
 
 
     def test_device_section_first_and_header_rearranged(self):
@@ -226,10 +226,10 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("overallTrack.dataset.level = weighted === null ? 'unknown' : level(weighted)", JS)
         self.assertIn("overallTrack.setAttribute('aria-valuenow', String(weighted))", JS)
         self.assertIn("overallTrack.removeAttribute('aria-valuenow')", JS)
-        self.assertIn("const segmentMarkup=systems.map(d=>", JS)
-        self.assertIn("flex-grow:'+d.capacityWh", JS)
-        self.assertIn("eco-segment-unknown", JS)
-        self.assertIn('id="eco-location-charge-legend"', HTML)
+        self.assertIn("weighted === null ? '0%' : weighted + '%'", JS)
+        self.assertNotIn("const segmentMarkup=systems.map(d=>", JS)
+        self.assertNotIn('id="eco-location-charge-legend"', HTML)
+        self.assertNotIn("width:100%!important;height:100%;gap:2px", CSS)
         self.assertIn('.eco-location-charge-track[data-level="good"]', CSS)
 
     def test_charge_arrows_and_home_layout(self):
@@ -294,10 +294,10 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('eco-title-monogram', HTML)
         self.assertIn('<path d="M14 20H26" stroke="currentColor"', HTML)
         self.assertNotIn('stroke="#67E8F9"', HTML)
-        self.assertIn('href="./ecoflow.css?v=92"', HTML)
-        self.assertIn('src="./ecoflow.js?v=92"', HTML)
+        self.assertIn('href="./ecoflow.css?v=93"', HTML)
+        self.assertIn('src="./ecoflow.js?v=93"', HTML)
         self.assertIn("updateViaCache:'none'", HTML)
-        self.assertIn('nashe-svitlo-static-v92', SW)
+        self.assertIn('nashe-svitlo-static-v93', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.css")', SW)
         self.assertIn('url.pathname.endsWith("/ecoflow.js")', SW)
         self.assertIn('fetch(request, {cache: "no-store"})', SW)

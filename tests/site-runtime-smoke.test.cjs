@@ -555,7 +555,7 @@ test('MQTT countdown never waits indefinitely and resets after a new collection'
  assert.equal(show(600000).text,'0:18');assert.equal(show(180000,{nextCollectionMs:240000,collectionChangedMs:179999}).state,'updated');
  assert.equal(show(183000,{nextCollectionMs:240000,collectionChangedMs:179999}).text,'0:57');
 });
-test('capacity segments and compact row grouping reflect the actual four Dacha stations',()=>{
+test('single capacity-weighted charge bar and compact row grouping reflect the actual four Dacha stations',()=>{
  const readings={'dacha:dp3':{socPercent:93.8,inputW:0,outputW:335,operation:'discharging'},'dacha:d3p':{socPercent:77,inputW:32,outputW:32,operation:'holding'},'dacha:d2':{socPercent:80,inputW:23,outputW:23,operation:'holding'},'dacha:r3pw':{socPercent:100,inputW:0,outputW:72,runtimeMinutes:2459,operation:'discharging'}};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
  const markup=m.get('eco-devices').innerHTML;
@@ -564,9 +564,10 @@ test('capacity segments and compact row grouping reflect the actual four Dacha s
  assert.ok(markup.indexOf('Додатковий роутер + тепло')<markup.indexOf('PlayStation 5 Pro'));
  assert.ok(markup.indexOf('PlayStation 5 Pro')<markup.indexOf('Головний роутер'));
  assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер \+ тепло/);
- const bar=m.get('eco-location-charge-fill').innerHTML;
- assert.equal((bar.match(/eco-cap-segment/g)||[]).length,4);assert.match(bar,/flex-grow:8192/);assert.match(bar,/flex-grow:286/);
- assert.match(m.get('eco-location-charge-legend').innerHTML,/DELTA Pro 3 \+ EB/);
+ const bar=m.get('eco-location-charge-fill');
+ assert.equal(bar.style.width,'91%');
+ assert.equal(bar.innerHTML,'');
+ assert.equal(m.get('eco-location-charge-value').textContent,'91%');
 });
 
 test('DELTA 3 Plus maintenance profile distinguishes cycling from real discharge',()=>{

@@ -2503,19 +2503,6 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-third{grid-column:span 2!important}
 #ecoflow #eco-tab-ecoflow .eco-devices>.eco-pending{grid-column:1/-1}
 #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-wide .eco-common-stats{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
-#ecoflow #eco-tab-ecoflow .eco-location-charge-track{height:16px;border:0;background:transparent;overflow:visible}
-#ecoflow #eco-tab-ecoflow #eco-location-charge-fill{display:flex;width:100%!important;height:100%;gap:2px;background:transparent;border-radius:0}
-#ecoflow #eco-tab-ecoflow .eco-cap-segment{min-width:0;flex-basis:0;box-sizing:border-box}
-#ecoflow #eco-tab-ecoflow .eco-segment-unknown{background:repeating-linear-gradient(135deg,#26384b 0 4px,#40556e 4px 7px)}
-#ecoflow .eco-location-charge-legend{display:flex;flex-wrap:wrap;gap:4px 13px;margin:7px 0 0}
-#ecoflow .eco-segment-key{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#a9bed0}
-#ecoflow .eco-segment-key i{width:6px;height:6px;border-radius:2px;background:var(--charge,#64748b)}
-#ecoflow .eco-segment-key b{color:#d7e3f2;font-variant-numeric:tabular-nums}
-#ecoflow .eco-segment-key.charge-high{--charge:#22c55e}
-#ecoflow .eco-segment-key.charge-good{--charge:#84cc16}
-#ecoflow .eco-segment-key.charge-medium{--charge:#eab308}
-#ecoflow .eco-segment-key.charge-low{--charge:#f97316}
-#ecoflow .eco-segment-key.charge-critical{--charge:#ef4444}
 @media(max-width:1000px) and (min-width:641px){
  #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-third{grid-column:span 3!important}
  #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-third-last{grid-column:1/-1!important}
@@ -2524,7 +2511,6 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
  #ecoflow #eco-tab-ecoflow .eco-devices{grid-template-columns:minmax(0,1fr)}
  #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-wide,#ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-half,#ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-third{grid-column:1/-1!important}
  #ecoflow #eco-tab-ecoflow .eco-devices>article.eco-layout-wide .eco-common-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
- #ecoflow #eco-tab-ecoflow .eco-location-charge-track{height:11px}
  #ecoflow .eco-monitor-tools{gap:3px}
  #ecoflow .eco-monitor-tools .eco-status{min-height:28px;padding:4px 6px;font-size:11px}
  #ecoflow .eco-status-info>summary{width:22px;height:22px}

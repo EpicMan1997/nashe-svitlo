@@ -964,19 +964,7 @@
     setAggregateNumber($('eco-location-charge-value'),weighted,aggregateKind,aggregateKey,!refreshOnly);
     overallTrack.dataset.level = weighted === null ? 'unknown' : level(weighted);
     overallTrack.setAttribute('aria-label', averageLabel);
-    const shortName=d=>d.id==='dp3'?'DELTA Pro 3 + EB':d.id==='d2'&&d.hasAddon?'DELTA 2 + EB':d.name;
-    const segmentMarkup=systems.map(d=>{
-      const known=Number.isFinite(d.pct),label=shortName(d);
-      const tip=label+' · '+niceWh(d.capacityWh)+' · '+(known?pctLabel(d.pct)+' · '+niceWh(Math.round(d.capacityWh*d.pct/100)):'немає даних');
-      return '<span class="eco-cap-segment charge-'+level(d.pct)+(known?'':' eco-segment-unknown')+'" style="flex-grow:'+d.capacityWh+'" title="'+textEscape(tip)+'" aria-label="'+textEscape(tip)+'"><i style="width:'+(known?d.pct:0)+'%"></i></span>';
-    }).join('');
-    const segmentFill=$('eco-location-charge-fill');
-    if(segmentFill.dataset.segments!==segmentMarkup){segmentFill.innerHTML=segmentMarkup;segmentFill.dataset.segments=segmentMarkup;}
-    const legend=$('eco-location-charge-legend');
-    if(legend){
-      const legendMarkup=systems.map(d=>'<span class="eco-segment-key charge-'+level(d.pct)+'"><i aria-hidden="true"></i>'+textEscape(shortName(d))+' <b>'+pctLabel(d.pct)+'</b></span>').join('');
-      if(legend.dataset.segments!==legendMarkup){legend.innerHTML=legendMarkup;legend.dataset.segments=legendMarkup;}
-    }
+    $('eco-location-charge-fill').style.width = weighted === null ? '0%' : weighted + '%';
     if (weighted === null) {
       overallTrack.removeAttribute('aria-valuenow');
       overallTrack.setAttribute('aria-valuetext', 'Заряд невідомий');
