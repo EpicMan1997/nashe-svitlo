@@ -831,19 +831,22 @@ test('entrance waits for each visible bar, survives redraws and runs only once',
 
 test('charge deadline uses time until outage, not its duration, and honors configured 80% limit',()=>{
  const readings={'dacha:dp3':{socPercent:58,inputW:1497,outputW:0,chargeMinutes:159},'dacha:d3p':{socPercent:50,inputW:600,outputW:0}};
- let context={minutes:120,current:false,nextStartMinutes:205};
+ let context={minutes:120,current:false,nextStartMinutes:205,nextStartLabel:'22:00'};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}},()=>context);
  const html=()=>m.get('eco-devices').innerHTML;
- assert.match(html(),/Встигне до 100%<small>Запас: 46 хв/);
+ assert.match(html(),/Встигне до 22:00<small>Запас: 46 хв/);
  assert.match(html(),/До 80%/);
- assert.match(html(),/Встигне до 80%/);
- context={minutes:120,current:false,nextStartMinutes:114};
+ assert.match(html(),/Ціль прогнозу: 80%/);
+ context={minutes:120,current:false,nextStartMinutes:114,nextStartLabel:'20:29'};
  m.events['svitlo:outage-update']({});
- assert.match(html(),/Не встигне до 100%<small>Бракує: 45 хв/);
+ assert.match(html(),/Не встигне до 20:29<small>Бракує: 45 хв/);
+ context={minutes:120,current:false,nextStartMinutes:114,nextStartLabel:'00:30 завтра'};
+ m.events['svitlo:outage-update']({});
+ assert.match(html(),/Не встигне до 00:30 завтра/);
  context={minutes:120,current:true,nextStartMinutes:null};
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Триває відключення/);
- assert.doesNotMatch(html(),/Встигне до 100%/);
+ assert.doesNotMatch(html(),/Встигне до \d{2}:\d{2}/i);
  context=null;
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Час відключення невідомий/);
