@@ -626,3 +626,20 @@ test('location navigation rereads the current cache and requests telemetry witho
  m.events['svitlo:location-change']({detail:{id:'invalid'}});
  assert.equal(m.root.dataset.location,'home');
 });
+
+test('autonomy audit uses measured net deficit, rejects capped provider time, and hides balanced flow',()=>{
+ const instrumented=eco.replace(/\}\)\(\);\s*$/, 'window.testRuntime=runtimeReading;})();');
+ const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Element(id));return nodes.get(id);};
+ const doc={getElementById:get,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const window={document:doc,addEventListener(){}};
+ vm.runInNewContext(instrumented,{window,document:doc,console});
+ const calc=(inputW,outputW,runtimeMinutes,operation='discharging')=>window.testRuntime({id:'d2',inputW,outputW,runtimeMinutes,operation},1000,80).minutes;
+ assert.equal(calc(20,60,null),1020);
+ assert.equal(calc(0,80,5939),510);
+ assert.equal(calc(20,60,1000),1000);
+ assert.equal(calc(20,60,5000),1020);
+ assert.equal(calc(60,60,500),null);
+ assert.equal(calc(60,61,500),null);
+ assert.equal(calc(80,60,500,'charging'),null);
+ assert.equal(calc(null,60,null),null);
+});

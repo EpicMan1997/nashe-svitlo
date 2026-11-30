@@ -245,6 +245,7 @@
     const mqttCount=sources.filter(x=>x.status==='live'&&x.value?.source==='private-mqtt').length;
     const restCount=sources.filter(x=>x.status==='live'&&x.value?.source==='official-api').length;
     const description=[counts,'Найстаріші дані: '+hhmm,
+      ...sources.map((x,i)=>{const d=devicesHere[i],age=Number.isFinite(x.value?.updatedMs)?Math.max(0,Math.floor((Date.now()-x.value.updatedMs)/1000)):null;const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'Official API':'шлюз';const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));return d.name+': '+(age===null?'немає свіжих даних':src+' · '+Math.floor(age/60)+' хв '+age%60+' с'+(full?'':' · неповна телеметрія'));}),
       ...(summary?.mqttEnabled?['MQTT: '+mqttCount+' · Official API: '+restCount+' · GitHub: '+backupHere,
       'Збір MQTT кожні 2 хв; перевірка кешу приблизно кожні 20 с. Після завершення відліку показуємо найближчу фактичну перевірку.',
       'Наступний збір MQTT: '+(Number.isFinite(summary.nextCollectionMs)?new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'невідомо')]:[]),
@@ -358,18 +359,18 @@
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
       return {minutes,source:minutes===null?'Немає прогнозу':Number.isFinite(d.batteryW)?'Оцінка за потужністю батареї':'Оцінка за споживанням'};
     }
-    // Time-to-empty is not actionable while charging with zero/net positive load.
-    // 98 h 59 min is a capped provider reading, not a useful forecast.
-    if ((Number.isFinite(d.inputW)&&d.inputW>0&&(!Number.isFinite(d.outputW)||d.inputW>=d.outputW)) ||
-        (d.outputW===0&&!d.lowLoad&&d.operation!=='discharging') ||
-        d.runtimeMinutes>=5939) return {minutes:null,source:'Немає прогнозу'};
+    // Time-to-empty uses net battery demand, not total output while input is present.
     const net=Number.isFinite(d.outputW)&&Number.isFinite(d.inputW)?d.outputW-d.inputW:null;
+    if(d.operation==='charging'||(net!==null&&net<=2&&!d.lowLoad)||
+       (net===null&&d.operation!=='discharging'))
+      return {minutes:null,source:'Немає прогнозу'};
     const physicalMax=net>2&&Number.isFinite(pct)?capWh*pct/100/net*60:null;
-    if (Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0&&(physicalMax===null||d.runtimeMinutes<=physicalMax*1.25+5))
+    // A capped provider prediction is not valid, but a measured deficit still allows an estimate.
+    if(Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0&&d.runtimeMinutes<5939&&
+       (physicalMax===null||d.runtimeMinutes<=physicalMax*1.25+5))
       return {minutes:d.runtimeMinutes,source:'Прогноз EcoFlow'};
-    const estimate=Number.isFinite(d.outputW)&&d.outputW>0&&Number.isFinite(pct)
-      ? Math.round(capWh*pct/100*0.85/d.outputW*60/5)*5:null;
-    return {minutes:estimate,source:estimate===null?'Немає прогнозу':'Оцінка за потужністю'};
+    const estimate=physicalMax!==null?Math.round(physicalMax*0.85/5)*5:null;
+    return {minutes:estimate,source:estimate===null?'Немає прогнозу':net===d.outputW?'Оцінка за потужністю':'Оцінка за балансом потужності'};
   }
   function autonomyComparison(runtime) {
     const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
