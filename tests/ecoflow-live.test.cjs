@@ -318,3 +318,11 @@ test('worker frame accepts new MQTT stations and keeps partial watts missing',as
  assert.equal(f.api.reading('dacha:d3p').socPercent,77);
  assert.equal(f.api.reading('solovky:r2').inputW,null);
 });
+
+test('MQTT browser summary exposes scheduled collection timestamp',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const next=f.now()+100000;
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',mqttEnabled:true,nextCollectionAt:new Date(next).toISOString(),emittedAt:new Date(f.now()).toISOString(),connection:'ok',devices:{'home:po':{socPercent:61,batteryW:-365,source:'private-mqtt'}},availability:{'home:po':'readable'}})}:{ok:false});
+ await f.api.start();assert.equal(f.api.summary().nextCollectionMs,next);assert.equal(f.api.reading('home:po').batteryW,-365);
+});

@@ -512,3 +512,10 @@ test('station purpose labels remain location-specific for current and future tel
   assert.doesNotMatch(html(),/Головний роутер|PlayStation 5 Pro/);
  }
 });
+
+test('balanced input and output are neutral holding, not unknown',()=>{
+ const readings={'dacha:d3p':{socPercent:77.1,inputW:38,outputW:38,operation:'unknown',updatedMs:Date.now()}};
+ const m=mount({summary:()=>({status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const markup=m.get('eco-devices').innerHTML;
+ assert.match(markup,/flow-idle flow-holding/);assert.match(markup,/Підтримує заряд/);
+});

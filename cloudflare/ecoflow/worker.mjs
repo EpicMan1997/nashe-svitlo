@@ -148,11 +148,18 @@ function safeReading(raw,source,now,key){
  }
  const i=r.inputW,o=r.outputW;
  r.operation=i===0&&o===0?'holding':i>0&&o===0?'charging':i===0&&o>0?'discharging':'unknown';
- if(key==='home:po')r.operation='unknown';
+ if(key==='home:po'){
+   if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000){
+     r.batteryW=raw.batteryW;r.operation=raw.batteryW>2?'charging':raw.batteryW< -2?'discharging':'holding';
+   }else r.operation='unknown';
+   if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
+ }
  return r;
 }
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
+ const scheduled=Date.parse(privateFrame?.nextCollectionAt??'');
+ if(Number.isFinite(scheduled)&&scheduled>=now-240000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
  for(const key of STATIONS){
   const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
@@ -184,7 +191,7 @@ export class TelemetryGate {
     if(Date.now()<(prior.nextAt??0)&&!(prior.problem==='network'&&!prior.transportVersion))return prior;
     if(typeof this.env.PRIVATE_MQTT_TOKEN==='string'&&this.env.PRIVATE_MQTT_TOKEN.length>=32){
       const now=Date.now();
-      await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:now+MIN_MS});
+      await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:now+20000});
       let mqtt=null,problem=null,official=prior.officialFrame??prior.frame??null;
       // A prior merged frame is never reclassified as official.
       if(official?.mqttEnabled)official=null;
@@ -200,7 +207,7 @@ export class TelemetryGate {
       }
       const frame=mergeSources(mqtt,official,Date.now());
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
-      const next={frame,problem,delay:MIN_MS,nextAt:Date.now()+MIN_MS,transportVersion:2,officialFrame:official,officialNextAt,officialDelay};
+      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,officialFrame:official,officialNextAt,officialDelay};
       await this.state.storage.put('state',next);return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.

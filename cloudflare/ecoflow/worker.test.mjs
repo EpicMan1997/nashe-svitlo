@@ -79,3 +79,10 @@ test('configured gateway reads protected MQTT cache before official API',async t
  const f=await (await gate.fetch(new Request('https://internal/snapshot'))).json();
  assert.equal(calls,1);assert.equal(f.devices['dacha:d3p'].source,'private-mqtt');assert.equal(f.mqttEnabled,true);
 });
+
+test('PowerOcean battery sign controls state, not grid or household load, and schedule survives gateway',()=>{
+ const now=Date.now(),stamp=new Date(now-1000).toISOString(),next=new Date(now+100000).toISOString();
+ const frame=mergeSources({nextCollectionAt:next,devices:{'home:po':{socPercent:61,gridW:0,homeW:365,batteryW:-365,updatedAt:stamp}}},null,now);
+ assert.equal(frame.nextCollectionAt,next);assert.equal(frame.devices['home:po'].operation,'discharging');
+ assert.equal(frame.devices['home:po'].batteryW,-365);assert.equal(frame.devices['home:po'].outputW,365);
+});

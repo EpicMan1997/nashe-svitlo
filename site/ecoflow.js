@@ -108,6 +108,8 @@
       const lowLoad=key==='dacha:d2'||falling;
       return {state:'holding',inferred:false,lowLoad};
     }
+    if(key!=='home:po'&&Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)&&Math.abs(value.inputW-value.outputW)<=2)
+      return {state:'holding',inferred:false};
     return {state,inferred:false};
   }
   function applyReadings() {
@@ -125,6 +127,7 @@
           inputW: value?.inputW ?? null,
           outputW: value?.outputW ?? null,
           runtimeMinutes: value?.runtimeMinutes ?? null,
+          batteryW: value?.batteryW ?? null,
           operation: flow.state,
           inferredOperation: flow.inferred,
           lowLoad: flow.lowLoad===true,
@@ -140,6 +143,11 @@
   let localPollResult=null;
   function pollPresentation(info,now,local) {
     if(info?.mode!=='worker'&&info?.mode!=='published')return {text:'',state:'idle'};
+    if(info.mqttEnabled){
+      if(!Number.isFinite(info.nextCollectionMs))return {text:'MQTT · кожні 2 хв',state:'idle'};
+      const seconds=Math.max(0,Math.ceil((info.nextCollectionMs-now)/1000));
+      return {text:seconds?'MQTT через '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Очікуємо MQTT…',state:seconds?'idle':'checking'};
+    }
     if(info.checking)return {text:'Перевірка…',state:'checking'};
     if(Number.isFinite(info.resultUntilMs)&&now<info.resultUntilMs){
       if(info.checkResult==='failed')return {text:'Немає відповіді',state:'failed'};
@@ -197,7 +205,7 @@
       ? ('API · ' + liveHere + '/' + devicesHere.length + ' · ' + hhmm)
       : mode === 'live' ? ('Live · ' + liveHere + '/' + devicesHere.length + ' станцій')
       : labels[mode] || 'Немає зв’язку');
-    if(workerMode&&liveHere)element.title=primaryHere?(summary?.mqttEnabled?'Cloudflare: Private MQTT кожні 2 хвилини; Official API резервний. Відлік показує наступну перевірку кешу, не нове вимірювання.':'Cloudflare: опитування EcoFlow API приблизно раз на хвилину; час найстарішого показника в локації. Відлік 20 с починається після результату перевірки.') : 'Резервні дані GitHub Actions; Cloudflare недоступний для цієї локації.';
+    if(workerMode&&liveHere)element.title=primaryHere?(summary?.mqttEnabled?'Cloudflare: Private MQTT кожні 2 хвилини; Official API резервний. Відлік показує запланований наступний збір MQTT; фактичне надходження може запізнитися.':'Cloudflare: опитування EcoFlow API приблизно раз на хвилину; час найстарішого показника в локації. Відлік 20 с починається після результату перевірки.') : 'Резервні дані GitHub Actions; Cloudflare недоступний для цієї локації.';
     const markup=nextStatusHtml+((workerMode||summary?.mode==='published')&&devicesHere.length?' <span class="eco-poll-timer" aria-hidden="true"></span>':'');
     if(element.dataset.ecoStatusMarkup!==markup){element.innerHTML=markup;element.dataset.ecoStatusMarkup=markup;}
     renderPollIndicator();
@@ -269,7 +277,7 @@
     unknown: { label: 'Статус невідомий', sign: '?' }
   };
   function flowClass(device) {
-    return device.lowLoad?' flow-idle':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
+    return device.lowLoad||device.operation==='holding'?' flow-idle flow-holding':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
   }
   function operationBadge(device) {
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
@@ -299,6 +307,11 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
+    if(d.id==='po'){
+      const draw=Number.isFinite(d.batteryW)?-d.batteryW:null;
+      const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
+      return {minutes,source:minutes===null?'Немає прогнозу':'Оцінка за потужністю батареї'};
+    }
     // Time-to-empty is not actionable while charging with zero/net positive load.
     // 98 h 59 min is a capped provider reading, not a useful forecast.
     if ((Number.isFinite(d.inputW)&&d.inputW>0&&(!Number.isFinite(d.outputW)||d.inputW>=d.outputW)) ||

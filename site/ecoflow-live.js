@@ -17,7 +17,7 @@
   const OFFICIAL_KEYS = ['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
   const WORKER_KEYS = [...OFFICIAL_KEYS,'dacha:d3p','dacha:r3pw','home:po','solovky:r2'];
   const readingAge = value => value?.source==='private-mqtt'?240000:WORKER_MAX_AGE_MS;
-  let mqttEnabled=false;
+  let mqttEnabled=false, nextCollectionMs=null;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
   let workerReadings = new Map(), fallbackReadings = new Map();
@@ -77,6 +77,7 @@
     if (stamp === null) return null;
     const result = {
       updatedMs: stamp,
+      batteryW: number(raw.batteryW,-30000,30000),
       source: ['private-mqtt','official-api'].includes(raw.source)?raw.source:null,
       socPercent: number(raw.socPercent, 0, 100),
       inputW: number(raw.inputW, 0, 20000),
@@ -124,7 +125,7 @@
   }
   function summary() {
     const present = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
-    return { status, mode, mqttEnabled, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
+    return { status, mode, mqttEnabled, nextCollectionMs, lastError, present, total: DEVICE_KEYS.length, lastFrameMs: newestEmittedMs,
       unassigned: [...unassigned], checking: pollActive, nextCheckMs, checkStartedMs, checkFinishedMs, checkResult, checkId, resultUntilMs };
   }
   function refreshStatus() {
@@ -142,7 +143,7 @@
     if(!enabled||!raw||raw.version!==1||raw.mode!==(source==='worker'?'worker-poll':'scheduled')||!raw.devices||typeof raw.devices!=='object'||Array.isArray(raw.devices))return false;
     const emitted=isoTime(raw.emittedAt), primary=source==='worker', maxAge=primary?WORKER_MAX_AGE_MS:PUBLISHED_MAX_AGE_MS;
     if(emitted===null||Date.now()-emitted>maxAge||emitted<(primary?workerFrameMs:fallbackFrameMs)||raw.connection==='unavailable')return false;
-    if(primary)mqttEnabled=raw.mqttEnabled===true;
+    if(primary){mqttEnabled=raw.mqttEnabled===true;const due=Date.parse(raw.nextCollectionAt??'');nextCollectionMs=Number.isFinite(due)&&due<=Date.now()+180000&&due>=Date.now()-240000?due:null;}
     const signature=JSON.stringify(raw);
     if(signature===(primary?workerSignature:fallbackSignature))return Object.entries(raw.devices).some(([key,value])=>(primary?WORKER_KEYS.includes(key):KNOWN.has(key))&&normaliseReading(value,emitted)?.socPercent!=null);
     const next=new Map(primary?workerReadings:fallbackReadings);
