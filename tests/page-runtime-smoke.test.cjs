@@ -312,6 +312,7 @@ test('power countdown is hidden for stale schedules and labeled as planned durin
  const tickAt={iso:r.payload.today_date,h:6,m:3,s:0};
  r.context.window.__testUpdateCurrentPower(tickAt);
  assert.equal(r.node('powerRemaining').textContent,'За планом ще 1 год 27 хв');
+ assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
  await r.timers.find(x=>x.ms===15000).fn();
  r.context.window.__testUpdateCurrentPower(tickAt);
@@ -449,4 +450,17 @@ test('outage context includes separate charge deadline across midnight, rejects 
  r.payload.locations.dacha.days[r.payload.tomorrow_date].status='normal';
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
  assert.equal(ctx('dacha',n).nextStartMinutes,null);
+});
+
+test('regional emergency is explicitly attributed and disables readiness deadline',async()=>{
+ const r=runDashboard(payload=>{
+  payload.locations.dacha.emergency={level:'partial',source_type:'regional_pages',source_checked:true,district_affected:true,
+   sources:['Київщина.info','GPV','Карта світла'],url:'https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/'};
+ });
+ await new Promise(setImmediate);
+ assert.match(r.node('display').innerHTML,/Вишгородський район/);
+ assert.match(r.node('display').innerHTML,/Київщина.info · GPV · Карта світла/);
+ assert.match(r.node('display').innerHTML,/status suspended/);
+ assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
+ assert.equal(r.context.window.NasheSvitloOutageContext('dacha'),null);
 });
