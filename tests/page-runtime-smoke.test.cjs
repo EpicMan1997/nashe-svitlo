@@ -452,8 +452,9 @@ test('outage context includes separate charge deadline across midnight, rejects 
  assert.equal(ctx('dacha',n).nextStartMinutes,null);
 });
 
-test('regional emergency is explicitly attributed and disables readiness deadline',async()=>{
+test('regional emergency is explicitly attributed and preserves conditional forecasts',async()=>{
  const r=runDashboard(payload=>{
+  payload.locations.dacha.days[payload.today_date]={status:'normal',outages:[['08:30','13:30'],['18:30','23:30']]};
   payload.locations.dacha.emergency={level:'partial',source_type:'regional_pages',source_checked:true,district_affected:true,
    sources:['Київщина.info','GPV','Карта світла'],url:'https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/'};
  });
@@ -462,5 +463,12 @@ test('regional emergency is explicitly attributed and disables readiness deadlin
  assert.match(r.node('display').innerHTML,/Київщина.info · GPV · Карта світла/);
  assert.match(r.node('display').innerHTML,/status suspended/);
  assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
- assert.equal(r.context.window.NasheSvitloOutageContext('dacha'),null);
+ const ctx=r.context.window.NasheSvitloOutageContext;
+ const n={iso:r.payload.today_date,h:16,m:14,s:0};
+ assert.equal(ctx('dacha',n).emergency,true);
+ assert.equal(ctx('dacha',n).nextStartMinutes,136);
+ assert.equal(ctx('dacha',n).nextStartLabel,'18:30');
+ assert.equal(ctx('dacha',{...n,h:19,m:7}).minutes,263);
+ assert.equal(ctx('dacha',{...n,h:19,m:7}).current,true);
+ assert.equal(ctx('dacha',{...n,h:10,m:0}).nextStartLabel,'18:30');
 });
