@@ -46,8 +46,21 @@ def check_emergency(alert, context, now):
     require(isinstance(alert, dict), context + ": emergency must be object or null")
     require(alert.get("level") in ("active", "partial"), context + ": invalid emergency level")
     require(isinstance(alert.get("source_checked"), bool), context + ": source_checked missing")
-    require(re.fullmatch(r"https://t\.me/dtek_ua/\d+", str(alert.get("url", ""))),
-            context + ": emergency URL must be an official DTEK post")
+    if alert.get("source_type") == "regional_pages":
+        allowed = {
+            "Київщина.info": "https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/",
+            "GPV": "https://gpv-ua.com/kyivska-oblast",
+            "Карта світла": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1",
+        }
+        sources = alert.get("sources")
+        require(context == "dacha" and isinstance(sources, list) and
+                all(isinstance(s, str) and s in allowed for s in sources) and len(set(sources)) >= 2 and
+                alert.get("source") in sources and alert.get("url") == allowed.get(alert.get("source")) and
+                alert["level"] == "partial" and isinstance(alert.get("district_affected"), bool),
+                context + ": invalid regional emergency evidence")
+    else:
+        require(re.fullmatch(r"https://t\.me/dtek_ua/\d+", str(alert.get("url", ""))),
+                context + ": emergency URL must be an official DTEK post")
     try:
         issued = datetime.fromisoformat(alert["published_at"]).astimezone(KYIV)
     except (KeyError, TypeError, ValueError) as exc:
