@@ -210,7 +210,7 @@
       // the success flash. When waiting for a result, explicitly mark the
       // countdown to the next real cache check; never fabricate a new ETA.
       if(Number.isFinite(due)&&now<due){
-        return {text:(info.nextCollectionEstimated?'≈':'')+clock(due-now),state:failed?'failed':updated?'updated':'idle'};
+        return {text:clock(due-now),state:failed?'failed':updated?'updated':'idle'};
       }
       const retry=info.nextCheckMs;
       const waiting=Number.isFinite(due)||info.checking;
@@ -240,7 +240,7 @@
     if(timer.textContent!==state.text)timer.textContent=state.text||'…';
     const summary=live?.summary();
     const retryLabel=state.text.startsWith('↻')||state.text.startsWith('!');
-    const label=summary?.mqttEnabled?(retryLabel?(summary.checking?'Триває перевірка даних':'До наступної перевірки кешу: '+state.text.slice(2)):'До збору MQTT: '+state.text):state.text;
+    const label=summary?.mqttEnabled?(retryLabel?(summary.checking?'Триває перевірка даних':'До наступної перевірки кешу: '+state.text.slice(2)):(summary.nextCollectionEstimated?'Орієнтовно до збору MQTT: ':'До збору MQTT: ')+state.text):state.text;
     if(indicator.getAttribute('aria-label')!==label)indicator.setAttribute('aria-label',label);
     for(const name of ['checking','updated','checked','failed'])indicator.classList.toggle('is-'+name,state.state===name);
   }
@@ -285,7 +285,7 @@
     });
     const sections=[['Моніторинг',counts],...rows];
     if(summary?.mqttEnabled){
-      const next=Number.isFinite(summary.nextCollectionMs)&&summary.nextCollectionMs>Date.now()?(summary.nextCollectionEstimated?'≈ ':'')+new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Очікуємо дані';
+      const next=Number.isFinite(summary.nextCollectionMs)&&summary.nextCollectionMs>Date.now()?(summary.nextCollectionEstimated?'Орієнтовно ':'')+new Date(summary.nextCollectionMs).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Очікуємо дані';
       sections.push(['Наступний збір MQTT',next],['Інтервал збору','2 хв'],['↻ / !','До перевірки кешу']);
     }
     const detail=$('eco-status-detail');if(detail){
@@ -395,7 +395,7 @@
   }
   function remainingEnergy(capacityWh,pct,d) {
     return Number.isFinite(pct)&&Number.isFinite(capacityWh)
-      ? '≈ '+numberLabel(d,'energy',Math.round(capacityWh*pct/100),'wh')+' із '+niceWh(capacityWh)
+      ? numberLabel(d,'energy',Math.round(capacityWh*pct/100),'wh')+' із '+niceWh(capacityWh)
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
@@ -461,13 +461,13 @@
   function chargeOutageMarkup(forecast) {
     const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
     const comp=chargeOutageComparison(forecast,outage);
-    return '<span class="eco-charge-outage eco-charge-outage-'+comp.color+'">' +textEscape(comp.value)+
-      (comp.detail?'<small>'+comp.detail+'</small>':'')+(outage?.emergency?'<span class="eco-forecast-caution">Орієнтовно за графіком</span>':'')+'</span>';
+    return '<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+' eco-charge-outage"><span>'+(outage?.emergency?'Орієнтовно за графіком':'За графіком')+'</span><strong>'+textEscape(comp.value)+'</strong>'+
+      (comp.detail?'<small class="eco-outage-detail">'+textEscape(comp.detail)+'</small>':'')+'</div>';
   }
   function autonomyCards(d,capWh,pct) {
     if(d.operation==='charging'){
       const forecast=chargeForecast(d,capWh,pct);
-      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До '+forecast.target+'%')+helpButton(forecast.source+' Ціль прогнозу: '+forecast.target+'%.','Пояснення прогнозу заряджання')+'</span><strong>'+(forecast.native?'':'≈ ')+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+chargeOutageMarkup(forecast)+'</div>':'';
+      return forecast?'<div class="eco-device-stat eco-charge-forecast"><span class="site-help-label">'+(forecast.native?'До завершення':'До '+forecast.target+'%')+helpButton(forecast.source+' Ціль прогнозу: '+forecast.target+'%.','Пояснення прогнозу заряджання')+'</span><strong>'+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong></div>'+chargeOutageMarkup(forecast):'';
     }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
@@ -480,7 +480,7 @@
     if(kind==='watts')return wattsLabel(value);
     if(kind==='wh')return niceWh(Math.round(value));
     if(kind==='minutes')return timeText(value);
-    return (kind==='estimated-soc'?'≈ ':'')+pctLabel(value);
+    return pctLabel(value);
   }
   function numberLabel(d,field,value,kind,tag='span',cls='',basis='') {
     const key=activeEcoLocation+':'+d.id+':'+field+':'+basis;
@@ -751,6 +751,16 @@
       '<div class="eco-unassigned-list">' + rows + '</div></section>';
   }
 
+  // Use one SOC layout for single-pack and paired portable stations.
+  function portableCharge(d,capacityWh,paired=false) {
+    const label=paired?'Заряд усієї системи':'Заряд';
+    return '<div class="eco-system-combined-charge eco-portable-charge"><div class="eco-system-combined-heading">'+
+      '<span class="'+(paired?'eco-system-charge-label':'eco-mobile-charge-label')+'">'+label+'</span>'+
+      chargeLabel(d,paired?'eco-system-combined-percent':'eco-battery-percent','strong')+
+      '</div>'+chargeTrack(d.pct,d.name+(paired?' разом із батареєю':''),d)+
+      '<small class="eco-remaining-energy" title="Розрахунковий залишок за номінальною ємністю та SOC">Залишок: '+remainingEnergy(capacityWh,d.pct,d)+'</small></div>';
+  }
+
   function deviceView(d) {
     const size = capClass(d.capacityWh);
     const charge = level(d.pct);
@@ -760,12 +770,8 @@
       '" aria-label="' + d.name + ', заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-device-head"><div class="eco-device-ident">' +
       '<strong class="eco-device-name">' + d.name + '</strong>' +
-      purposeLabel(d) + '</div>' + operationBadge(d) + '</div>' +
-      '<div class="eco-battery"><span class="eco-mobile-charge-label">Заряд</span>' + chargeLabel(d,'eco-battery-percent') +
-      '<span class="eco-battery-art" aria-hidden="true"><i style="width:' +
-      (Number.isFinite(d.pct) ? d.pct : 0) + '%"></i></span></div>' +
-      chargeTrack(d.pct, d.name, d) +
-      '<div class="eco-capacity-line"><strong>' + capacity + '</strong><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
+      purposeLabel(d) + '</div><div class="eco-system-total"><strong>'+capacity+'</strong>'+operationBadge(d)+'</div></div>' +
+      portableCharge(d,d.capacityWh) +
       energyStats(d, d.capacityWh, d.pct) +
       solarDisclosure(d) +
       availabilityNote(d) +
@@ -805,11 +811,7 @@
       '<div class="eco-system-head"><div class="eco-system-title"><strong>' + main.name +
       '</strong><span class="eco-system-tag" title="'+label+'"><span class="eco-addon-full">+ ' + label + '</span><span class="eco-addon-short">+ батарея</span></span>' + purposeLabel(main) + '</div>' +
       '<div class="eco-system-total"><strong>' + niceWh(capacityWh) + '</strong>' + operationBadge(main) + '</div></div>' +
-      '<div class="eco-system-combined-charge"><div class="eco-system-combined-heading">' +
-      '<span class="eco-system-charge-label">Заряд усієї системи</span>' + chargeLabel(main,'eco-system-combined-percent','strong') +
-      '</div>' + chargeTrack(soc, main.name + ' разом із батареєю', main) +
-      '<small class="eco-remaining-energy">Залишок: ' + remainingEnergy(capacityWh,soc,main) + '</small>' +
-      '</div>' +
+      portableCharge(main,capacityWh,true) +
       (liveMode && (!Number.isFinite(soc)||main.depleted) ? availabilityNote(main) : '') +
       energyStats(main, capacityWh, soc) +
       '<details class="eco-card-details" data-eco-card="' + detailKey + '"' + openDetails +
@@ -927,7 +929,7 @@
           '</span><span class="eco-detail-device-name">' + name + '<small>' + type + '</small></span></div>' +
           '<div class="eco-detail-inventory-stats"><span><b>' + capacity + '</b> ємність</span>' +
           '<span><b class="eco-detail-percent" data-level="' + level(device.pct) + '">' +
-          (device.estimated ? '≈ ' : '') + pctLabel(device.pct) + '</b> заряд</span>' +
+          pctLabel(device.pct) + '</b> заряд'+(device.estimated?' (оцінка)':'')+'</span>' +
           '<span>' + textEscape(operation.label) + '</span>' + powerLine + '</div></div>';
       }
       if (kind === 'capacity') {
@@ -943,7 +945,7 @@
         '<div class="eco-detail-track"><i style="width:' + (contribution ?? 0) +
         '%" data-level="' + level(device.pct) + '"></i></div>' +
         '<small>Заряд ' + pctLabel(device.pct) + ' · частка ємності ' + fmtPercent(share) +
-        '</small><small><strong class="eco-detail-stored">' + (savedEnergy === null ? 'Дані недоступні' : '≈ ' + niceWh(Math.round(savedEnergy)) + ' запасено') + '</strong></small>' +
+        '</small><small><strong class="eco-detail-stored">' + (savedEnergy === null ? 'Дані недоступні' : niceWh(Math.round(savedEnergy)) + ' запасено') + '</strong></small>' +
         '<small>' + (contribution === null ? 'Внесок невідомий' :
         fmtPercent(share) + ' × ' + pctLabel(device.pct) + ' = +' +
         fmtPercent(contribution) + ' загального заряду') + '</small></div>';
@@ -1111,14 +1113,14 @@
       const remainingWh=available.reduce((sum,d)=>sum+d.capacityWh*d.pct/100,0);
       const availableWh=available.reduce((sum,d)=>sum+d.capacityWh,0);
       const count=available.length<systems.length?available.length+'/'+systems.length+' станцій':systems.length+' '+(systems.length===1?'станція':systems.length<5?'станції':'станцій');
-      coverage.textContent=(available.length?'≈ '+uk.format(Math.round(remainingWh))+' / '+niceWh(availableWh):'Немає даних')+' · '+count;
-      coverage.title='Залишок енергії та номінальна ємність станцій із доступними показниками'+(available.length<systems.length?'. Повна ємність локації: '+niceWh(totalWh):'');
+      coverage.textContent=(available.length?uk.format(Math.round(remainingWh))+' / '+niceWh(availableWh):'Немає даних')+' · '+count;
+      coverage.title='Розрахунковий залишок енергії та номінальна ємність станцій із доступними показниками'+(available.length<systems.length?'. Повна ємність локації: '+niceWh(totalWh):'');
     }
     const partial = liveMode && !allChargesKnown;
-    const averageLabel = partial ? 'Заряд доступних станцій' : 'Загальний заряд';
+    const hasEstimates = knownSystems.some(d => d.estimated === true);
+    const averageLabel = (partial ? 'Заряд доступних станцій' : 'Загальний заряд')+(hasEstimates?' (оцінка)':'');
     if ($('eco-location-charge-label')) $('eco-location-charge-label').textContent = averageLabel;
     if ($('eco-metric-charge-label')) $('eco-metric-charge-label').textContent = averageLabel;
-    const hasEstimates = knownSystems.some(d => d.estimated === true);
     const grid=$('eco-devices');
     const old=refreshOnly&&id===lastRenderedDeviceLocation?captureChargeLabels(grid):new Map();
     const aggregateKey=id+':average:'+knownSystems.map(d=>d.id).join(',')+':'+hasEstimates;
