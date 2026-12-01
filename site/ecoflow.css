@@ -2563,3 +2563,13 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
  #ecoflow .eco-charge-track[data-energy-entrance="up"]>i,#ecoflow .eco-location-charge-track[data-energy-entrance="up"]>span{width:0%!important}
  #ecoflow .eco-charge-track[data-energy-entrance="down"]>i,#ecoflow .eco-location-charge-track[data-energy-entrance="down"]>span{width:100%!important}
 }
+
+/* v110: same portable station layout and forecast hierarchy. */
+#ecoflow #eco-tab-ecoflow .eco-portable-charge .eco-mobile-charge-label{display:inline;color:inherit;font:inherit}
+#ecoflow #eco-tab-ecoflow .eco-portable-charge .eco-battery-percent,#ecoflow #eco-tab-ecoflow .eco-portable-charge .eco-system-combined-percent{font-weight:850;margin:0}
+#ecoflow #eco-tab-ecoflow .eco-device-head>.eco-system-total{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+#ecoflow #eco-tab-ecoflow .eco-device-stat>.eco-outage-detail{display:block;background:transparent;padding:0;border-radius:0;color:inherit}
+#ecoflow #eco-tab-ecoflow .eco-outage-detail>span{display:block}
+#ecoflow #eco-tab-ecoflow .eco-outage-detail>.eco-outage-sep{display:none}
+#ecoflow #eco-tab-ecoflow .eco-charge-forecast{background:#203b4b}
+#ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong,#ecoflow #eco-tab-ecoflow .eco-charge-forecast .eco-charge-time{color:#a9e7f6}
