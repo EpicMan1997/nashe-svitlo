@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 from datetime import date,datetime,timezone,timedelta
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from refresh import normalize,pairs,parse_bez,parse_kolysvitlo,parse_kolybude,parse_kyivshchyna,parse_svitlolive,source_reports,parse_alerts,parse_mapasvitla,choose,change,make_log_event,record_source_observations,earliest_observed_source,parse_city_bez,parse_city_koly,parse_city_bude,city_sources,CITY_LOCATIONS,kyivshchyna_article_url,parse_kyivshchyna_article,parse_dtek_notice,parse_dtek_telegram,select_emergency
+from refresh import normalize,pairs,parse_bez,parse_kolysvitlo,parse_kolybude,parse_kyivshchyna,parse_svitlolive,source_reports,parse_alerts,parse_mapasvitla,choose,change,make_log_event,record_source_observations,earliest_observed_source,parse_city_bez,parse_city_koly,parse_city_bude,city_sources,CITY_LOCATIONS,kyivshchyna_article_url,parse_kyivshchyna_article,parse_dtek_notice,parse_dtek_telegram,select_emergency,regional_emergency_fallback,select_regional_emergency
 D=date(2026,10,24)
 E=(('08:00','12:00'),('18:30','22:30'))
 B='<h1>Вища Дубечня на 24.10.2026</h1><h3>Графік Черга 3.1</h3>00:00 – 08:00 08:00 – 12:00 12:00 – 18:30 18:30 – 22:30 22:30 – 24:00 Зберегти підчергу'
@@ -59,6 +59,22 @@ class DtekEmergencyTests(unittest.TestCase):
   self.assertIsNone(select_emergency({},'city',old,now,False))
   self.assertFalse(select_emergency({},'city',recent,now,True)['source_checked'])
   self.assertIsNone(select_emergency({'city':None},'city',recent,now,True))
+
+ def test_regional_current_banners_include_vyshhorod(self):
+  pages={'Київщина.info':'<div>Діють екстрені відключення: Бориспільський, Броварський, Бучанський та Вишгородський райони. Там графік зараз не діє.</div>',
+    'GPV':'<div>Укренерго повідомляє про аварійні відключення, 6 год тому. Через пошкодження обладнання у Київській та Чернігівській областях зараз застосовуються аварійні відключення.</div>',
+    'Карта світла':'<div>В Україні діють екстрені відключення: Київська обл.</div>'}
+  result=select_regional_emergency({},None,self.setup_now(),True,pages)
+  self.assertEqual(result['level'],'partial')
+  self.assertTrue(result['district_affected'])
+  self.assertEqual(len(result['sources']),3)
+  self.assertIsNone(select_regional_emergency({'dacha':None},None,self.setup_now(),True,pages))
+  pages['Київщина.info']='Діють екстрені відключення: Броварський та Бориспільський райони. Там графік зараз не діє.'
+  self.assertIsNone(regional_emergency_fallback(pages,self.setup_now()))
+  pages['Київщина.info']=None
+  self.assertFalse(regional_emergency_fallback(pages,self.setup_now())['district_affected'])
+  pages['GPV']='Що робити, якщо діють аварійні відключення?'
+  self.assertIsNone(regional_emergency_fallback(pages,self.setup_now()))
 
 class Tests(unittest.TestCase):
  def test_bez(self):self.assertIn(E,parse_bez(B,D)['candidates'])
