@@ -616,7 +616,7 @@
     return d.operation==='charging'?'up':d.operation==='discharging'?'down':'idle';
   }
   function aggregateDirection(systems) {
-    if(!systems.length||systems.some(d=>!Number.isFinite(d.pct)||d.estimated||d.depleted||d.operation==='unknown'))return 'idle';
+    if(!systems.length||systems.some(d=>!Number.isFinite(d.pct)||d.estimated||d.depleted||(d.operation==='unknown'&&!d.zeroFlow)))return 'idle';
     let net=0;
     for(const d of systems){
       const dir=energyDirection(d);
