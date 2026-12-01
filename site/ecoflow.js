@@ -427,9 +427,9 @@
       return {color:'unknown',value:'—',hint:label+' · прогноз недоступний'};
     const diff=runtime.minutes-outage.minutes;
     return {color:diff<0?'danger':diff<outage.minutes*0.25?'warning':'safe',
-      value:diff<0?'Не вистачить':'Вистачить',
+      value:diff<0?'Не вистачить':'Вистачить',emergency:outage.emergency===true,
       hint:label+' · '+(diff<0?'бракує ':'запас ')+timeText(Math.abs(diff)),
-      durationLabel:outage.current?'До світла':'Відключення',duration:timeText(outage.minutes),
+      durationLabel:outage.current?(outage.emergency?'До світла за планом':'До світла'):'Відключення',duration:timeText(outage.minutes),
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
@@ -448,7 +448,7 @@
     return {minutes,target,source:(d.id==='po'?'За поточною потужністю батареї. ':'За поточною різницею входу та виходу. ')+'Орієнтовний час до '+target+'% за незмінної потужності, без урахування втрат, сповільнення наприкінці та інших можливих лімітів заряду.'};
   }
   function chargeOutageComparison(forecast,outage) {
-    if(outage?.current)return {color:'unknown',value:'Триває відключення',detail:'Прогноз залежить від джерела живлення'};
+    if(outage?.current&&(!outage.emergency||!Number.isFinite(outage.nextStartMinutes)))return {color:'unknown',value:outage.emergency?'За графіком вже відключення':'Триває відключення',detail:'Прогноз залежить від джерела живлення'};
     if(!Number.isFinite(outage?.nextStartMinutes)||outage.nextStartMinutes<=0)
       return {color:'unknown',value:'Час відключення невідомий',detail:''};
     const diff=outage.nextStartMinutes-forecast.minutes;
@@ -459,9 +459,10 @@
       detail:(fits?'Запас: ':'Бракує: ')+margin};
   }
   function chargeOutageMarkup(forecast) {
-    const comp=chargeOutageComparison(forecast,window.NasheSvitloOutageContext?.(activeEcoLocation));
+    const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
+    const comp=chargeOutageComparison(forecast,outage);
     return '<span class="eco-charge-outage eco-charge-outage-'+comp.color+'">' +textEscape(comp.value)+
-      (comp.detail?'<small>'+comp.detail+'</small>':'')+'</span>';
+      (comp.detail?'<small>'+comp.detail+'</small>':'')+(outage?.emergency?'<span class="eco-forecast-caution">Орієнтовно за графіком</span>':'')+'</span>';
   }
   function autonomyCards(d,capWh,pct) {
     if(d.operation==='charging'){
@@ -472,7 +473,7 @@
     if (!Number.isFinite(runtime.minutes)) return '';
     return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">Автономність'+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
       numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+'</div>' +
-      (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>За графіком</span>' +
+      (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>'+(comp.emergency?'Орієнтовно за графіком':'За графіком')+'</span>' +
       '<strong>'+comp.value+'</strong><small class="eco-outage-detail"><span>'+comp.durationLabel+': '+comp.duration+'</span><span class="eco-outage-sep"> · </span><span>'+comp.marginLabel+': '+comp.margin+'</span></small></div>');
   }
   function numberText(kind,value) {
@@ -1203,7 +1204,7 @@
     const context = window.NasheSvitloOutageContext?.(activeEcoLocation);
     const key = activeEcoLocation + ':' +
       (context && Number.isFinite(context.minutes)
-        ? (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
+        ? (context.emergency?'emergency:':'normal:') + (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
         : 'unknown');
     if (key === lastOutageRenderKey) return;
     lastOutageRenderKey = key;
