@@ -215,7 +215,7 @@ test('expanded batteries have one rounded provider SOC and clearly doubled capac
   let markup = m.get('eco-devices').innerHTML;
   assert.match(markup, /Заряд усієї системи/);
   assert.match(markup, /90,4%/);
-  assert.match(markup, /Залишок: ≈/);
+  assert.match(markup, /Залишок: 7/);
   assert.match(markup, /7[\s\u00a0\u202f]404 Wh/);
   assert.match(markup, /20 год 45 хв/);
   assert.doesNotMatch(markup, /За графіком/); // no outage context in this fixture
@@ -441,7 +441,7 @@ test('mobile layout uses a complete two-column stat grid and keeps summary energ
  const m=mount({summary:()=>({mode:'worker',status:'live'}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
  assert.equal(m.get('eco-location-charge-label').textContent,'Загальний заряд');
  assert.equal(m.get('eco-location-charge-value').textContent,'81,8%');
- assert.match(m.get('eco-data-coverage').textContent,/≈ 7[\s\u00a0\u202f]537 \/ 9[\s\u00a0\u202f]216 Wh · 2 станції/);
+ assert.match(m.get('eco-data-coverage').textContent,/7[\s\u00a0\u202f]537 \/ 9[\s\u00a0\u202f]216 Wh · 2 станції/);
  const css=fs.readFileSync('site/ecoflow.css','utf8');
  const mobile=css.slice(css.indexOf('/* v77:'));
  assert.match(mobile,/\.eco-common-stats\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
@@ -550,7 +550,7 @@ test('MQTT countdown never waits indefinitely and resets after a new collection'
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const show=(now,extra={})=>window.testPoll.pollPresentation({mode:'worker',mqttEnabled:true,nextCollectionMs:120000,nextCheckMs:now+18000,...extra},now,null);
  assert.equal(show(60000).text,'1:00');assert.equal(show(60000,{checking:true}).text,'1:00');
- assert.equal(show(60000,{nextCollectionEstimated:true}).text,'≈1:00');
+ assert.equal(show(60000,{nextCollectionEstimated:true}).text,'1:00');
  assert.equal(show(130000).state,'checking');assert.equal(show(130000).text,'↻ 0:18');
  assert.equal(show(135000,{nextCheckMs:148000}).text,'↻ 0:13');
  assert.equal(show(130000,{checking:true}).text,'↻ 0:00');assert.equal(show(600000,{checking:true}).text,'! 0:00');
@@ -834,12 +834,12 @@ test('charge deadline uses time until outage, not its duration, and honors confi
  let context={minutes:120,current:false,nextStartMinutes:205,nextStartLabel:'22:00'};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}},()=>context);
  const html=()=>m.get('eco-devices').innerHTML;
- assert.match(html(),/Встигне до 22:00<small>Запас: 46 хв/);
+ assert.match(html(),/Встигне до 22:00<\/strong><small class="eco-outage-detail">Запас: 46 хв/);
  assert.match(html(),/До 80%/);
  assert.match(html(),/Ціль прогнозу: 80%/);
  context={minutes:120,current:false,nextStartMinutes:114,nextStartLabel:'20:29'};
  m.events['svitlo:outage-update']({});
- assert.match(html(),/Не встигне до 20:29<small>Бракує: 45 хв/);
+ assert.match(html(),/Не встигне до 20:29<\/strong><small class="eco-outage-detail">Бракує: 45 хв/);
  context={minutes:120,current:false,nextStartMinutes:114,nextStartLabel:'00:30 завтра'};
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Не встигне до 00:30 завтра/);
@@ -861,12 +861,25 @@ test('emergency preserves charge and discharge comparisons and labels them condi
  assert.match(html(),/До світла за планом: 4 год 23 хв/);
  assert.match(html(),/Запас: 5 год 41 хв/);
  assert.match(html(),/Встигне до 05:07 завтра/);
- assert.match(html(),/eco-forecast-caution">Орієнтовно за графіком/);
+ assert.match(html(),/eco-charge-outage"><span>Орієнтовно за графіком/);
  context={minutes:263,current:false,nextStartMinutes:30,nextStartLabel:'19:37',emergency:true};
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Не встигне до 19:37/);
  context={...context,emergency:false};
  m.events['svitlo:outage-update']({});
- assert.doesNotMatch(html(),/eco-forecast-caution">Орієнтовно за графіком/);
+ assert.doesNotMatch(html(),/eco-charge-outage"><span>Орієнтовно за графіком/);
  assert.match(html(),/За графіком<\/span><strong>Вистачить/);
+});
+
+test('portable stations share SOC structure, forecast tiles and omit approximation signs',()=>{
+ const readings={'dacha:dp3':{socPercent:45.9,inputW:0,outputW:274,runtimeMinutes:730},'dacha:r3pw':{socPercent:62,inputW:0,outputW:75,runtimeMinutes:128}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}},()=>({minutes:199,current:true}));
+ const html=m.get('eco-devices').innerHTML;
+ assert.equal((html.match(/eco-system-combined-charge eco-portable-charge/g)||[]).length,2);
+ assert.equal((html.match(/class="eco-system-total"/g)||[]).length,2);
+ assert.match(html,/Залишок: [\s\S]*3[\s\u00a0\u202f]760/);
+ assert.match(html,/Залишок: [\s\S]*177/);
+ assert.match(html,/Вистачить/);
+ assert.match(html,/Не вистачить/);
+ assert.doesNotMatch(html,/≈/);
 });
