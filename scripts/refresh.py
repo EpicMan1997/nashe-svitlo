@@ -583,6 +583,68 @@ def select_emergency(parsed, key, previous, now, fetched):
     return {**previous, 'source_checked': False}
 
 
+
+# Current warnings from the same regional pages we already fetch for schedules.
+# Restrict matching to explicit present-tense banners, not generic FAQ text.
+def regional_emergency_notice(html, source):
+    if not html:
+        return None
+    body = plain(html)[:10000].lower()
+    if source == 'Київщина.info':
+        match = re.search(r'діють\s+екстрені\s+відключення\s*:\s*(.{0,260}?)(?:\s+там\s+графік|\s+графік\s+зараз|\s+перевірено|$)', body)
+        if not match:
+            return None
+        districts = match.group(1)
+        if re.search(r'район', districts):
+            return 'district' if 'вишгородськ' in districts else 'other'
+        return 'regional'
+    if source == 'GPV':
+        if re.search(r'укренерго\s+повідомляє\s+про\s+аварійні\s+відключення', body) and re.search(r'київськ\w*\s+(?:та\s+чернігівськ\w*\s+)?област', body):
+            return 'regional'
+    if source == 'Карта світла':
+        if re.search(r'діють\s+екстрені\s+відключення', body) and re.search(r'київськ\w*\s+обл', body):
+            # A regional alert is not proof that the entire district is off.
+            return 'regional'
+    return None
+
+
+def regional_emergency_fallback(pages, now):
+    """Require corroboration; keep the affected scope and source provenance."""
+    signals = {name: regional_emergency_notice(html, name) for name, html in pages.items()}
+    # An explicit list excluding Vyshhorod beats generic regional warnings.
+    if signals.get('Київщина.info') == 'other':
+        return None
+    sources = [name for name, signal in signals.items() if signal in ('district', 'regional')]
+    if len(sources) < 2:
+        return None
+    district = signals.get('Київщина.info') == 'district'
+    urls = {'Київщина.info': KYIVSHCHYNA, 'GPV': GPV_REGION, 'Карта світла': MAP_REGION}
+    preferred = 'Київщина.info' if district else 'Карта світла' if 'Карта світла' in sources else sources[0]
+    return {
+        'level': 'partial', 'source': preferred, 'sources': sources,
+        'source_checked': True, 'source_type': 'regional_pages',
+        'url': urls[preferred], 'published_at': now.isoformat(timespec='minutes'),
+        'text': 'Екстрені відключення у Вишгородському районі' if district else 'Екстрені відключення в області; адреса не підтверджена',
+        'district_affected': district,
+    }
+
+
+def select_regional_emergency(parsed, previous, now, fetched, pages):
+    official = select_emergency(parsed, 'dacha', previous, now, fetched)
+    # A location-specific explicit official cancellation takes precedence.
+    if 'dacha' in parsed and parsed['dacha'] is None:
+        return None
+    fallback = regional_emergency_fallback(pages, now)
+    if official and official.get('source_type') != 'regional_pages' and official.get('source_checked'):
+        return official
+    if fallback:
+        return fallback
+    # Don't retain a superseded website banner when the relevant pages are readable.
+    if official and official.get('source_type') == 'regional_pages' and sum(bool(html) for html in pages.values()) >= 2:
+        return None
+    return official
+
+
 def choose(day,bez,koly,bude,old,additional=None,primary_source='БезСвітла',allow_early=False):
     votes=defaultdict(set)
     if koly is not None:votes[koly].add('КолиСвітло')
@@ -1014,7 +1076,8 @@ def main():
     telegram_html=results['dtek_telegram']
     emergency_posts=parse_dtek_telegram(telegram_html,now)
     old_dacha=old.get('emergency')
-    dacha_emergency=select_emergency(emergency_posts,'dacha',old_dacha,now,telegram_html is not None)
+    dacha_emergency=select_regional_emergency(emergency_posts,old_dacha,now,telegram_html is not None,{
+        'Київщина.info':region_html,'GPV':gpv_page,'Карта світла':map_region_html})
     old_city_locations=old.get('locations',{})
     for city_key,city_location in city.items():
         previous=old_city_locations.get(city_key,{}).get('emergency')
