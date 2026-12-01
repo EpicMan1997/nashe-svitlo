@@ -582,13 +582,14 @@ test('DELTA 3 Plus maintenance profile distinguishes cycling from real discharge
  const window={document:doc,addEventListener(){}};
  vm.runInNewContext(instrumented,{window,document:doc,console});
  const flow=(socPercent,inputW,outputW,key='dacha:d3p')=>window.testFlow.operationFromReading(key,{socPercent,inputW,outputW,updatedMs:Date.now(),operation:'unknown'});
- for(const [soc,i,o] of [[80,20,30],[77,100,20],[76.9,15,20],[79,0,0]]){
+ for(const [soc,i,o] of [[80,20,30],[77,100,20],[76.9,15,20]]){
   const r=flow(soc,i,o);assert.equal(r.state,'holding');assert.equal(r.maintenance,true);
  }
  for(const soc of [80.1,85,95,99.9,100]){const r=flow(soc,200,20);assert.equal(r.state,'charging');assert.notEqual(r.maintenance,true);}
  assert.equal(flow(95,20,30).state,'discharging');
  assert.equal(flow(100,32,32).state,'holding');
  assert.equal(flow(79,0,30).state,'discharging');
+ const zero=flow(79,0,0);assert.equal(zero.state,'unknown');assert.equal(zero.zeroFlow,true);assert.notEqual(zero.maintenance,true);
  assert.equal(flow(80,12,100).state,'discharging');
  assert.equal(flow(75,12,30).state,'discharging');
  assert.equal(flow(75,100,20).state,'charging');
@@ -898,4 +899,29 @@ test('PowerOcean history keeps a visible card without live status or stale auton
  fresh={socPercent:58,inputW:0,outputW:300,batteryW:-300,updatedMs:Date.now(),source:'private-mqtt'};refresh();
  assert.doesNotMatch(html(),/eco-cached-powerocean/);assert.match(html(),/58%/);assert.match(html(),/eco-autonomy-runtime/);
  fresh=null;cache=null;refresh();assert.match(html(),/eco-pending/);
+});
+
+test('zero external watts never imply maintaining charge; future low-load forecast is conditional',()=>{
+ const now=Date.now();
+ const readings={'dacha:dp3':{socPercent:29.1,inputW:0,outputW:0,runtimeMinutes:500,updatedMs:now},
+ 'dacha:r3pw':{socPercent:4,inputW:0,outputW:0,runtimeMinutes:70,updatedMs:now-600000}};
+ let refresh;let context={minutes:240,current:false};
+ const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>context);
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/Немає потоку/);assert.doesNotMatch(html(),/Підтримує заряд|Автономність|Не вистачить/);
+ readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
+ assert.match(html(),/Низьке навантаження/);assert.match(html(),/Автономність · EcoFlow/);
+ assert.match(html(),/52 хв/);assert.match(html(),/Якщо заряд не зміниться/);assert.match(html(),/Наступне відключення: 4 год/);
+ assert.match(html(),/Бракує: 3 год 8 хв/);assert.doesNotMatch(html(),/Підтримує заряд/);
+ context={minutes:40,current:true};m.events['svitlo:outage-update']({});
+ assert.match(html(),/Вистачить/);assert.doesNotMatch(html(),/Якщо заряд не зміниться/);
+ readings['dacha:r3pw']={socPercent:3,inputW:100,outputW:0,updatedMs:now+1000};refresh();
+ assert.match(html(),/Заряджається/);assert.doesNotMatch(html(),/Низьке навантаження/);
+});
+test('prior active discharge is not mistaken for zero-watt low load',()=>{
+ const now=Date.now();const readings={'dacha:r3pw':{socPercent:10,inputW:0,outputW:75,updatedMs:now-600000}};
+ let refresh;const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:240,current:false}));
+ readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
+ assert.match(m.get('eco-devices').innerHTML,/Немає потоку/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/Низьке навантаження|Автономність|Не вистачить/);
 });

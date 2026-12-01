@@ -105,7 +105,7 @@
     // While supplied, small cycling deficits and charging within the configured
     // maintenance band are normal. Above the target use ordinary power flow.
     // Never hide discharge with zero external input and a nonzero load.
-    if(value.inputW<=2)return value.inputW===0&&value.outputW===0;
+    if(value.inputW<=2)return false;
     return value.outputW-value.inputW<=p.maxDeficitW;
   }
   function operationFromReading(key,value) {
@@ -122,14 +122,16 @@
     }
     if(chargeMaintenance(key,value))return {state:'holding',inferred:false,maintenance:true};
     const prev=readSocBaseline(key),idleWatts=value.inputW===0&&value.outputW===0;
-    const falling=idleWatts&&prev&&at>prev.at+5*60000&&at-prev.at<=3*3600000&&prev.soc-soc>=0.5;
-    if (!prev||at>prev.at&&(soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
-      rememberSoc(key,{soc,at});
+    // A drop during a preceding active load must not be mistaken for a new
+    // zero-watt discharge. Establish a separate zero-watt observation window.
+    const falling=idleWatts&&prev?.idle===true&&at>prev.at+5*60000&&at-prev.at<=3*3600000&&prev.soc-soc>=0.5;
+    if (!prev||at>prev.at&&(prev.idle!==idleWatts||soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
+      rememberSoc(key,{soc,at,idle:idleWatts});
     if (idleWatts) {
-      // Zero reported watts cannot establish active battery discharge. A falling SOC
-      // can indicate unmetered low load, but must not make the card red.
+      // The router is a configured low-load case. Otherwise require a measured
+      // SOC trend; zero external watts alone do not prove charging or discharging.
       const lowLoad=key==='dacha:d2'||falling;
-      return {state:'holding',inferred:false,lowLoad};
+      return {state:lowLoad?'holding':'unknown',inferred:false,lowLoad,zeroFlow:!lowLoad};
     }
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){
       const net=value.inputW-value.outputW;
@@ -189,6 +191,7 @@
           inferredOperation: flow.inferred,
           maintenance: flow.maintenance===true,
           lowLoad: flow.lowLoad===true,
+          zeroFlow: flow.zeroFlow===true,
           estimated: Boolean(empty)||value?.estimated === true,
           availability: live?.availabilityFor?.(key + ':' + device.id) || 'unavailable',
           // Unknown module SOC is never invented from a primary BMS value.
@@ -366,7 +369,7 @@
     unknown: { label: 'Статус невідомий', sign: '?' }
   };
   function flowClass(device) {
-    return device.lowLoad||device.operation==='holding'?' flow-idle flow-holding':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
+    return device.zeroFlow||device.lowLoad||device.operation==='holding'?' flow-idle flow-holding':device.operation==='charging'?' flow-charging':device.operation==='discharging'?' flow-discharging':' flow-idle';
   }
   function helpButton(message,label='Пояснення') {
     return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">i</button>';
@@ -375,8 +378,8 @@
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
-      ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
-    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
+      ? {label:'Низьке навантаження',sign:'~'} : device.zeroFlow?{label:'Немає потоку',sign:'•'}:operationMeta[status];
+    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Це не підтверджує наявність мережі або підтримку заряду.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
     const moving=!device.depleted&&!device.lowLoad&&(status==='charging'||status==='discharging');
     return '<span class="eco-operation eco-operation-' + status + (moving?' eco-flow-motion':'') + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
@@ -400,7 +403,7 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
-    if(d.maintenance||d.depleted)return {minutes:null,source:'Немає прогнозу'};
+    if(d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
@@ -415,7 +418,7 @@
     // A capped provider prediction is not valid, but a measured deficit still allows an estimate.
     if(Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0&&d.runtimeMinutes<5939&&
        (physicalMax===null||d.runtimeMinutes<=physicalMax*1.25+5))
-      return {minutes:d.runtimeMinutes,source:'Прогноз EcoFlow'};
+      return {minutes:d.runtimeMinutes,source:d.lowLoad?'Прогноз EcoFlow при низькому навантаженні. Зовнішня потужність відображається як 0 W; фактичне споживання не виміряне.':'Прогноз EcoFlow',lowLoad:d.lowLoad===true};
     const estimate=physicalMax!==null?Math.round(physicalMax*0.85/5)*5:null;
     return {minutes:estimate,source:estimate===null?'Немає прогнозу':net===d.outputW?'Оцінка за потужністю':'Оцінка за балансом потужності'};
   }
@@ -428,9 +431,9 @@
       return {color:'unknown',value:'—',hint:label+' · прогноз недоступний'};
     const diff=runtime.minutes-outage.minutes;
     return {color:diff<0?'danger':diff<outage.minutes*0.25?'warning':'safe',
-      value:diff<0?'Не вистачить':'Вистачить',emergency:outage.emergency===true,
+      value:diff<0?'Не вистачить':'Вистачить',emergency:outage.emergency===true,future:!outage.current,
       hint:label+' · '+(diff<0?'бракує ':'запас ')+timeText(Math.abs(diff)),
-      durationLabel:outage.current?(outage.emergency?'До світла за планом':'До світла'):'Відключення',duration:timeText(outage.minutes),
+      durationLabel:outage.current?(outage.emergency?'До світла за планом':'До світла'):'Наступне відключення',duration:timeText(outage.minutes),
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
@@ -472,10 +475,10 @@
     }
     const runtime=runtimeReading(d,capWh,pct),comp=autonomyComparison(runtime);
     if (!Number.isFinite(runtime.minutes)) return '';
-    return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">Автономність'+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
+    return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">'+(runtime.lowLoad?'Автономність · EcoFlow':'Автономність')+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
       numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+'</div>' +
       (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>'+(comp.emergency?'Орієнтовно за графіком':'За графіком')+'</span>' +
-      '<strong>'+comp.value+'</strong><small class="eco-outage-detail"><span>'+comp.durationLabel+': '+comp.duration+'</span><span class="eco-outage-sep"> · </span><span>'+comp.marginLabel+': '+comp.margin+'</span></small></div>');
+      '<strong>'+comp.value+'</strong><small class="eco-outage-detail">'+(comp.future?'<span>Якщо заряд не зміниться</span>':'')+'<span>'+comp.durationLabel+': '+comp.duration+'</span><span class="eco-outage-sep"> · </span><span>'+comp.marginLabel+': '+comp.margin+'</span></small></div>');
   }
   function numberText(kind,value) {
     if(kind==='watts')return wattsLabel(value);
