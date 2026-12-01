@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 
 const script = fs.readFileSync('site/ecoflow-live.js', 'utf8');
-function fixture() {
+function fixture(storage=new Map()) {
   let time = Date.now();
   let config = { enabled: true,
     snapshotUrl: 'https://read-only.example.test/api/ecoflow/snapshot',
@@ -20,6 +20,7 @@ function fixture() {
     close() {}
   }
   const window = {
+    localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
     location: { href: 'https://epicman1997.github.io/nashe-svitlo/', origin:'https://epicman1997.github.io' },
     document: { addEventListener(name,fn) { documentEvents[name] = fn; }, visibilityState: 'visible' }
   };
@@ -400,4 +401,31 @@ test('explicit provider charging duration is normalized independently of dischar
  assert.equal(f.api.reading('dacha:dp3').runtimeMinutes,400);
  assert.equal(f.api.reading('dacha:r3pw').chargeMinutes,null);
  assert.equal(f.api.reading('dacha:d3p').chargeMinutes,null);
+});
+
+test('PowerOcean cached reading is separate from live, survives reload and expires after 24 hours',async()=>{
+ const storage=new Map(),f=fixture(storage),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ const config={enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''};
+ const stamp=new Date(f.now()-1000).toISOString();
+ const sample={socPercent:61,inputW:0,outputW:365,batteryW:-365,updatedAt:stamp,source:'private-mqtt'};
+ const frame=(now,devices,extra={})=>({version:1,mode:'worker-poll',mqttEnabled:true,emittedAt:new Date(now).toISOString(),connection:'ok',devices,...extra});
+ f.configure(config);f.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?frame(f.now(),{'home:po':sample}):{version:1,mode:'scheduled',emittedAt:stamp,devices:{}}}));
+ await f.api.start();assert.equal(f.api.reading('home:po').socPercent,61);
+ f.advance(300000);f.api.acceptFrame(frame(f.now(),{}));
+ assert.equal(f.api.reading('home:po'),null);assert.notEqual(f.api.statusFor('home:po'),'live');
+ assert.equal(f.api.cachedPowerOcean().socPercent,61);assert.equal(f.api.cachedPowerOcean().batteryW,-365);
+ const g=fixture(storage);g.configure(config);g.advance(300000);
+ g.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?frame(g.now(),{},{connection:'unavailable'}):{version:1,mode:'scheduled',emittedAt:stamp,devices:{}}}));
+ await g.api.start();assert.equal(g.api.reading('home:po'),null);
+ assert.equal(g.api.cachedPowerOcean().updatedMs,Date.parse(stamp));
+ g.advance(86400000);assert.equal(g.api.cachedPowerOcean(),null);
+});
+test('new browser can recover server PowerOcean history even from unavailable snapshot',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const stamp=new Date(f.now()-900000).toISOString();
+ f.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?{version:1,mode:'worker-poll',mqttEnabled:true,connection:'unavailable',emittedAt:new Date(f.now()).toISOString(),devices:{},cachedPowerOcean:{socPercent:57,updatedAt:stamp}}:{version:1,mode:'scheduled',emittedAt:stamp,devices:{}}}));
+ await f.api.start();assert.equal(f.api.cachedPowerOcean().socPercent,57);
+ assert.equal(f.api.cachedPowerOcean().updatedMs,Date.parse(stamp));assert.equal(f.api.reading('home:po'),null);
+ assert.notEqual(f.api.statusFor('home:po'),'live');assert.equal(f.api.cachedPowerOcean().inputW,null);
 });

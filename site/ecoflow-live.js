@@ -21,6 +21,8 @@
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
   let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null;
+  const POWER_OCEAN_CACHE_KEY='nashe-svitlo-powerocean-history-v1';
+  let powerOceanHistory=null, powerOceanHistoryLoaded=false;
   let workerAvailability = {}, fallbackAvailability = {}, workerSignature = '', fallbackSignature = '';
   let workerFrameMs = 0, fallbackFrameMs = 0;
   let mode = 'stream';
@@ -106,6 +108,32 @@
   function fallbackFresh(value) {
     return Boolean(value && Date.now()-value.updatedMs<=PUBLISHED_MAX_AGE_MS && Date.now()>=value.updatedMs-60000);
   }
+  // Persist only last measured PowerOcean data, not a live state or an estimate.
+  function rememberPowerOcean(raw,emittedMs=null,persist=true){
+    if(!raw||raw.estimated===true)return false;
+    const r=normaliseReading(raw,emittedMs);
+    if(!r||r.socPercent===null||!Number.isFinite(r.updatedMs)||r.updatedMs>Date.now()||Date.now()-r.updatedMs>=86400000)return false;
+    const old=powerOceanHistory;
+    if(old&&old.updatedMs>r.updatedMs)return false;
+    if(old&&old.updatedMs===r.updatedMs&&old.socPercent===r.socPercent){
+      for(const field of ['inputW','outputW','batteryW','solarW'])if(r[field]===null)r[field]=old[field];
+    }
+    const record={updatedAt:new Date(r.updatedMs).toISOString(),socPercent:r.socPercent,
+      inputW:r.inputW,outputW:r.outputW,batteryW:r.batteryW,solarW:r.solarW};
+    if(old&&old.updatedMs===r.updatedMs&&['socPercent','inputW','outputW','batteryW','solarW'].every(k=>old[k]===r[k]))return false;
+    powerOceanHistory=r;
+    if(persist)try{host.localStorage?.setItem(POWER_OCEAN_CACHE_KEY,JSON.stringify(record));}catch(_){}
+    return true;
+  }
+  function cachedPowerOcean(){
+    if(!enabled||mode!=='worker')return null;
+    if(!powerOceanHistoryLoaded){
+      powerOceanHistoryLoaded=true;
+      try{rememberPowerOcean(JSON.parse(host.localStorage?.getItem(POWER_OCEAN_CACHE_KEY)||'null'),null,false);}catch(_){}
+    }
+    const r=powerOceanHistory;
+    return r&&Date.now()-r.updatedMs<86400000&&r.updatedMs<=Date.now()?{...r}:null;
+  }
   function lastKnownFor(key){
     if(mode!=='worker'||serverHistory===null||Date.now()-workerFrameMs>WORKER_MAX_AGE_MS)return undefined;
     const r=serverHistory.get(key);
@@ -144,7 +172,7 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, ...DEVICE_KEYS.map(key => statusFor(key))].join('|');
+    const signature = [status, revision, cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -173,7 +201,18 @@
         }
       }else{nextCollectionMs=null;nextCollectionEstimated=false;mqttCollectionMs=null;collectionChangedMs=null;}
     }
-    if(raw.connection==='unavailable')return false;
+    if(primary){
+      cachedPowerOcean(); // Load the prior browser record before comparing timestamps.
+      let changed=rememberPowerOcean(raw.cachedPowerOcean);
+      changed=rememberPowerOcean(raw.lastKnown?.['home:po'])||changed;
+      const po=raw.devices['home:po'];
+      // Cache genuine live samples only if their original timestamp passes live checks.
+      const candidate=normaliseReading(po,emitted);
+      if(candidate&&workerFresh(candidate)&&candidate.updatedMs<=emitted+60000)
+        changed=rememberPowerOcean(po,emitted)||changed;
+      if(changed)revision++;
+    }
+    if(raw.connection==='unavailable'){refreshStatus();return false;}
     const signature=JSON.stringify(raw);
     if(signature===(primary?workerSignature:fallbackSignature))return Object.entries(raw.devices).some(([key,value])=>(primary?WORKER_KEYS.includes(key):KNOWN.has(key))&&normaliseReading(value,emitted)?.socPercent!=null);
     const next=new Map(primary?workerReadings:fallbackReadings);
@@ -378,7 +417,7 @@
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, statusFor, summary, refreshForLocation, lastKnownFor,
+    start, subscribe, reading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.

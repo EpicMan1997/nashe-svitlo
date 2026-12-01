@@ -52,7 +52,7 @@
   const monitoredKeys = new Set(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2']);
   function monitoredDevices(key, devices) {
     const active = new Set(devices.filter(d => d.type !== 'battery' &&
-      (monitoredKeys.has(key+':'+d.id) || live?.summary?.()?.mqttEnabled===true || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)))
+      (monitoredKeys.has(key+':'+d.id) || live?.summary?.()?.mqttEnabled===true || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)||(key==='home'&&d.id==='po'&&live?.cachedPowerOcean?.())))
       .map(d => d.id));
     return devices.filter(d => active.has(d.id) || (d.type === 'battery' && active.has(d.parentId)));
   }
@@ -173,6 +173,7 @@
         const empty=device.type==='battery'?null:depletionEvidence(key+':'+device.id,value,flow);
         return {
           ...device,
+          cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
           lastDepletedSoc: empty?.soc ?? null,
           pct: empty ? 0 : value?.socPercent ?? (device.type === 'system' &&
@@ -280,7 +281,7 @@
       const src=x.status==='published'?'GitHub':x.value?.source==='private-mqtt'?'MQTT':x.value?.source==='official-api'?'API':'Шлюз';
       const full=Number.isFinite(x.value?.inputW)&&Number.isFinite(x.value?.outputW)&&(d.id!=='po'||Number.isFinite(x.value?.batteryW));
       const name=d.hasAddon?(d.id==='dp3'?'DELTA Pro 3 + EB':'DELTA 2 + EB'):d.name;
-      const value=d.depleted?'Ймовірна повна розрядка':age===null?'Немає даних':src+' · '+(age>=60?Math.floor(age/60)+' хв '+age%60+' с':age+' с')+(full?'':' · неповні');
+      const value=d.depleted?'Ймовірна повна розрядка':d.cachedPowerOcean?'Кеш · '+cachedPowerOceanTime(d.cachedPowerOcean.updatedMs):age===null?'Немає даних':src+' · '+(age>=60?Math.floor(age/60)+' хв '+age%60+' с':age+' с')+(full?'':' · неповні');
       return [name,value];
     });
     const sections=[['Моніторинг',counts],...rows];
@@ -778,6 +779,22 @@
       '</article>';
   }
 
+  function cachedPowerOceanTime(at){
+    return new Date(at).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }
+  function cachedPowerOceanView(d){
+    const c=d.cachedPowerOcean;
+    const stats=[['Мережа / заряд',c.inputW],['Будинок',c.outputW],['Батарея',c.batteryW]]
+      .filter(([,v])=>Number.isFinite(v)).map(([label,v])=>'<div class="eco-device-stat"><span>'+label+'</span><strong>'+wattsLabel(v)+'</strong></div>').join('');
+    return '<article class="eco-powerocean eco-cached-powerocean flow-idle charge-'+level(c.socPercent)+'" aria-label="PowerOcean, останні збережені дані">'+
+      '<div class="eco-ocean-top"><div><h3>PowerOcean</h3>'+purposeLabel(d)+'</div><span class="eco-cached-tag">Застарілі дані</span></div>'+
+      '<div class="eco-cached-time">Останнє вимірювання: '+textEscape(cachedPowerOceanTime(c.updatedMs))+' (Київ)</div>'+
+      '<div class="eco-system-combined-charge eco-portable-charge"><div class="eco-system-combined-heading"><span>Останній заряд</span><strong class="eco-system-combined-percent">'+pctLabel(c.socPercent)+'</strong></div>'+
+      chargeTrack(c.socPercent,d.name+' (останній вимір)',{operation:'unknown'})+
+      '<small class="eco-remaining-energy">Залишок: '+niceWh(Math.round(d.capacityWh*c.socPercent/100))+' із '+niceWh(d.capacityWh)+'</small></div>'+
+      (stats?'<div class="eco-cached-time">Потужність на момент вимірювання</div><div class="eco-common-stats">'+stats+'</div>':'')+
+      '<div class="eco-cached-time">Немає свіжих даних. Прогнози призупинено до відновлення зв’язку.</div></article>';
+  }
   function powerOceanView(d) {
     const cap = niceWh(d.capacityWh);
     return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
@@ -840,6 +857,7 @@
     for (const d of ordered) {
       if (d.type==='battery' && d.parentId && ids.has(d.parentId)) continue;
       const addon=addons.get(d.id);
+      if(d.cachedPowerOcean){active.push({markup:cachedPowerOceanView(d),wide:true});continue;}
       if (liveMode && !Number.isFinite(d.pct)) {
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
           '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small class="site-help-label">Немає свіжих даних' + helpButton(

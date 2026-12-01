@@ -2573,3 +2573,9 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-outage-detail>.eco-outage-sep{display:none}
 #ecoflow #eco-tab-ecoflow .eco-charge-forecast{background:#203b4b}
 #ecoflow #eco-tab-ecoflow .eco-charge-forecast>strong,#ecoflow #eco-tab-ecoflow .eco-charge-forecast .eco-charge-time{color:#a9e7f6}
+
+/* v111: distinguish PowerOcean historical cache from fresh telemetry. */
+#ecoflow #eco-tab-ecoflow .eco-devices>article.eco-cached-powerocean{--charge:#d4e4f2;background:#19293d;border-color:#857347}
+#ecoflow #eco-tab-ecoflow .eco-cached-powerocean .eco-cached-tag{color:#fde68a;background:#3e3421;border:1px solid #857347;border-radius:20px;padding:4px 8px;font-size:11px;font-weight:700}
+#ecoflow #eco-tab-ecoflow .eco-cached-powerocean .eco-cached-time{color:#cbd5e1;font:600 11px/1.4 system-ui;margin:6px 0}
+#ecoflow #eco-tab-ecoflow .eco-cached-powerocean .eco-charge-track i{background:#a9bed0}

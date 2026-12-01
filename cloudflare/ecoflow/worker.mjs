@@ -133,11 +133,11 @@ async function collect(env){
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
 const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
-const PRIVATE_AGE=240000,OFFICIAL_AGE=150000;
+const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
-function safeReading(raw,source,now,key){
+function safeReading(raw,source,now,key,maxAge=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
- const at=Date.parse(raw.updatedAt),age=source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE;
+ const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
  if(!Number.isFinite(at)||at>now||now-at>age||!validNumber(raw.socPercent,'socPercent'))return null;
  const r={socPercent:raw.socPercent,updatedAt:new Date(at).toISOString(),source};
  for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
@@ -155,6 +155,22 @@ function safeReading(raw,source,now,key){
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
  }
  return r;
+}
+// Historical cache is intentionally separate from live devices and their short TTL.
+// Persist in the existing DO state write; never change the sample timestamp.
+export function retainPowerOcean(prior,mqtt,now=Date.now()){
+ let best=null;
+ const candidates=[prior?.cachedPowerOcean,prior?.privateFrame?.lastKnown?.['home:po'],
+  prior?.privateFrame?.devices?.['home:po'],prior?.frame?.devices?.['home:po'],
+  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po']];
+ for(const raw of candidates){
+  if(raw?.estimated===true)continue;
+  const r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
+  if(!r)continue;
+  if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
+  else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best={...best,...r};
+ }
+ return best;
 }
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
@@ -219,8 +235,10 @@ export class TelemetryGate {
         officialNextAt=Date.now()+officialDelay;
       }
       const frame=mergeSources(mqtt,official,Date.now());
+      const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
+      if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
-      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,officialFrame:official,officialNextAt,officialDelay};
+      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay};
       await this.state.storage.put('state',next);return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
@@ -237,7 +255,7 @@ export class TelemetryGate {
     if(!this.inFlight){this.inFlight=this.refresh().finally(()=>{this.inFlight=null;});}
     const s=await this.inFlight;
     if(new URL(request.url).pathname==='/health'){
-      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000)});
+      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
     }
     if(!s.frame)return json({error:'telemetry_unavailable'},503);
     return json(s.frame);

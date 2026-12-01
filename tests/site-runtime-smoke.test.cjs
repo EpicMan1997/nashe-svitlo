@@ -883,3 +883,19 @@ test('portable stations share SOC structure, forecast tiles and omit approximati
  assert.match(html,/Не вистачить/);
  assert.doesNotMatch(html,/≈/);
 });
+
+test('PowerOcean history keeps a visible card without live status or stale autonomy and restores fresh data',()=>{
+ const at=Date.now()-300000;let fresh=null,cache={socPercent:61,inputW:0,outputW:365,batteryW:-365,updatedMs:at};
+ let refresh;
+ const live={summary:()=>({mode:'worker',mqttEnabled:true,status:fresh?'live':'stale'}),reading:k=>k==='home:po'?fresh:null,
+ statusFor:k=>k==='home:po'&&fresh?'live':'stale',cachedPowerOcean:()=>cache,subscribe(fn){refresh=fn;},start(){}};
+ const m=mount(live,()=>({minutes:150,current:true}));
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/eco-cached-powerocean/);assert.match(html(),/Застарілі дані/);assert.match(html(),/61%/);assert.match(html(),/365 W/);
+ assert.match(html(),/Останнє вимірювання/);assert.doesNotMatch(html(),/eco-autonomy-runtime|eco-flow-motion|eco-pending/);
+ assert.equal(m.get('eco-location-charge-value').textContent,'—');
+ fresh={socPercent:58,inputW:0,outputW:300,batteryW:-300,updatedMs:Date.now(),source:'private-mqtt'};refresh();
+ assert.doesNotMatch(html(),/eco-cached-powerocean/);assert.match(html(),/58%/);assert.match(html(),/eco-autonomy-runtime/);
+ fresh=null;cache=null;refresh();assert.match(html(),/eco-pending/);
+});

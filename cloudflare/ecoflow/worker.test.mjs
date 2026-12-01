@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -148,4 +148,33 @@ test('transient private-cache transport failures retain only still-fresh MQTT re
  map.get('state').privateFrame.devices['solovky:r2'].updatedAt=new Date(now-240001).toISOString();
  globalThis.fetch=async()=>{throw Error('network');};
  assert.equal((await read()).devices['solovky:r2'],undefined);
+});
+
+test('PowerOcean history survives successful omission, HTTP failure and DO restart without becoming live',async t=>{
+ const prev=globalThis.fetch;t.after(()=>{globalThis.fetch=prev;});
+ const at=new Date(Date.now()-1000).toISOString();
+ const base=Object.fromEntries(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'].map(k=>[k,{socPercent:80,inputW:0,outputW:20,updatedAt:at}]));
+ const po={socPercent:61,gridW:0,homeW:365,batteryW:-365,updatedAt:at,serial:'must-not-leak'};
+ let frame={version:1,mode:'private-mqtt',emittedAt:at,devices:{...base,'home:po':po}};
+ globalThis.fetch=async()=>Response.json(frame);
+ const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
+ let gate=new TelemetryGate({storage},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)});
+ const read=async()=>(await gate.fetch(new Request('https://internal/snapshot'))).json();
+ let r=await read();assert.equal(r.devices['home:po'].socPercent,61);
+ assert.equal(r.cachedPowerOcean.batteryW,-365);assert.equal(r.cachedPowerOcean.serial,undefined);
+ frame={...frame,devices:base};map.get('state').nextAt=0;
+ gate=new TelemetryGate({storage},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)});
+ r=await read();assert.equal(r.devices['home:po'],undefined);
+ assert.equal(r.cachedPowerOcean.updatedAt,at);assert.equal(r.cachedPowerOcean.socPercent,61);
+ map.get('state').nextAt=0;globalThis.fetch=async()=>{throw Error('network');};
+ r=await read();assert.equal(r.cachedPowerOcean.updatedAt,at);assert.equal(r.devices['home:po'],undefined);
+});
+test('PowerOcean history rejects old or synthetic SOC, prefers newest genuine measurement',()=>{
+ const now=Date.now(),at=new Date(now-300000).toISOString(),next=new Date(now-1000).toISOString();
+ const prior={cachedPowerOcean:{socPercent:61,inputW:0,outputW:365,batteryW:-365,updatedAt:at}};
+ assert.equal(retainPowerOcean(prior,null,now).updatedAt,at);
+ const n=retainPowerOcean(prior,{lastKnown:{'home:po':{socPercent:59,updatedAt:next}}},now);
+ assert.equal(n.socPercent,59);assert.equal(n.batteryW,undefined);assert.equal(n.updatedAt,next);
+ assert.equal(retainPowerOcean(prior,{devices:{'home:po':{socPercent:0,updatedAt:next,estimated:true}}},now).socPercent,61);
+ assert.equal(retainPowerOcean(prior,null,now+86400000),null);
 });
