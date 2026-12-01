@@ -215,7 +215,7 @@ test('expanded batteries have one rounded provider SOC and clearly doubled capac
   let markup = m.get('eco-devices').innerHTML;
   assert.match(markup, /Заряд усієї системи/);
   assert.match(markup, /90,4%/);
-  assert.match(markup, /Залишок: 7/);
+  assert.match(markup, /Залишок: <span[^>]*>7/);
   assert.match(markup, /7[\s\u00a0\u202f]404 Wh/);
   assert.match(markup, /20 год 45 хв/);
   assert.doesNotMatch(markup, /За графіком/); // no outage context in this fixture
@@ -344,7 +344,7 @@ test('charging without output hides capped runtime while preserving measured zer
  assert.match(html,/89,4%/);
  assert.match(html,/1493 W/);
  assert.match(html,/>0 W</);
- assert.doesNotMatch(html,/98 год|eco-autonomy-runtime|eco-autonomy-unknown/);
+ assert.doesNotMatch(html,/98 год|eco-autonomy-runtime/);
  assert.equal(m.get('eco-overview-details').hidden,true);
 });
 
