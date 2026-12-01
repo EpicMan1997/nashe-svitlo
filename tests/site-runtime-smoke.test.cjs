@@ -851,3 +851,22 @@ test('charge deadline uses time until outage, not its duration, and honors confi
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Час відключення невідомий/);
 });
+
+test('emergency preserves charge and discharge comparisons and labels them conditional',()=>{
+ const readings={'dacha:dp3':{socPercent:50.9,inputW:0,outputW:376,runtimeMinutes:604},'dacha:r3pw':{socPercent:50,inputW:150,outputW:0,chargeMinutes:55}};
+ let context={minutes:263,current:true,nextStartMinutes:600,nextStartLabel:'05:07 завтра',emergency:true};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}},()=>context);
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/Орієнтовно за графіком<\/span><strong>Вистачить/);
+ assert.match(html(),/До світла за планом: 4 год 23 хв/);
+ assert.match(html(),/Запас: 5 год 41 хв/);
+ assert.match(html(),/Встигне до 05:07 завтра/);
+ assert.match(html(),/eco-forecast-caution">Орієнтовно за графіком/);
+ context={minutes:263,current:false,nextStartMinutes:30,nextStartLabel:'19:37',emergency:true};
+ m.events['svitlo:outage-update']({});
+ assert.match(html(),/Не встигне до 19:37/);
+ context={...context,emergency:false};
+ m.events['svitlo:outage-update']({});
+ assert.doesNotMatch(html(),/eco-forecast-caution">Орієнтовно за графіком/);
+ assert.match(html(),/За графіком<\/span><strong>Вистачить/);
+});
