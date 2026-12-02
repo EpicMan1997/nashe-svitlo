@@ -901,18 +901,18 @@ test('PowerOcean history keeps a visible card without live status or stale auton
  fresh=null;cache=null;refresh();assert.match(html(),/eco-pending/);
 });
 
-test('zero external watts never imply maintaining charge; future low-load forecast is conditional',()=>{
+test('zero external watts have neutral holding label without ETA; future low-load forecast is conditional',()=>{
  const now=Date.now();
  const readings={'dacha:dp3':{socPercent:29.1,inputW:0,outputW:0,runtimeMinutes:500,updatedMs:now},
  'dacha:r3pw':{socPercent:4,inputW:0,outputW:0,runtimeMinutes:70,updatedMs:now-600000}};
  let refresh;let context={minutes:240,current:false};
  const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>context);
  const html=()=>m.get('eco-devices').innerHTML;
- assert.match(html(),/Немає потоку/);assert.doesNotMatch(html(),/Підтримує заряд|Автономність|Не вистачить/);
+ assert.match(html(),/Підтримує заряд/);assert.doesNotMatch(html(),/Автономність|Не вистачить/);
  readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
  assert.match(html(),/Низьке навантаження/);assert.match(html(),/Автономність · EcoFlow/);
  assert.match(html(),/52 хв/);assert.match(html(),/Якщо заряд не зміниться/);assert.match(html(),/Наступне відключення: 4 год/);
- assert.match(html(),/Бракує: 3 год 8 хв/);assert.doesNotMatch(html(),/Підтримує заряд/);
+ assert.match(html(),/Бракує: 3 год 8 хв/);assert.equal((html().match(/>Підтримує заряд/g)||[]).length,1);
  context={minutes:40,current:true};m.events['svitlo:outage-update']({});
  assert.match(html(),/Вистачить/);assert.doesNotMatch(html(),/Якщо заряд не зміниться/);
  readings['dacha:r3pw']={socPercent:3,inputW:100,outputW:0,updatedMs:now+1000};refresh();
@@ -922,7 +922,7 @@ test('prior active discharge is not mistaken for zero-watt low load',()=>{
  const now=Date.now();const readings={'dacha:r3pw':{socPercent:10,inputW:0,outputW:75,updatedMs:now-600000}};
  let refresh;const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:240,current:false}));
  readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
- assert.match(m.get('eco-devices').innerHTML,/Немає потоку/);
+ assert.match(m.get('eco-devices').innerHTML,/Підтримує заряд/);
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/Низьке навантаження|Автономність|Не вистачить/);
 });
 
@@ -963,9 +963,9 @@ test('Dacha UPS near full or planned 80 percent share maintenance state without 
  const now=Date.now();const readings={'dacha:r3pw':{socPercent:100,inputW:0,outputW:0,updatedMs:now-600000},'dacha:d3p':{socPercent:78.1,inputW:0,outputW:0,runtimeMinutes:3108,updatedMs:now-600000},'dacha:d2':{socPercent:80,inputW:0,outputW:0,runtimeMinutes:5106,updatedMs:now-600000},'dacha:dp3':{socPercent:80,inputW:0,outputW:0,updatedMs:now-600000}};
  let refresh;const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
  const html=()=>m.get('eco-devices').innerHTML;
- assert.equal((html().match(/Підтримує заряд/g)||[]).length,3);assert.match(html(),/Немає потоку/);assert.doesNotMatch(html(),/51 год 48 хв|85 год 6 хв/);assert.match(html(),/Це не підтверджує наявність зовнішньої мережі/);
+ assert.equal((html().match(/>Підтримує заряд/g)||[]).length,4);assert.doesNotMatch(html(),/51 год 48 хв|85 год 6 хв/);assert.match(html(),/Це не підтверджує наявність зовнішньої мережі/);
  readings['dacha:d2']={socPercent:78,inputW:0,outputW:0,runtimeMinutes:100,updatedMs:now};readings['dacha:r3pw']={socPercent:100,inputW:0,outputW:75,updatedMs:now};readings['dacha:d3p']={socPercent:65,inputW:150,outputW:0,updatedMs:now};refresh();
- assert.doesNotMatch(html(),/Підтримує заряд/);assert.match(html(),/Низьке навантаження/);assert.match(html(),/Розряджається/);assert.match(html(),/Заряджається/);
+ assert.equal((html().match(/>Підтримує заряд/g)||[]).length,1);assert.match(html(),/Низьке навантаження/);assert.match(html(),/Розряджається/);assert.match(html(),/Заряджається/);
 });
 
 test('brief station gap preserves compact position and last readings but not live predictions or aggregate',()=>{
@@ -1006,7 +1006,7 @@ test('Dacha primary reserve treats small net draw as neutral without hiding real
  readings['dacha:dp3']={socPercent:95,inputW:150,outputW:7};refresh();
  assert.match(primary(),/flow-charging/);assert.match(primary(),/До 100%/);
  readings['dacha:dp3']={socPercent:95,inputW:0,outputW:0};refresh();
- assert.match(primary(),/Немає потоку/);
+ assert.match(primary(),/Підтримує заряд/);
  readings['dacha:r3pw']={socPercent:90,inputW:0,outputW:7};refresh();
  const river=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/)?.[0]||'';
  assert.match(river,/flow-discharging/);
