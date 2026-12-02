@@ -708,3 +708,11 @@ class EcoFlowPreviewContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_dacha_secondary_cards_have_fixed_responsive_layout(self):
+        self.assertIn("isDachaSecondary(d)", JS)
+        self.assertIn("compactForecast(d)", JS)
+        self.assertIn("if(card.secondary)", JS)
+        self.assertIn(".eco-secondary-card .eco-common-stats{grid-template-columns:repeat(2,minmax(0,1fr))", CSS)
+        self.assertIn(".eco-compact-forecast", CSS)

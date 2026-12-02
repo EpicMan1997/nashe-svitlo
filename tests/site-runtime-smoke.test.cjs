@@ -564,7 +564,7 @@ test('single capacity-weighted charge bar and compact row grouping reflect the a
  const readings={'dacha:dp3':{socPercent:93.8,inputW:0,outputW:335,operation:'discharging'},'dacha:d3p':{socPercent:77,inputW:32,outputW:32,operation:'holding'},'dacha:d2':{socPercent:80,inputW:23,outputW:23,operation:'holding'},'dacha:r3pw':{socPercent:100,inputW:0,outputW:72,runtimeMinutes:2459,operation:'discharging'}};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
  const markup=m.get('eco-devices').innerHTML;
- assert.equal((markup.match(/eco-layout-wide/g)||[]).length,2);assert.equal((markup.match(/eco-layout-half/g)||[]).length,2);
+ assert.equal((markup.match(/eco-layout-wide/g)||[]).length,1);assert.equal((markup.match(/eco-layout-third/g)||[]).length,3);
  assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('Додатковий роутер + тепло'));
  assert.ok(markup.indexOf('Додатковий роутер + тепло')<markup.indexOf('PlayStation 5 Pro'));
  assert.ok(markup.indexOf('PlayStation 5 Pro')<markup.indexOf('Головний роутер'));
@@ -728,7 +728,7 @@ test('charging cards show compact time to 100 percent and idle cards omit it',()
  const readings={'dacha:dp3':{socPercent:37.4,inputW:1531,outputW:0},'dacha:r3pw':{socPercent:61,inputW:150,outputW:0},'dacha:d2':{socPercent:80,inputW:85,outputW:85},'dacha:d3p':{socPercent:78,inputW:0,outputW:0},'home:po':{socPercent:80,inputW:1000,outputW:300,batteryW:500}};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
  const markup=m.get('eco-devices').innerHTML;
- assert.equal((markup.match(/class="eco-device-stat eco-charge-forecast"/g)||[]).length,2);
+ assert.equal((markup.match(/class="eco-device-stat eco-charge-forecast"/g)||[]).length,1);assert.equal((markup.match(/class="eco-compact-forecast eco-compact-charge-forecast"/g)||[]).length,1);
  assert.match(markup,/3 год 21 хв/);assert.match(markup,/45 хв/);
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.match(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
@@ -862,13 +862,13 @@ test('emergency preserves charge and discharge comparisons and labels them condi
  assert.match(html(),/До світла за планом: 4 год 23 хв/);
  assert.match(html(),/Запас: 5 год 41 хв/);
  assert.match(html(),/Встигне до 05:07 завтра/);
- assert.match(html(),/eco-charge-outage"><span>Орієнтовно за графіком/);
+ assert.match(html(),/data-site-help="[^"]*Орієнтовно за графіком: Встигне до 05:07 завтра/);
  context={minutes:263,current:false,nextStartMinutes:30,nextStartLabel:'19:37',emergency:true};
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Не встигне до 19:37/);
  context={...context,emergency:false};
  m.events['svitlo:outage-update']({});
- assert.doesNotMatch(html(),/eco-charge-outage"><span>Орієнтовно за графіком/);
+ assert.doesNotMatch(html(),/data-site-help="[^"]*Орієнтовно за графіком: Не встигне до 19:37/);
  assert.match(html(),/За графіком<\/span><strong>Вистачить/);
 });
 
@@ -947,4 +947,14 @@ test('RIVER 3 Wireless display name keeps telemetry key and capacity',()=>{
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
  const html=m.get('eco-devices').innerHTML;
  assert.match(html,/RIVER 3 Wireless/);assert.doesNotMatch(html,/RIVER 3 Plus Wireless/);assert.match(html,/286 Wh/);assert.match(html,/62%/);
+});
+
+test('Dacha secondary layout stays three compact cards across charge, discharge and idle, with complete forecasts in info',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300,runtimeMinutes:500},'dacha:r3pw':{socPercent:61,inputW:150,outputW:0,chargeMinutes:45},'dacha:d3p':{socPercent:70,inputW:0,outputW:300,runtimeMinutes:110},'dacha:d2':{socPercent:80,inputW:23,outputW:23}};
+ let refresh;const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:240,current:false,nextStartMinutes:100,nextStartLabel:'22:00'}));
+ const html=()=>m.get('eco-devices').innerHTML;
+ const check=()=>{const cards=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/g)||[];assert.equal(cards.length,3);for(const c of cards){assert.match(c,/eco-layout-third/);assert.doesNotMatch(c,/eco-layout-wide|eco-layout-half|eco-device-stat eco-autonomy|eco-device-stat eco-charge-forecast/);assert.match(c,/Вхід/);assert.match(c,/Вихід/);}return cards;};
+ const [river,d3,d2]=check();assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="[^"]*Встигне до 22:00[^"]*Запас: 55 хв/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="[^"]*Не вистачить[^"]*Бракує: 2 год 10 хв/);assert.doesNotMatch(d2,/eco-compact-forecast/);
+ readings['dacha:r3pw']={socPercent:80,inputW:10,outputW:10};readings['dacha:d2']={socPercent:70,inputW:0,outputW:60};refresh();check();
+ assert.equal((html().match(/eco-layout-wide/g)||[]).length,1);
 });

@@ -2585,3 +2585,19 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-purpose-help{display:flex;align-items:center;gap:3px;flex:0 0 100%;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-purpose-help>.eco-device-purpose{margin:0}
 #ecoflow #eco-tab-ecoflow .eco-purpose-help>.site-help-button{width:18px;height:18px;font-size:10px;margin-left:2px}
+
+/* v117: fixed-width Dacha secondary cards, independent of live flow. */
+#ecoflow #eco-tab-ecoflow .eco-devices>article.eco-secondary-card{display:flex;flex-direction:column;align-self:stretch;min-width:0;padding:11px;gap:0}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-head{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-bottom:2px}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-ident{min-width:0;width:100%}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-name{font-size:15px;line-height:1.2}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-head>.eco-system-total{display:flex;justify-content:space-between;align-items:center;min-height:25px;margin:0;gap:4px}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-operation{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-system-combined-charge{padding:5px 0}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-battery-percent{font-size:clamp(24px,3vw,30px)}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-common-stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:5px 0 0;gap:5px}
+#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-stat{padding:6px 8px}
+#ecoflow #eco-tab-ecoflow .eco-compact-forecast{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0;margin-top:7px;padding-top:7px;border-top:1px solid #ffffff16;color:#a9bed0;font-size:11px;line-height:1.3}
+#ecoflow #eco-tab-ecoflow .eco-compact-forecast>strong{margin-left:auto;color:#a9e7f6;font-size:13px;white-space:nowrap}
+#ecoflow #eco-tab-ecoflow .eco-compact-forecast>.site-help-button{width:18px;height:18px;margin-left:0;font-size:10px}
+@media(max-width:640px){#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-head{flex-direction:row;flex-wrap:wrap;align-items:center}#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-ident{width:auto;flex:1 1 140px}#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-head>.eco-system-total{flex:0 1 auto;margin-left:auto;justify-content:flex-end}#ecoflow #eco-tab-ecoflow .eco-secondary-card .eco-device-head>.eco-system-total>strong{display:none}}

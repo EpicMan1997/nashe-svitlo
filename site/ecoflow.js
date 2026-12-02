@@ -701,11 +701,34 @@
       '<i style="width:' + (Number.isFinite(pct) ? pct : 0) + '%"></i></div>';
   }
 
+  function isDachaSecondary(d) {
+    return activeEcoLocation==='dacha'&&['r3pw','d3p','d2'].includes(d.id);
+  }
+  // Keep the ETA visible, but put the complete conditional outage forecast in
+  // the shared accessible info popover. Layout never depends on forecast state.
+  function compactForecast(d) {
+    const capWh=d.capacityWh,pct=d.pct;
+    const note='Прогноз для роботи від власної батареї або за поточної потужності; станція живиться від будинку, тому графік мережі не гарантує її перемикання.';
+    if(d.operation==='charging'){
+      const forecast=chargeForecast(d,capWh,pct);
+      if(!forecast)return '';
+      const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
+      const comp=chargeOutageComparison(forecast,outage);
+      const label=forecast.native?'До завершення':'До '+forecast.target+'%';
+      const detail=[forecast.source,'Ціль прогнозу: '+forecast.target+'%.', (outage?.emergency?'Орієнтовно за графіком: ':'За графіком: ')+comp.value,comp.detail,note].filter(Boolean).join(' · ');
+      return '<div class="eco-compact-forecast eco-compact-charge-forecast"><span>'+label+'</span><strong>'+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+helpButton(detail,'Прогноз заряджання '+d.name)+'</div>';
+    }
+    const runtime=runtimeReading(d,capWh,pct);
+    if(!Number.isFinite(runtime.minutes))return '';
+    const comp=autonomyComparison(runtime);
+    const detail=[runtime.source,comp.color==='unknown'?comp.hint:(comp.emergency?'Орієнтовно за графіком: ':'За графіком: ')+comp.value,comp.future?'Якщо заряд не зміниться':'',comp.durationLabel?comp.durationLabel+': '+comp.duration:'',comp.marginLabel?comp.marginLabel+': '+comp.margin:'',note].filter(Boolean).join(' · ');
+    return '<div class="eco-compact-forecast eco-compact-runtime"><span>'+(runtime.lowLoad?'Автономність · EcoFlow':'Автономність')+'</span>'+numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+helpButton(detail,'Прогноз автономності '+d.name)+'</div>';
+  }
   function energyStats(d, capWh, pct) {
     const output = d.outputW;
     const stats=(Number.isFinite(d.inputW)?'<div class="eco-device-stat eco-input-stat"><span class="site-help-label">Вхід'+(activeEcoLocation==='solovky'&&d.id==='d2'?helpButton('EcoFlow може включати обмін із додатковою батареєю; це не обов’язково живлення від мережі','Пояснення вхідної потужності'):'')+'</span>' + powerReading(d,'in') + '</div>':'') +
       (Number.isFinite(output)?'<div class="eco-device-stat eco-output-stat"><span>Вихід</span>' + powerReading(d,'out') + '</div>':'') +
-      autonomyCards(d,capWh,pct);
+      (isDachaSecondary(d)?'':autonomyCards(d,capWh,pct));
     return stats?'<div class="eco-device-stats eco-common-stats">'+stats+'</div>':'';
   }
 
@@ -773,6 +796,7 @@
     const charge = level(d.pct);
     const capacity = niceWh(d.capacityWh);
     return '<article class="eco-device eco-standalone ' + size + ' charge-' + charge + flowClass(d) +
+      (isDachaSecondary(d)?' eco-secondary-card':'') +
       (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + d.name + ', заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-device-head"><div class="eco-device-ident">' +
@@ -780,6 +804,7 @@
       purposeLabel(d) + '</div><div class="eco-system-total"><strong>'+capacity+'</strong>'+operationBadge(d)+'</div></div>' +
       portableCharge(d,d.capacityWh) +
       energyStats(d, d.capacityWh, d.pct) +
+      (isDachaSecondary(d)?compactForecast(d):'') +
       solarDisclosure(d) +
       availabilityNote(d) +
       '</article>';
@@ -877,7 +902,7 @@
           '</small></div>');
       } else {
         const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
-        active.push({id:d.id,markup,wide:Boolean(addon)||d.type==='system'||(activeEcoLocation==='dacha'&&d.id==='r3pw')||markup.includes('eco-autonomy-runtime')});
+        active.push({id:d.id,markup,secondary:isDachaSecondary(d),wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')});
       }
     }
     const partialFailure = devices.some(d => d.type !== 'battery' &&
@@ -899,7 +924,8 @@
         flushCompact();rows.push(separator);separated=true;
       }
       if(card.id==='dp3')mainRendered=true;
-      if(card.wide){flushCompact();rows.push(withLayout(card,'eco-layout-wide'));}
+      if(card.secondary){flushCompact();rows.push(withLayout(card,'eco-layout-third'));}
+      else if(card.wide){flushCompact();rows.push(withLayout(card,'eco-layout-wide'));}
       else compact.push(card);
     }
     flushCompact();
