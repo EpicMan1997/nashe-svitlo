@@ -589,7 +589,7 @@ test('DELTA 3 Plus maintenance profile distinguishes cycling from real discharge
  assert.equal(flow(95,20,30).state,'discharging');
  assert.equal(flow(100,32,32).state,'holding');
  assert.equal(flow(79,0,30).state,'discharging');
- const zero=flow(79,0,0);assert.equal(zero.state,'unknown');assert.equal(zero.zeroFlow,true);assert.notEqual(zero.maintenance,true);
+ const zero=flow(79,0,0);assert.equal(zero.state,'holding');assert.equal(zero.restingAtLimit,true);assert.equal(zero.maintenance,true);
  assert.equal(flow(80,12,100).state,'discharging');
  assert.equal(flow(75,12,30).state,'discharging');
  assert.equal(flow(75,100,20).state,'charging');
@@ -957,4 +957,13 @@ test('Dacha secondary layout stays three compact cards across charge, discharge 
  const [river,d3,d2]=check();assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="[^"]*Встигне до 22:00[^"]*Запас: 55 хв/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="[^"]*Не вистачить[^"]*Бракує: 2 год 10 хв/);assert.doesNotMatch(d2,/eco-compact-forecast/);
  readings['dacha:r3pw']={socPercent:80,inputW:10,outputW:10};readings['dacha:d2']={socPercent:70,inputW:0,outputW:60};refresh();check();
  assert.equal((html().match(/eco-layout-wide/g)||[]).length,1);
+});
+
+test('Dacha UPS near full or planned 80 percent share maintenance state without fabricated watts or ETA',()=>{
+ const now=Date.now();const readings={'dacha:r3pw':{socPercent:100,inputW:0,outputW:0,updatedMs:now-600000},'dacha:d3p':{socPercent:78.1,inputW:0,outputW:0,runtimeMinutes:3108,updatedMs:now-600000},'dacha:d2':{socPercent:80,inputW:0,outputW:0,runtimeMinutes:5106,updatedMs:now-600000},'dacha:dp3':{socPercent:80,inputW:0,outputW:0,updatedMs:now-600000}};
+ let refresh;const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.equal((html().match(/Підтримує заряд/g)||[]).length,3);assert.match(html(),/Немає потоку/);assert.doesNotMatch(html(),/51 год 48 хв|85 год 6 хв/);assert.match(html(),/Це не підтверджує наявність зовнішньої мережі/);
+ readings['dacha:d2']={socPercent:78,inputW:0,outputW:0,runtimeMinutes:100,updatedMs:now};readings['dacha:r3pw']={socPercent:100,inputW:0,outputW:75,updatedMs:now};readings['dacha:d3p']={socPercent:65,inputW:150,outputW:0,updatedMs:now};refresh();
+ assert.doesNotMatch(html(),/Підтримує заряд/);assert.match(html(),/Низьке навантаження/);assert.match(html(),/Розряджається/);assert.match(html(),/Заряджається/);
 });

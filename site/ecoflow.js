@@ -131,9 +131,17 @@
     if (!prev||at>prev.at&&(prev.idle!==idleWatts||soc>prev.soc+0.1||!idleWatts||at-prev.at>3*3600000))
       rememberSoc(key,{soc,at,idle:idleWatts});
     if (idleWatts) {
+      // Downstream UPS devices normally rest near their charge limit. This is
+      // a provisional UI classification, not evidence that mains is present.
+      // Keep the baseline across repeated polls so a substantial SOC drop wins.
+      const secondary=['dacha:d3p','dacha:d2','dacha:r3pw'].includes(key);
+      const nearLimit=(soc>=77.5&&soc<=80.5)||(soc>=99&&soc<=100);
+      const meaningfulDrop=prev?.idle===true&&at>=prev.at&&at-prev.at<=3*3600000&&prev.soc-soc>=2;
+      if(secondary&&nearLimit&&!meaningfulDrop&&value.estimated!==true)
+        return {state:'holding',inferred:true,maintenance:true,restingAtLimit:true};
       // The router is a configured low-load case. Otherwise require a measured
       // SOC trend; zero external watts alone do not prove charging or discharging.
-      const lowLoad=key==='dacha:d2'||falling;
+      const lowLoad=key==='dacha:d2'||falling||Boolean(secondary&&meaningfulDrop);
       return {state:lowLoad?'holding':'unknown',inferred:false,lowLoad,zeroFlow:!lowLoad};
     }
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){
@@ -193,6 +201,7 @@
           operation: empty?'discharging':flow.state,
           inferredOperation: flow.inferred,
           maintenance: flow.maintenance===true,
+          restingAtLimit: flow.restingAtLimit===true,
           lowLoad: flow.lowLoad===true,
           zeroFlow: flow.zeroFlow===true,
           estimated: Boolean(empty)||value?.estimated === true,
@@ -382,7 +391,7 @@
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
       ? {label:'Низьке навантаження',sign:'~'} : device.zeroFlow?{label:'Немає потоку',sign:'•'}:operationMeta[status];
-    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Це не підтверджує наявність мережі або підтримку заряду.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
+    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Це не підтверджує наявність мережі або підтримку заряду.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.restingAtLimit?'Ймовірна підтримка заряду: 0 W на вході й виході, заряд поблизу 80% або 100%, без істотного падіння за доступними вимірами. Це не підтверджує наявність зовнішньої мережі чи фактичний ліміт станції.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
     const moving=!device.depleted&&!device.lowLoad&&(status==='charging'||status==='discharging');
     return '<span class="eco-operation eco-operation-' + status + (moving?' eco-flow-motion':'') + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
