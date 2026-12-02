@@ -2607,3 +2607,20 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow #eco-tab-ecoflow .eco-grace-card .eco-operation-updating{background:#3b3526;color:#fde68a;border:1px solid #857347}
 #ecoflow #eco-tab-ecoflow .eco-grace-card .eco-operation-updating .site-help-button{color:inherit}
 #ecoflow #eco-tab-ecoflow .eco-grace-card .eco-charge-track>i{background:#a9bed0}
+
+/* v122: concise generator reference, no simulated live status. */
+#eco-tab-generator .eco-generator-compact{padding:14px 16px}
+#eco-tab-generator .eco-generator-header{align-items:center;flex-wrap:nowrap}
+#eco-tab-generator .eco-generator-header h3{margin:0 0 4px}
+#eco-tab-generator .eco-generator-guide{margin-top:12px}
+#eco-tab-generator .eco-generator-facts{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+#eco-tab-generator .eco-generator-facts>div{padding:9px 11px;gap:3px}
+#eco-tab-generator .eco-generator-facts strong{font-size:clamp(20px,3vw,28px)}
+#eco-tab-generator .eco-generator-facts>div>span{font-size:11px}
+#eco-tab-generator .eco-generator-guide-row{padding:9px 0;gap:6px 10px}
+#eco-tab-generator .eco-generator-connectors{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#b9cadd}
+#eco-tab-generator .eco-generator-connectors b{color:#edf5ff;margin-left:3px}
+#eco-tab-generator .eco-generator-cautions{border-top:1px solid #35465c;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;padding-top:9px;font-size:11px}
+#eco-tab-generator .eco-generator-grid-warning{color:#f5cf88;font-weight:700}
+#eco-tab-generator .eco-generator-guide-note{margin:0}
+@media(max-width:640px){#eco-tab-generator .eco-generator-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#eco-tab-generator .eco-generator-guide-row{align-items:flex-start}#eco-tab-generator .eco-generator-starts{gap:5px 9px}#eco-tab-generator .eco-generator-compact{padding:12px}}
