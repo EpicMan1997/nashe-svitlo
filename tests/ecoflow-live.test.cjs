@@ -429,3 +429,47 @@ test('new browser can recover server PowerOcean history even from unavailable sn
  assert.equal(f.api.cachedPowerOcean().updatedMs,Date.parse(stamp));assert.equal(f.api.reading('home:po'),null);
  assert.notEqual(f.api.statusFor('home:po'),'live');assert.equal(f.api.cachedPowerOcean().inputW,null);
 });
+
+test('worker grace is bounded by original sample timestamp and never marks stale telemetry live',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const at=new Date(f.now()).toISOString();
+ const sample={socPercent:73,inputW:150,outputW:0,chargeMinutes:36,source:'private-mqtt',updatedAt:at};
+ const frame=(devices,extra={})=>({version:1,mode:'worker-poll',mqttEnabled:true,connection:'ok',emittedAt:new Date(f.now()).toISOString(),devices,...extra});
+ f.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?frame({'dacha:r3pw':sample}):{version:1,mode:'scheduled',emittedAt:at,devices:{}}}));
+ await f.api.start();
+ assert.equal(f.api.graceReading('dacha:r3pw'),null);
+ f.advance(240000);f.api.acceptFrame(frame({}));
+ assert.equal(f.api.reading('dacha:r3pw'),null);
+ assert.equal(f.api.statusFor('dacha:r3pw'),'stale');
+ assert.equal(f.api.graceReading('dacha:r3pw').socPercent,73);
+ assert.equal(f.api.graceReading('dacha:r3pw').updatedMs,Date.parse(at));
+ assert.equal(f.api.graceReading('dacha:d3p'),null);
+ f.advance(5000);
+ f.api.acceptFrame(frame({'dacha:r3pw':{...sample,socPercent:74,updatedAt:new Date(f.now()).toISOString()}}));
+ assert.equal(f.api.reading('dacha:r3pw').socPercent,74);
+ assert.equal(f.api.graceReading('dacha:r3pw'),null);
+ f.advance(241000);f.api.acceptFrame(frame({}));
+ assert.equal(f.api.graceReading('dacha:r3pw').socPercent,74);
+ f.advance(118000);f.api.acceptFrame(frame({}));
+ assert.equal(f.api.graceReading('dacha:r3pw').socPercent,74);
+ let notifications=0;f.api.subscribe(()=>notifications++);
+ f.advance(2000);f.intervals[0].fn();
+ assert.equal(f.api.graceReading('dacha:r3pw'),null);
+ assert.equal(f.api.statusFor('dacha:r3pw'),'stale');
+ assert.ok(notifications>0);
+});
+test('official grace does not use older fallback or estimated samples and does not change freshness',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const at=new Date(f.now()).toISOString();
+ const frame=(devices,extra={})=>({version:1,mode:'worker-poll',mqttEnabled:true,connection:'ok',emittedAt:new Date(f.now()).toISOString(),devices,...extra});
+ const real={socPercent:55,inputW:0,outputW:200,updatedAt:at,source:'official-api'};
+ f.setSnapshotResponder(async u=>({ok:true,json:async()=>u===url?frame({'dacha:dp3':real,'dacha:d2':{...real,estimated:true}}):{version:1,mode:'scheduled',emittedAt:at,devices:{}}}));
+ await f.api.start();f.advance(151000);
+ f.api.acceptFrame(frame({}));
+ assert.equal(f.api.reading('dacha:dp3'),null);assert.equal(f.api.graceReading('dacha:dp3').socPercent,55);
+ assert.equal(f.api.graceReading('dacha:d2'),null);
+ f.api.acceptFrame(frame({},{lastKnown:{'dacha:dp3':{socPercent:52,discharging:true,updatedAt:new Date(f.now()).toISOString()}}}));
+ assert.equal(f.api.graceReading('dacha:dp3'),null);
+});

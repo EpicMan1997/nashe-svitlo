@@ -52,7 +52,7 @@
   const monitoredKeys = new Set(['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2']);
   function monitoredDevices(key, devices) {
     const active = new Set(devices.filter(d => d.type !== 'battery' &&
-      (monitoredKeys.has(key+':'+d.id) || live?.summary?.()?.mqttEnabled===true || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)||(key==='home'&&d.id==='po'&&live?.cachedPowerOcean?.())))
+      (monitoredKeys.has(key+':'+d.id) || live?.summary?.()?.mqttEnabled===true || Number.isFinite(live?.reading(key+':'+d.id)?.socPercent)||Boolean(live?.graceReading?.(key+':'+d.id))||(key==='home'&&d.id==='po'&&live?.cachedPowerOcean?.())))
       .map(d => d.id));
     return devices.filter(d => active.has(d.id) || (d.type === 'battery' && active.has(d.parentId)));
   }
@@ -183,9 +183,11 @@
       key, { ...place, devices: monitoredDevices(key,place.devices).map(device => {
         const value = live?.reading(key + ':' + device.id);
         const flow = operationFromReading(key + ':' + device.id, value);
-        const empty=device.type==='battery'?null:depletionEvidence(key+':'+device.id,value,flow);
+        const grace=!value&&device.type!=='battery'?live?.graceReading?.(key+':'+device.id)??null:null;
+        const empty=device.type==='battery'||grace?null:depletionEvidence(key+':'+device.id,value,flow);
         return {
           ...device,
+          graceReading:grace,
           cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
           lastDepletedSoc: empty?.soc ?? null,
@@ -387,6 +389,7 @@
     return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">i</button>';
   }
   function operationBadge(device) {
+    if(device.graceDisplay)return '<span class="eco-operation eco-operation-updating"><span class="eco-operation-icon" aria-hidden="true">•</span>Оновлюється'+helpButton('Очікуємо нові дані. Показано останнє вимірювання: '+cachedPowerOceanTime(device.graceReading.updatedMs)+' (Київ). До 2 хв після межі свіжості; прогноз тимчасово не розраховується.','Свіжість показників '+device.name)+'</span>';
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
@@ -415,7 +418,7 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
-    if(d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
+    if(d.graceDisplay||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
@@ -449,7 +452,7 @@
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
-    if(d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
+    if(d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
     // PowerOcean exposes signed battery power; the grid reading also supplies
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
@@ -805,7 +808,7 @@
     const charge = level(d.pct);
     const capacity = niceWh(d.capacityWh);
     return '<article class="eco-device eco-standalone ' + size + ' charge-' + charge + flowClass(d) +
-      (isDachaSecondary(d)?' eco-secondary-card':'') +
+      (isDachaSecondary(d)?' eco-secondary-card':'') + (d.graceDisplay?' eco-grace-card':'') +
       (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + d.name + ', заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-device-head"><div class="eco-device-ident">' +
@@ -862,6 +865,7 @@
     const detailKey = activeEcoLocation + ':' + main.id;
     const openDetails = expandedCards.has(detailKey) ? ' open' : '';
     return '<article class="eco-system eco-system-paired eco-system-combined charge-' + charge + flowClass(main) +
+      (main.graceDisplay?' eco-grace-card':'') +
       (liveMode && !Number.isFinite(soc) ? ' eco-api-unavailable' : '') +
       '" aria-label="' + main.name + ' із додатковою батареєю, ємність ' + niceWh(capacityWh) +
       ', загальний заряд ' + pctLabel(soc) + '">' +
@@ -899,7 +903,7 @@
       if (d.type==='battery' && d.parentId && ids.has(d.parentId)) continue;
       const addon=addons.get(d.id);
       if(d.cachedPowerOcean){active.push({markup:cachedPowerOceanView(d),wide:true});continue;}
-      if (liveMode && !Number.isFinite(d.pct)) {
+      if (liveMode && !Number.isFinite(d.pct) && !d.graceReading) {
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
           '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small class="site-help-label">Немає свіжих даних' + helpButton(
           (d.availability==='unsupported'?'EcoFlow API повертає 1006 · очікуємо сумісну інтеграцію':
@@ -910,8 +914,14 @@
           'Немає свіжих даних · повторюємо перевірку'),'Причина недоступності '+d.name) +
           '</small></div>');
       } else {
-        const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
-        active.push({id:d.id,markup,secondary:isDachaSecondary(d),wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')});
+        // Historical samples are used only for card presentation, not inventory,
+        // totals, depletion evidence, current flow, or forecast calculations.
+        const old=d.graceReading;
+        const display=old?{...d,graceDisplay:true,pct:old.socPercent,inputW:old.inputW,outputW:old.outputW,
+          operation:'unknown',runtimeMinutes:null,chargeMinutes:null,batteryW:null,solarW:null}:d;
+        const markup=addon?systemView(display,addon):d.type==='system'?powerOceanView(display):deviceView(display);
+        const wasWide=old&&Number.isFinite(old.outputW)&&Number.isFinite(old.inputW)&&old.outputW-old.inputW>2;
+        active.push({id:d.id,markup,secondary:isDachaSecondary(d),wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')||Boolean(wasWide)});
       }
     }
     const partialFailure = devices.some(d => d.type !== 'battery' &&

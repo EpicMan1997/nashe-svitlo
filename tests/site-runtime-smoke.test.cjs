@@ -967,3 +967,23 @@ test('Dacha UPS near full or planned 80 percent share maintenance state without 
  readings['dacha:d2']={socPercent:78,inputW:0,outputW:0,runtimeMinutes:100,updatedMs:now};readings['dacha:r3pw']={socPercent:100,inputW:0,outputW:75,updatedMs:now};readings['dacha:d3p']={socPercent:65,inputW:150,outputW:0,updatedMs:now};refresh();
  assert.doesNotMatch(html(),/Підтримує заряд/);assert.match(html(),/Низьке навантаження/);assert.match(html(),/Розряджається/);assert.match(html(),/Заряджається/);
 });
+
+test('brief station gap preserves compact position and last readings but not live predictions or aggregate',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:0,outputW:300},'dacha:r3pw':{socPercent:4,inputW:0,outputW:75,runtimeMinutes:10},'dacha:d3p':{socPercent:80,inputW:10,outputW:10},'dacha:d2':{socPercent:80,inputW:10,outputW:10}};
+ let refresh,grace=null;
+ const live={summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'stale',graceReading:k=>k==='dacha:r3pw'?grace:null,lastKnownFor:k=>k==='dacha:r3pw'?{at:Date.now()-241000,soc:4,draining:true}:null,subscribe(fn){refresh=fn;},start(){}};
+ const m=mount(live,()=>({minutes:120,current:true}));
+ const html=()=>m.get('eco-devices').innerHTML;
+ const card=()=>html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?RIVER 3 Wireless[\s\S]*?<\/article>/)?.[0]||'';
+ assert.match(card(),/eco-compact-runtime/);
+ grace={...readings['dacha:r3pw'],updatedMs:Date.now()-241000};delete readings['dacha:r3pw'];refresh();
+ assert.equal((html().match(/eco-secondary-card/g)||[]).length,3);
+ assert.match(card(),/eco-grace-card/);assert.match(card(),/Оновлюється/);assert.match(card(),/4%/);assert.match(card(),/75 W/);
+ assert.doesNotMatch(card(),/eco-compact-runtime|Повна розрядка|eco-flow-motion/);assert.doesNotMatch(html(),/class="eco-pending"/);
+ assert.match(m.get('eco-data-coverage').textContent,/3\/4/);
+ readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:75,runtimeMinutes:8};grace=null;refresh();
+ assert.equal((html().match(/eco-secondary-card/g)||[]).length,3);
+ assert.doesNotMatch(card(),/eco-grace-card|Оновлюється/);assert.match(card(),/3%/);
+ delete readings['dacha:r3pw'];live.lastKnownFor=()=>null;refresh();
+ assert.match(html(),/class="eco-pending"/);
+});

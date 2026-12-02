@@ -14,6 +14,7 @@
   const MAX_AGE_MS = 30000;
   const PUBLISHED_MAX_AGE_MS = 25 * 60 * 1000;
   const WORKER_MAX_AGE_MS = 150000;
+  const DEVICE_GRACE_MS = 120000; // Presentation only; never extends live freshness.
   const OFFICIAL_KEYS = ['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
   const WORKER_KEYS = [...OFFICIAL_KEYS,'dacha:d3p','dacha:r3pw','home:po','solovky:r2'];
   const readingAge = value => value?.source==='private-mqtt'?240000:WORKER_MAX_AGE_MS;
@@ -152,6 +153,20 @@
     const value = telemetry.get(key);
     return isFresh(value) ? { ...value } : null;
   }
+  function graceReading(key) {
+    // PowerOcean has a separate explicitly historical 24-hour view.
+    if(!enabled||mode!=='worker'||key==='home:po'||!WORKER_KEYS.includes(key)||reading(key))return null;
+    const now=Date.now();
+    const candidates=[
+      [workerReadings.get(key),readingAge(workerReadings.get(key))],
+      [fallbackReadings.get(key),PUBLISHED_MAX_AGE_MS]
+    ].filter(([r,ttl])=>r&&r.estimated!==true&&Number.isFinite(r.socPercent)&&
+      now-r.updatedMs>ttl&&now-r.updatedMs<=ttl+DEVICE_GRACE_MS);
+    const history=lastKnownFor(key);
+    const latest=candidates.filter(([r])=>!history||r.updatedMs>=history.at)
+      .sort((a,b)=>b[0].updatedMs-a[0].updatedMs)[0]?.[0];
+    return latest?{...latest}:null;
+  }
   function statusFor(key) {
     if (!enabled) return 'preview';
     if(mode==='worker') {
@@ -172,7 +187,7 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key))].join('|');
+    const signature = [status, revision, cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -417,7 +432,7 @@
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean,
+    start, subscribe, reading, graceReading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.
