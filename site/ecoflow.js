@@ -69,7 +69,10 @@
   });
   function purposeLabel(d) {
     const label=devicePurpose[activeEcoLocation+':'+d.id];
-    return label?'<span class="eco-device-purpose">'+textEscape(label)+'</span>':'';
+    if(!label)return '';
+    const purpose='<span class="eco-device-purpose">'+textEscape(label)+'</span>';
+    if(activeEcoLocation==='dacha'&&d.id==='dp3')return '<span class="eco-purpose-help">'+purpose+helpButton('DELTA Pro 3 + батарея: основний резерв будинку, АВР встановлено, підключення 16 А. Інші станції живляться від будинку та працюють як локальні ДБЖ. Плановий ліміт заряду 80%; їхній прогноз за графіком стосується роботи від власної батареї.','Схема резервного живлення Дачі')+'</span>';
+    return purpose;
   }
   const fmtSoc = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });
   const pctLabel = value => Number.isFinite(value) ? fmtSoc.format(value) + '%' : '—';
@@ -889,18 +892,18 @@
         rows.push(...group.map((card,i)=>withLayout(card,count===1?'eco-layout-wide':count===2?'eco-layout-half':'eco-layout-third'+(i===2?' eco-layout-third-last':''))));
       }
     }
-    const groupHeading=(title,note)=>'<div class="eco-power-group"><strong>'+title+'</strong><span>'+note+'</span></div>';
-    if(grouped)rows.push(groupHeading('Основне живлення будинку','DELTA Pro 3 + батарея · АВР встановлено · підключення 16 А'));
-    let upsHeading=false;
+    let mainRendered=false, separated=false;
+    const separator='<div class="eco-power-separator" role="separator" aria-label="Відділення основної станції від локальних ДБЖ"></div>';
     for(const card of active){
-      if(grouped&&card.id!=='dp3'&&!upsHeading){
-        flushCompact();rows.push(groupHeading('Локальні ДБЖ','Живляться від будинку. Плановий ліміт заряду 80%; прогноз за графіком лише якщо станція працюватиме від власної батареї.'));
-        upsHeading=true;
+      if(grouped&&card.id!=='dp3'&&mainRendered&&!separated){
+        flushCompact();rows.push(separator);separated=true;
       }
+      if(card.id==='dp3')mainRendered=true;
       if(card.wide){flushCompact();rows.push(withLayout(card,'eco-layout-wide'));}
       else compact.push(card);
     }
     flushCompact();
+    if(grouped&&mainRendered&&!separated&&pending.length)rows.push(separator);
     return rows.join('') + (pending.length ?
       '<details class="eco-pending"' + (pendingExpanded.has(activeEcoLocation)?' open':'') +
       ' data-eco-pending="' + activeEcoLocation + '"><summary><span><strong>' +

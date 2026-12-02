@@ -930,10 +930,13 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  const readings={'dacha:dp3':{socPercent:62,inputW:0,outputW:335},'dacha:d3p':{socPercent:80,inputW:32,outputW:32},'dacha:d2':{socPercent:80,inputW:23,outputW:23},'dacha:r3pw':{socPercent:80,inputW:10,outputW:10}};
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
  const html=m.get('eco-devices').innerHTML;
- assert.ok(html.indexOf('Основне живлення будинку')<html.indexOf('Живлення будинку'));
- assert.ok(html.indexOf('Живлення будинку')<html.indexOf('Локальні ДБЖ'));
- assert.ok(html.indexOf('Локальні ДБЖ')<html.indexOf('Додатковий роутер + тепло'));
- assert.match(html,/Плановий ліміт заряду 80%/);assert.equal(m.get('eco-location-summary').hidden,true);
+ assert.ok(html.indexOf('Живлення будинку')<html.indexOf('class="eco-power-separator"'));
+ assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('Додатковий роутер + тепло'));
+ assert.equal((html.match(/class="eco-power-separator"/g)||[]).length,1);
+ assert.doesNotMatch(html,/eco-power-group|>Локальні ДБЖ<|>Основне живлення будинку</);
+ assert.match(html,/data-site-help="[^"]*Плановий ліміт заряду 80%/);
+ assert.match(html,/aria-label="Схема резервного живлення Дачі"/);
+ assert.equal(m.get('eco-location-summary').hidden,true);
  m.events['svitlo:location-change']({detail:{id:'home'}});
- assert.doesNotMatch(m.get('eco-devices').innerHTML,/Локальні ДБЖ|Основне живлення будинку/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-power-separator|Схема резервного живлення Дачі/);
 });
