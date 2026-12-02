@@ -936,6 +936,7 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  assert.doesNotMatch(html,/eco-power-group|>Локальні ДБЖ<|>Основне живлення будинку</);
  assert.match(html,/data-site-help="[^"]*Плановий ліміт заряду 80%/);
  assert.match(html,/aria-label="Схема резервного живлення Дачі"/);
+ assert.match(html,/data-site-help="[^"]*промислову розетку 16 А \(не Schuko\)/);
  assert.equal(m.get('eco-location-summary').hidden,true);
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-power-separator|Схема резервного живлення Дачі/);

@@ -71,7 +71,7 @@
     const label=devicePurpose[activeEcoLocation+':'+d.id];
     if(!label)return '';
     const purpose='<span class="eco-device-purpose">'+textEscape(label)+'</span>';
-    if(activeEcoLocation==='dacha'&&d.id==='dp3')return '<span class="eco-purpose-help">'+purpose+helpButton('DELTA Pro 3 + батарея: основний резерв будинку, АВР встановлено, підключення 16 А. Інші станції живляться від будинку та працюють як локальні ДБЖ. Плановий ліміт заряду 80%; їхній прогноз за графіком стосується роботи від власної батареї.','Схема резервного живлення Дачі')+'</span>';
+    if(activeEcoLocation==='dacha'&&d.id==='dp3')return '<span class="eco-purpose-help">'+purpose+helpButton('DELTA Pro 3 + батарея: основний резерв будинку, АВР встановлено, підключення через промислову розетку 16 А (не Schuko). Інші станції живляться від будинку та працюють як локальні ДБЖ. Плановий ліміт заряду 80%; їхній прогноз за графіком стосується роботи від власної батареї.','Схема резервного живлення Дачі')+'</span>';
     return purpose;
   }
   const fmtSoc = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });

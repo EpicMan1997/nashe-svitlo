@@ -515,7 +515,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('Вимкнення з пульта', HTML)
         self.assertIn('Не працює', HTML)
         self.assertIn('Ввід через АВР · підключено', HTML)
-        self.assertIn('DELTA Pro 3: 16 А', HTML)
+        self.assertIn('DELTA Pro 3: промислова розетка 16 А (не Schuko)', HTML)
         self.assertIn('eco-power-separator', JS)
         self.assertNotIn('eco-power-group', JS)
         self.assertIn('.eco-generator-facts', CSS)
