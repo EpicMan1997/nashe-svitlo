@@ -14,7 +14,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
     def test_all_four_locations_are_listed(self):
         for key in ("dacha:", "home:", "solovky:", "naumenky:"):
             self.assertIn(key, JS)
-        for name in ("DELTA Pro 3", "DELTA 3 Plus", "RIVER 3 Plus Wireless",
+        for name in ("DELTA Pro 3", "DELTA 3 Plus", "RIVER 3 Wireless",
                      "PowerOcean", "RIVER 2", "Додаткова батарея DELTA 2", "Smart Extra Battery DELTA Pro 3"):
             self.assertIn(name, JS)
         self.assertEqual(JS.count("capacityWh: 4096"), 2)
@@ -165,7 +165,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         dacha = JS.split("dacha: {", 1)[1].split("home: {", 1)[0]
         home = JS.split("home: {", 1)[1].split("solovky: {", 1)[0]
         solovky = JS.split("solovky: {", 1)[1].split("naumenky: {", 1)[0]
-        for name in ("DELTA Pro 3", "DELTA 3 Plus", "DELTA 2", "RIVER 3 Plus Wireless"):
+        for name in ("DELTA Pro 3", "DELTA 3 Plus", "DELTA 2", "RIVER 3 Wireless"):
             self.assertIn("name: '" + name + "'", dacha)
         self.assertIn("parentId: 'dp3'", dacha)
         self.assertIn("space: 'Дача'", dacha)
@@ -175,7 +175,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn("Очікується підключення EcoFlow", JS)
         self.assertIn("name: 'PowerOcean'", home)
         self.assertNotIn("name: 'DELTA 3 Plus'", home)
-        self.assertNotIn("name: 'RIVER 3 Plus Wireless'", home)
+        self.assertNotIn("name: 'RIVER 3 Wireless'", home)
         self.assertNotIn("DELTA Pro 3", solovky)
         self.assertIn("name: 'DELTA 2'", solovky)
         self.assertIn("name: 'Додаткова батарея DELTA 2'", solovky)

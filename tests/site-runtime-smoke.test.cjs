@@ -940,3 +940,10 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-power-separator|Схема резервного живлення Дачі/);
 });
+
+test('RIVER 3 Wireless display name keeps telemetry key and capacity',()=>{
+ const readings={'dacha:r3pw':{socPercent:62,inputW:0,outputW:75,runtimeMinutes:128}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const html=m.get('eco-devices').innerHTML;
+ assert.match(html,/RIVER 3 Wireless/);assert.doesNotMatch(html,/RIVER 3 Plus Wireless/);assert.match(html,/286 Wh/);assert.match(html,/62%/);
+});
