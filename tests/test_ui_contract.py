@@ -3,6 +3,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT.joinpath("site/index.html").read_text(encoding="utf-8")
+CSS = ROOT.joinpath("site/ecoflow.css").read_text(encoding="utf-8")
 
 
 class VisualStatusContract(unittest.TestCase):
