@@ -854,6 +854,7 @@
     const addons = new Map(devices.filter(d => d.type === 'battery' && d.parentId).map(d => [d.parentId, d]));
     const ids = new Set(devices.map(d => d.id));
     const active=[], pending=[];
+    const grouped=activeEcoLocation==='dacha';
     // Keep the frequently used heat/router RIVER immediately after the house backup.
     const dachaOrder=['dp3','dp3eb','r3pw','d3p','d2'];
     const ordered=activeEcoLocation==='dacha'?[...devices].sort((a,b)=>dachaOrder.indexOf(a.id)-dachaOrder.indexOf(b.id)):devices;
@@ -873,7 +874,7 @@
           '</small></div>');
       } else {
         const markup=addon?systemView(d,addon):d.type==='system'?powerOceanView(d):deviceView(d);
-        active.push({markup,wide:Boolean(addon)||d.type==='system'||(activeEcoLocation==='dacha'&&d.id==='r3pw')||markup.includes('eco-autonomy-runtime')});
+        active.push({id:d.id,markup,wide:Boolean(addon)||d.type==='system'||(activeEcoLocation==='dacha'&&d.id==='r3pw')||markup.includes('eco-autonomy-runtime')});
       }
     }
     const partialFailure = devices.some(d => d.type !== 'battery' &&
@@ -888,7 +889,14 @@
         rows.push(...group.map((card,i)=>withLayout(card,count===1?'eco-layout-wide':count===2?'eco-layout-half':'eco-layout-third'+(i===2?' eco-layout-third-last':''))));
       }
     }
+    const groupHeading=(title,note)=>'<div class="eco-power-group"><strong>'+title+'</strong><span>'+note+'</span></div>';
+    if(grouped)rows.push(groupHeading('Основне живлення будинку','DELTA Pro 3 + батарея · АВР встановлено · підключення 16 А'));
+    let upsHeading=false;
     for(const card of active){
+      if(grouped&&card.id!=='dp3'&&!upsHeading){
+        flushCompact();rows.push(groupHeading('Локальні ДБЖ','Живляться від будинку. Плановий ліміт заряду 80%; прогноз за графіком лише якщо станція працюватиме від власної батареї.'));
+        upsHeading=true;
+      }
       if(card.wide){flushCompact();rows.push(withLayout(card,'eco-layout-wide'));}
       else compact.push(card);
     }
@@ -1120,7 +1128,7 @@
     root.dataset.location = id;
     const empty = place.devices.length === 0;
     $('eco-select-generator').hidden = id !== 'dacha';
-    $('eco-location-summary').hidden = empty || systems.length < 2;
+    $('eco-location-summary').hidden = empty || systems.length < 2 || id==='dacha';
     $('eco-overview-details').hidden = true;
     // Dacha has EcoFlow stations again; keep Generator as a separate selectable tab.
     if (!refreshOnly) selectBackupTab('ecoflow');

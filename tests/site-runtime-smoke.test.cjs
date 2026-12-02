@@ -78,7 +78,7 @@ test('legacy EcoFlow Admin controls are absent and generator is a static guide',
   assert.match(index, /GRETOR GRT-IG5500IE/);
   assert.match(index, /5 <small>кВт<\/small>/);
   assert.match(index, /32 <small>А<\/small>/);
-  assert.match(index, /Ввід через АВР · заплановано/);
+  assert.match(index, /Ввід через АВР · підключено/);
   assert.doesNotMatch(index, /Ручний; електро та пульт/);
   assert.match(index, /id="eco-generator-guide"/);
   assert.doesNotMatch(index, /id="eco-gen-|data-eco-gen-target|eco-generator-planner/);
@@ -924,4 +924,16 @@ test('prior active discharge is not mistaken for zero-watt low load',()=>{
  readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
  assert.match(m.get('eco-devices').innerHTML,/Немає потоку/);
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/Низьке навантаження|Автономність|Не вистачить/);
+});
+
+test('Dacha separates primary home reserve from downstream UPS without counting them as house reserve',()=>{
+ const readings={'dacha:dp3':{socPercent:62,inputW:0,outputW:335},'dacha:d3p':{socPercent:80,inputW:32,outputW:32},'dacha:d2':{socPercent:80,inputW:23,outputW:23},'dacha:r3pw':{socPercent:80,inputW:10,outputW:10}};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const html=m.get('eco-devices').innerHTML;
+ assert.ok(html.indexOf('Основне живлення будинку')<html.indexOf('Живлення будинку'));
+ assert.ok(html.indexOf('Живлення будинку')<html.indexOf('Локальні ДБЖ'));
+ assert.ok(html.indexOf('Локальні ДБЖ')<html.indexOf('Додатковий роутер + тепло'));
+ assert.match(html,/Плановий ліміт заряду 80%/);assert.equal(m.get('eco-location-summary').hidden,true);
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/Локальні ДБЖ|Основне живлення будинку/);
 });
