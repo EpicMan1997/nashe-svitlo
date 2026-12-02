@@ -252,5 +252,14 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("change-source-name", HTML)
 
 
+    def test_compact_schedule_preserves_all_boundary_lanes(self):
+        self.assertIn("#scheduleLayout>.schedule-card #display .graph{margin-top:8px;height:140px}", CSS)
+        self.assertIn("#scheduleLayout .history-inline{margin-top:5px}", CSS)
+        self.assertIn("#scheduleLayout>.schedule-card #scheduleDetailsHost{margin-top:7px}", CSS)
+        self.assertIn("{top:117,occupied:[]}", HTML)
+        self.assertIn("height:28px", HTML)
+        self.assertGreaterEqual(140, 117+22)
+
+
 if __name__ == '__main__':
     unittest.main()

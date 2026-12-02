@@ -2624,3 +2624,21 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #eco-tab-generator .eco-generator-grid-warning{color:#f5cf88;font-weight:700}
 #eco-tab-generator .eco-generator-guide-note{margin:0}
 @media(max-width:640px){#eco-tab-generator .eco-generator-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#eco-tab-generator .eco-generator-guide-row{align-items:flex-start}#eco-tab-generator .eco-generator-starts{gap:5px 9px}#eco-tab-generator .eco-generator-compact{padding:12px}}
+
+/* v123: tighter schedule spacing without shrinking text, chart bars or touch targets.
+   Keep all four boundary lanes (last lane starts at 117px, 22px line height). */
+main{padding-top:16px}
+main>nav.tabs{margin-top:12px;margin-bottom:12px}
+#scheduleLayout>.schedule-card{padding-top:16px;padding-bottom:14px}
+#scheduleLayout #display .metric-summary{margin-top:10px}
+#scheduleLayout>.schedule-card #display .graph{margin-top:8px;height:140px}
+#scheduleLayout .history-inline{margin-top:5px}
+#scheduleLayout>.schedule-card #scheduleDetailsHost{margin-top:7px}
+#ecoflow.eco-shell{margin-top:10px}
+@media(max-width:650px){
+  main{padding-top:10px}
+  main>nav.tabs{margin-top:7px;margin-bottom:8px}
+  #scheduleLayout>.schedule-card{padding-top:12px;padding-bottom:12px}
+  #scheduleLayout #display .metric-summary{margin-top:9px}
+  #ecoflow.eco-shell{margin-top:9px}
+}
