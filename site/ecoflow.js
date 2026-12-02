@@ -111,6 +111,7 @@
     if(value.inputW<=2)return false;
     return value.outputW-value.inputW<=p.maxDeficitW;
   }
+  const HOUSE_TRICKLE_W=50; // Dacha DP3: small net battery draw is not a reliable outage signal.
   function operationFromReading(key,value) {
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
@@ -146,6 +147,8 @@
     }
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){
       const net=value.inputW-value.outputW;
+      if(key==='dacha:dp3'&&net< -2&&net>=-HOUSE_TRICKLE_W&&value.estimated!==true)
+        return {state:'holding',inferred:false,houseTrickle:true};
       return {state:net>2?'charging':net< -2?'discharging':'holding',inferred:false};
     }
     return {state,inferred:false};
@@ -164,7 +167,7 @@
     const server=live?.lastKnownFor?.(k);
     const prev=server===undefined?lastActual(k):server;
     if(value&&Number.isFinite(value.socPercent)&&value.estimated!==true&&Number.isFinite(value.updatedMs)&&value.updatedMs<=now+60000&&(!prev||value.updatedMs>prev.at)){
-      const r={at:value.updatedMs,soc:value.socPercent,draining:flow.state==='discharging'};
+      const r={at:value.updatedMs,soc:value.socPercent,draining:flow.state==='discharging'||flow.houseTrickle===true};
       if(server===undefined){depletionHistory.set(k,r);
       try{window.localStorage?.setItem(depletionKey(k),JSON.stringify(r));}catch(_){}}
       return null;
@@ -205,6 +208,7 @@
           maintenance: flow.maintenance===true,
           restingAtLimit: flow.restingAtLimit===true,
           lowLoad: flow.lowLoad===true,
+          houseTrickle: flow.houseTrickle===true,
           zeroFlow: flow.zeroFlow===true,
           estimated: Boolean(empty)||value?.estimated === true,
           availability: live?.availabilityFor?.(key + ':' + device.id) || 'unavailable',
@@ -392,9 +396,9 @@
     if(device.graceDisplay)return '<span class="eco-operation eco-operation-updating"><span class="eco-operation-icon" aria-hidden="true">•</span>Оновлюється'+helpButton('Очікуємо нові дані. Показано останнє вимірювання: '+cachedPowerOceanTime(device.graceReading.updatedMs)+' (Київ). До 2 хв після межі свіжості; прогноз тимчасово не розраховується.','Свіжість показників '+device.name)+'</span>';
     const status = device.lowLoad ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
-    const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : device.lowLoad
+    const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : (device.lowLoad||device.houseTrickle)
       ? {label:'Низьке навантаження',sign:'~'} : device.zeroFlow?{label:'Немає потоку',sign:'•'}:operationMeta[status];
-    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Це не підтверджує наявність мережі або підтримку заряду.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.restingAtLimit?'Ймовірна підтримка заряду: 0 W на вході й виході, заряд поблизу 80% або 100%, без істотного падіння за доступними вимірами. Це не підтверджує наявність зовнішньої мережі чи фактичний ліміт станції.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
+    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Це не підтверджує наявність мережі або підтримку заряду.':device.houseTrickle?'Невелике фактичне розряджання до '+HOUSE_TRICKLE_W+' W за балансом входу й виходу. Це може бути заряджання телефона або інше мале навантаження; саме по собі не підтверджує відключення мережі. Вати й заряд показано без змін. Прогноз автономності будинку не розраховується за таким навантаженням.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.restingAtLimit?'Ймовірна підтримка заряду: 0 W на вході й виході, заряд поблизу 80% або 100%, без істотного падіння за доступними вимірами. Це не підтверджує наявність зовнішньої мережі чи фактичний ліміт станції.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
     const moving=!device.depleted&&!device.lowLoad&&(status==='charging'||status==='discharging');
     return '<span class="eco-operation eco-operation-' + status + (moving?' eco-flow-motion':'') + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
@@ -418,7 +422,7 @@
       : 'Заряд невідомий';
   }
   function runtimeReading(d,capWh,pct) {
-    if(d.graceDisplay||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
+    if(d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;

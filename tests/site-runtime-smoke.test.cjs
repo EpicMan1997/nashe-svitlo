@@ -987,3 +987,27 @@ test('brief station gap preserves compact position and last readings but not liv
  delete readings['dacha:r3pw'];live.lastKnownFor=()=>null;refresh();
  assert.match(html(),/class="eco-pending"/);
 });
+
+test('Dacha primary reserve treats small net draw as neutral without hiding real watts or house discharge',()=>{
+ const readings={'dacha:dp3':{socPercent:99.4,inputW:0,outputW:7,runtimeMinutes:5500}};
+ let refresh;
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:107,current:true}));
+ const html=()=>m.get('eco-devices').innerHTML;
+ const primary=()=>html().match(/<article[^>]*eco-system-paired[^>]*>[\s\S]*?<\/article>/)?.[0]||'';
+ for(const [inputW,outputW] of [[0,7],[0,50],[150,190]]){
+  readings['dacha:dp3']={socPercent:99.4,inputW,outputW};refresh();
+  assert.match(primary(),/flow-idle flow-holding/);assert.match(primary(),/Низьке навантаження/);
+  assert.match(primary(),new RegExp(outputW+' W'));assert.doesNotMatch(primary(),/eco-autonomy-runtime|eco-flow-motion|Розряджається/);
+ }
+ for(const outputW of [51,150,376]){
+  readings['dacha:dp3']={socPercent:95,inputW:0,outputW};refresh();
+  assert.match(primary(),/flow-discharging/);assert.match(primary(),/Розряджається/);assert.match(primary(),/eco-autonomy-runtime/);
+ }
+ readings['dacha:dp3']={socPercent:95,inputW:150,outputW:7};refresh();
+ assert.match(primary(),/flow-charging/);assert.match(primary(),/До 100%/);
+ readings['dacha:dp3']={socPercent:95,inputW:0,outputW:0};refresh();
+ assert.match(primary(),/Немає потоку/);
+ readings['dacha:r3pw']={socPercent:90,inputW:0,outputW:7};refresh();
+ const river=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/)?.[0]||'';
+ assert.match(river,/flow-discharging/);
+});
