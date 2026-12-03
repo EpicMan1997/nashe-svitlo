@@ -186,7 +186,7 @@ test('Telegram confirms initial state, holding and weak transitions without coun
  assert.equal(r.message,null);
  assert.equal(telegramObservation(r.state,reading(t,200,0),t+30000).message,null);
  r=telegramObservation(r.state,reading(t+60000,200,0),t+60000);
- assert.match(r.message,/<b>DELTA Pro 3<\/b>/);assert.match(r.message,/Заряджається/);
+ assert.match(r.message,/<b><a href="https:\/\/epicman1997\.github\.io\/nashe-svitlo\/">DELTA Pro 3<\/a><\/b>/);assert.match(r.message,/Заряджається/);
  r=telegramObservation(r.confirmed,reading(t+120000,0,20),t+120000);assert.equal(r.message,null);
  r=telegramObservation(r.state,reading(t+180000,0,30),t+180000);assert.match(r.message,/Тримає заряд/);
  r=telegramObservation(r.confirmed,reading(t+240000,0,90),t+240000);assert.equal(r.message,null);
@@ -215,7 +215,7 @@ test('Telegram scheduled entry is internal only, sends to configured chat and do
  globalThis.fetch=async(url,options)=>{
    calls++;assert.equal(url,'https://api.telegram.org/bottest-token/sendMessage');
    assert.equal(options.redirect,'manual');assert.equal(options.method,'POST');
-   assert.deepEqual(JSON.parse(options.body),{chat_id:'123',text:'test message',parse_mode:'HTML'});
+   assert.deepEqual(JSON.parse(options.body),{chat_id:'123',text:'test message',parse_mode:'HTML',link_preview_options:{is_disabled:true}});
    return Response.json({ok:true});
  };
  assert.equal(await sendTelegram(env,'test message'),true);
@@ -248,7 +248,7 @@ test('Production Telegram cards have correct energy, colors and mode-specific ET
  const discharge=telegramCard('discharging',{socPercent:30.1,inputW:0,outputW:266,runtimeMinutes:448});
  const charge=telegramCard('charging',{socPercent:45,inputW:2400,outputW:320,chargeMinutes:145});
  const hold=telegramCard('holding',{socPercent:100,inputW:280,outputW:280});
- for(const card of [charge,hold,discharge]){assert.match(card,/<b>DELTA Pro 3<\/b>/);assert.doesNotMatch(card,/Дача ·/);assert.match(card,/8 192 Wh/);}
+ for(const card of [charge,hold,discharge]){assert.match(card,/<b><a href="https:\/\/epicman1997\.github\.io\/nashe-svitlo\/">DELTA Pro 3<\/a><\/b>/);assert.doesNotMatch(card,/Дача ·/);assert.match(card,/8 192 Wh/);}
  assert.match(charge,/Заряджається ⬆️/);assert.match(charge,/🟩{5}⬛{5}/u);assert.match(charge,/До завершення: <b>2 год 25 хв/);
  assert.match(hold,/Тримає заряд ⏸️/);assert.match(hold,/🟦{10}/u);assert.doesNotMatch(hold,/Автономність|До завершення|До 100%/);
  assert.doesNotMatch(discharge,/ТЕСТ|умовні дані/);assert.match(discharge,/Розряджається ⬇️/);assert.match(discharge,/🟥{3}⬛{7}/u);assert.match(discharge,/2 466/);assert.match(discharge,/7 год 28 хв/);
@@ -377,23 +377,26 @@ test('Confirmed cooldown candidate is released without waiting for another measu
  x=telegramObservation(x.state,r(t+60000),t+60000);assert.equal(x.reason,'cooldown');
  x=telegramObservation(x.state,r(t+60000),t+120000);assert.match(x.message,/Розряджається/);
 });
-test('One telemetry loss warning, then one real recovery card; no guessed battery state',()=>{
- const t=Date.now(),destination='fingerprint',prior={stable:'charging',destination,lastAt:t,lastGoodAt:t};
+test('Telemetry loss and recovery are silent; changed flow still notifies normally',()=>{
+ const t=Date.now(),destination='fingerprint',prior={stable:'charging',destination,lastAt:t,lastGoodAt:t,lastSentAt:t-300000};
  let x=telegramDecision(prior,null,t+359000,destination);assert.equal(x.message,null);
- x=telegramDecision(x.state,null,t+360000,destination);assert.equal(x.reason,'connection_lost');assert.match(x.message,/Немає зв’язку/);assert.doesNotMatch(x.message,/0%/);
- const lost=x.confirmed;
+ x=telegramDecision(x.state,null,t+360000,destination);assert.equal(x.reason,'connection_lost_silent');assert.equal(x.message,null);
+ const lost=x.state;assert.equal(lost.connectionLost,true);assert.equal(lost.lastSentAt,prior.lastSentAt);
  assert.equal(telegramDecision(lost,null,t+720000,destination).message,null);
- const raw=at=>({socPercent:15,inputW:0,outputW:300,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
- assert.equal(telegramDecision(lost,raw(t+400000),t+720000,destination).message,null);
- x=telegramDecision(lost,raw(t+720000),t+720000,destination);assert.equal(x.reason,'connection_restored');
- assert.match(x.message,/Зв’язок відновлено/);assert.match(x.message,/Розряджається/);
- assert.equal(telegramDecision(x.confirmed,raw(t+720000),t+721000,destination).message,null);
+ const raw=(at,i,o)=>({socPercent:15,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ assert.equal(telegramDecision(lost,raw(t+500000,0,300),t+720000,destination).message,null);
+ x=telegramDecision(lost,raw(t+720000,300,0),t+720000,destination);
+ assert.equal(x.message,null);assert.equal(x.state.connectionLost,false);assert.equal(x.state.stable,'charging');
+ assert.equal(x.reason,'connection_restored_silent');
+ x=telegramDecision(lost,raw(t+720000,0,300),t+720000,destination);
+ assert.match(x.message,/Розряджається/);assert.doesNotMatch(x.message,/зв’язок|зв’язку/i);
+ assert.equal(telegramDecision(x.confirmed,raw(t+720000,0,300),t+721000,destination).message,null);
 });
-test('Initial telemetry outage waits six minutes and short gaps never warn',()=>{
+test('Initial telemetry outage is silent at any duration',()=>{
  const t=Date.now();let x=telegramDecision({},null,t,'dest');
  assert.equal(x.message,null);
- assert.equal(telegramDecision(x.state,null,t+359000,'dest').message,null);
- assert.match(telegramDecision(x.state,null,t+360000,'dest').message,/Немає зв’язку/);
+ x=telegramDecision(x.state,null,t+360000,'dest');
+ assert.equal(x.message,null);assert.equal(x.state.connectionLost,true);
 });
 test('Telegram rate limit uses retry_after without exposing response body',async t=>{
  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
