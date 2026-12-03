@@ -186,7 +186,7 @@ test('Telegram confirms distinct fresh DP3 readings, ignores repeats and small d
  assert.equal(r.message,null);
  assert.equal(telegramObservation(r.state,reading(now-120000,200,0),now).message,null);
  r=telegramObservation(r.state,reading(now-60000,200,0),now);
- assert.match(r.message,/Моніторинг увімкнено/);assert.match(r.message,/Заряджається/);
+ assert.match(r.message,/<b>DELTA Pro 3<\/b>/);assert.match(r.message,/Заряджається/);
  let state=r.confirmed;
  r=telegramObservation(state,reading(now-30000,0,20),now);assert.equal(r.message,null);
  r=telegramObservation(r.state,reading(now+30000,0,30),now+30000);assert.match(r.message,/Тримає заряд/);assert.equal(r.confirmed.stable,'holding');
@@ -264,11 +264,11 @@ test('Old preview configuration cannot trigger synthetic production messages; fr
  const gate=new TelemetryGate({storage},env),tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
  map.set('state',{nextAt:now+60000,frame:{devices:{}}});
  await tick();assert.equal(texts.length,0);
- map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-121000)}}});
+ map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-241000)}}});
  await tick();assert.equal(texts.length,0);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-90000)}},privateFrame:{devices:{'dacha:dp3':raw(now-90000,{estimated:true})}}});
  await tick();assert.equal(texts.length,0);
- assert.equal(map.has('telegram-dacha-dp3-v1'),false);
+ assert.equal(map.has('telegram-dacha-dp3-v2'),false);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-60000)}}});
  await tick();assert.equal(texts.length,0);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now)}}});
@@ -277,7 +277,32 @@ test('Old preview configuration cannot trigger synthetic production messages; fr
 });
 test('Telegram refuses a confirmation across a long sample gap or source switch',()=>{
  const now=Date.now(),r=(at,source='private-mqtt')=>({socPercent:90,inputW:500,outputW:0,updatedAt:new Date(at).toISOString(),source});
- const first=telegramObservation({stable:'holding'},r(now-180000),now-180000);
+ const first=telegramObservation({stable:'holding'},r(now-181000),now-181000);
  assert.equal(telegramObservation(first.state,r(now),now).message,null);
  assert.equal(telegramObservation(first.state,r(now-120000,'official-api'),now-120000).message,null);
+});
+
+
+test('Telegram confirms charging over a jittered two-minute MQTT cycle without resetting on cached reads',()=>{
+ const t=Date.now(),reading=at=>({socPercent:26.5,inputW:1492,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ const first=telegramObservation({stable:'discharging'},reading(t),t+1000);
+ assert.equal(first.state.count,1);
+ const repeat=telegramObservation(first.state,reading(t),t+130000);
+ assert.equal(repeat.reason,'same_or_older_sample');assert.equal(repeat.state.count,1);
+ const next=telegramObservation(repeat.state,reading(t+137000),t+145000);
+ assert.match(next.message,/Заряджається/);assert.match(next.message,/1 492 W/);
+ assert.equal(next.confirmed.stable,'charging');
+ assert.equal(telegramObservation(next.confirmed,reading(t+257000),t+258000).message,null);
+});
+test('One-time production resync ignores old delivery baseline and sends only a confirmed live card',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const now=Date.now(),map=new Map([['telegram-dacha-dp3-v1',{stable:'charging'}]]);
+ const storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'};
+ let texts=[];globalThis.fetch=async(url,opts)=>{texts.push(JSON.parse(opts.body).text);return Response.json({ok:true});};
+ const gate=new TelemetryGate({storage},env),tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
+ const frame=at=>({nextAt:now+60000,frame:{devices:{'dacha:dp3':{socPercent:26.5,inputW:1492,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'}}}});
+ map.set('state',frame(now-135000));await tick();assert.equal(texts.length,0);
+ map.set('state',frame(now));await tick();assert.equal(texts.length,1);assert.match(texts[0],/Заряджається/);assert.doesNotMatch(texts[0],/ТЕСТ|умовні дані/);
+ await tick();assert.equal(texts.length,1);
 });

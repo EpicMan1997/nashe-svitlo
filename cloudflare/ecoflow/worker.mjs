@@ -212,9 +212,10 @@ async function privateSnapshot(env){
 }
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});}
 // Telegram is opt-in via both runtime secrets. Never expose the recipient or token.
-const TELEGRAM_KEY='telegram-dacha-dp3-v1', TELEGRAM_STATION='dacha:dp3';
+// One-time real-state resync after correcting the collector cadence. No synthetic data.
+const TELEGRAM_KEY='telegram-dacha-dp3-v2', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
-const TELEGRAM_CONFIRM_MS=55000, DP3_CAPACITY_WH=8192;
+const TELEGRAM_CONFIRM_MS=55000, TELEGRAM_MAX_GAP_MS=180000, DP3_CAPACITY_WH=8192;
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
 export function telegramCard(mode,r,{startup=false}={}){
@@ -242,27 +243,29 @@ export function telegramCard(mode,r,{startup=false}={}){
 }
 export function telegramObservation(prior={},raw,now=Date.now()){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
-  // Keep notification decisions on recent genuine readings; do not use a stale
-  // display-cache sample as a new transition after a communication gap.
-  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION,Math.min(120000,source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE));
+  // Private MQTT collects every 120 s, with a collection window and cron jitter.
+  // Keep the provider's freshness limits; a repeated sample never counts twice.
+  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION);
   if(!COMPLETE(r)){
     const state=prior.candidate?{...prior,candidate:null,count:0}:prior;
-    return {state,message:null};
+    return {state,message:null,reason:'missing_or_stale'};
   }
   const at=Date.parse(r.updatedAt);
-  if(at<=(prior.lastAt??0))return {state:prior,message:null};
+  if(at<=(prior.lastAt??0))return {state:prior,message:null,reason:'same_or_older_sample'};
   const net=r.inputW-r.outputW;
   // Same DP3 small-discharge threshold as the site; never infer mains from battery flow.
   const mode=net>2?'charging':net< -50?'discharging':'holding';
-  if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null};
-  const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=120000;
+  if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null,reason:'unchanged'};
+  const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=TELEGRAM_MAX_GAP_MS;
   const count=consecutive?Math.min(2,(prior.count??0)+1):1;
   const since=consecutive?(prior.candidateSince??prior.lastAt):at;
   const state={...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count};
-  if(count<2||at-since<TELEGRAM_CONFIRM_MS)return {state,message:null};
+  if(count<2||at-since<TELEGRAM_CONFIRM_MS)return {state,message:null,reason:'confirming'};
+  // The wider candidate window is not permission to send an old cached card.
+  if(now-at>180000)return {state,message:null,reason:'confirmation_sample_too_old'};
   const confirmed={...state,stable:mode,candidate:null,count:0};
-  const message=telegramCard(mode,r,{startup:!prior.stable});
-  return {state,message,confirmed};
+  const message=telegramCard(mode,r);
+  return {state,message,confirmed,reason:'confirmed'};
 }
 export async function sendTelegram(env,message){
   if(!telegramEnabled(env))return false;
@@ -333,7 +336,7 @@ export class TelemetryGate {
       else status='send_failed';
     }
     if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
-    return {status,readingPresent:!!raw,readingAt:raw?.updatedAt??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
+    return {status,reason:observation.reason,readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
   }
   async fetch(request){
     if(new URL(request.url).pathname==='/telegram-tick'){
