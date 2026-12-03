@@ -215,16 +215,15 @@ function json(value,status=200,extra={}){return new Response(JSON.stringify(valu
 const TELEGRAM_KEY='telegram-dacha-dp3-v1', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, DP3_CAPACITY_WH=8192;
-const TELEGRAM_PREVIEW_KEY='telegram-preview-card-v2-discharge';
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
-export function telegramCard(mode,r,{preview=false,startup=false}={}){
+export function telegramCard(mode,r,{startup=false}={}){
   const pct=r.socPercent,wh=Math.round(DP3_CAPACITY_WH*pct/100);
   const filled=Math.round(pct/10);
   const colors={charging:'🟩',holding:'🟦',discharging:'🟥'};
   const bar=colors[mode].repeat(filled)+'⬛'.repeat(10-filled);
   const labels={charging:'🟢 Заряджається ⬆️',holding:'⚪ Тримає заряд ⏸️',discharging:'🔴 Розряджається ⬇️'};
-  const lines=[preview?'🧪 <b>ТЕСТ · умовні дані</b>':startup?'Моніторинг увімкнено':null,
+  const lines=[startup?'Моніторинг увімкнено':null,
     '<b>DELTA Pro 3</b>','<b>'+labels[mode]+'</b>','',
     '<b>'+fmtNumber(pct)+'%</b>  '+bar,
     fmtNumber(wh)+' / 8 192 Wh','',
@@ -241,14 +240,11 @@ export function telegramCard(mode,r,{preview=false,startup=false}={}){
   }
   return lines.filter(x=>x!==null).join('\n');
 }
-export function telegramPreviewCards(){
-  return [
-    telegramCard('discharging',{socPercent:30.1,inputW:0,outputW:266,runtimeMinutes:448},{preview:true})
-  ];
-}
 export function telegramObservation(prior={},raw,now=Date.now()){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
-  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION);
+  // Keep notification decisions on recent genuine readings; do not use a stale
+  // display-cache sample as a new transition after a communication gap.
+  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION,Math.min(120000,source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE));
   if(!COMPLETE(r)){
     const state=prior.candidate?{...prior,candidate:null,count:0}:prior;
     return {state,message:null};
@@ -259,7 +255,7 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   // Same DP3 small-discharge threshold as the site; never infer mains from battery flow.
   const mode=net>2?'charging':net< -50?'discharging':'holding';
   if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null};
-  const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=PRIVATE_AGE;
+  const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=120000;
   const count=consecutive?Math.min(2,(prior.count??0)+1):1;
   const since=consecutive?(prior.candidateSince??prior.lastAt):at;
   const state={...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count};
@@ -324,25 +320,13 @@ export class TelemetryGate {
     if(!this.inFlight){this.inFlight=this.refresh().finally(()=>{this.inFlight=null;});}
     return this.inFlight;
   }
-  async telegramPreviews(){
-    if(this.env.TELEGRAM_PREVIEW_BATCH!=='card-v2-discharge')return;
-    const cards=telegramPreviewCards();
-    let sent=await this.state.storage.get(TELEGRAM_PREVIEW_KEY)??0;
-    // Send at most one preview per scheduled invocation. Persist each success;
-    // a failed or interrupted batch resumes without resending confirmed previews.
-    if(sent>=cards.length)return;
-    if(await sendTelegram(this.env,cards[sent])){
-      await this.state.storage.put(TELEGRAM_PREVIEW_KEY,sent+1);
-      console.log('telegram preview delivered',sent+1);
-    }else console.log('telegram preview send failed',sent+1);
-  }
   async telegramTick(){
     if(!telegramEnabled(this.env))return {status:'disabled'};
-    await this.telegramPreviews();
     const s=await this.current();
     const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
     const raw=s.frame?.devices?.[TELEGRAM_STATION];
-    const observation=telegramObservation(prior,raw);
+    const original=raw?.source==='private-mqtt'?s.privateFrame?.devices?.[TELEGRAM_STATION]:s.officialFrame?.devices?.[TELEGRAM_STATION];
+    const observation=telegramObservation(prior,original?.estimated===true?null:raw);
     let next=observation.state,status='checked';
     if(observation.message){
       if(await sendTelegram(this.env,observation.message)){next=observation.confirmed;status='sent';}
