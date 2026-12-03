@@ -905,8 +905,8 @@
     const ids = new Set(devices.map(d => d.id));
     const active=[], pending=[];
     const grouped=activeEcoLocation==='dacha';
-    // Keep the frequently used heat/router RIVER immediately after the house backup.
-    const dachaOrder=['dp3','dp3eb','r3pw','d3p','d2'];
+    // House backup first, then the user's preferred downstream UPS order.
+    const dachaOrder=['dp3','dp3eb','d3p','d2','r3pw'];
     const ordered=activeEcoLocation==='dacha'?[...devices].sort((a,b)=>dachaOrder.indexOf(a.id)-dachaOrder.indexOf(b.id)):devices;
     for (const d of ordered) {
       if (d.type==='battery' && d.parentId && ids.has(d.parentId)) continue;
