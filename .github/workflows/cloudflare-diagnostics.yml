@@ -1,0 +1,89 @@
+name: Cloudflare diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cloudflare-diagnostics.yml']
+permissions: {}
+concurrency:
+  group: cloudflare-diagnostics
+  cancel-in-progress: false
+jobs:
+  diagnostics:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read-only diagnostic probe
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request, urllib.error
+
+          token = os.environ.get('CLOUDFLARE_API_TOKEN', '').strip()
+          account = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+          if not token or not re.fullmatch(r'[a-fA-F0-9]{32}', account):
+              print('CF_DIAG credentials=missing_or_invalid')
+              raise SystemExit(1)
+
+          # Never print response bodies, exception messages, URLs, identifiers,
+          # settings, log events or credentials. No redirects or third-party actions.
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect)
+          base = 'https://api.cloudflare.com/client/v4/accounts/' + account
+          def request(path, payload=None):
+              try:
+                  data = None if payload is None else json.dumps(payload).encode()
+                  req = urllib.request.Request(base + path, data=data, headers={
+                      'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'
+                  })
+                  with opener.open(req, timeout=15) as resp:
+                      body = json.loads(resp.read(4_000_000))
+                      if isinstance(body, dict) and body.get('success') is True:
+                          return 'ok', body.get('result')
+                      return 'api_error', None
+              except urllib.error.HTTPError as exc:
+                  return 'http_' + str(exc.code), None
+              except Exception:
+                  return 'network_or_format_error', None
+
+          status, scripts = request('/workers/scripts')
+          print('CF_DIAG workers_list=' + status)
+          workers = [('nashe-svitlo-ecoflow', '* * * * *'),
+                     ('nashe-svitlo-private', '*/2 * * * *')]
+          failed = status != 'ok'
+          for worker, expected_cron in workers:
+              present = isinstance(scripts, list) and any(
+                  isinstance(s, dict) and s.get('id') == worker for s in scripts)
+              root = '/workers/scripts/' + worker
+              status, deploy = request(root + '/deployments')
+              active = bool(isinstance(deploy, dict) and deploy.get('deployments'))
+              cron_status, cron = request(root + '/schedules')
+              match = isinstance(cron, dict) and any(
+                  isinstance(s, dict) and s.get('cron') == expected_cron
+                  for s in cron.get('schedules', []))
+              print(f'CF_DIAG worker={worker} listed={present} deployments={status} active={active} schedules={cron_status} expected_cron={match}')
+              failed |= status != 'ok' or not active or cron_status != 'ok' or not match
+              # Test the permission using a temporary, aggregate-only query.
+              # Never emit individual events, messages, or even telemetry values.
+              end = int(time.time() * 1000)
+              qstatus, result = request('/workers/observability/telemetry/query', {
+                  'queryId': 'nashe-svitlo-diagnostic-' + worker,
+                  'dry': True, 'view': 'calculations', 'chart': False,
+                  'timeframe': {'from': end - 3600000, 'to': end},
+                  'parameters': {'datasets': ['cloudflare-workers'],
+                      'filterCombination': 'and',
+                      'filters': [{'key': '$metadata.service', 'operation': 'eq',
+                                   'type': 'string', 'value': worker}],
+                      'calculations': [{'operator': 'count', 'alias': 'events'}]}
+              })
+              print(f'CF_DIAG worker={worker} observability={qstatus}')
+          print('CF_DIAG metadata_checks=' + ('attention' if failed else 'passed'))
+          raise SystemExit(1 if failed else 0)
+          PY
