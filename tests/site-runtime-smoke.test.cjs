@@ -77,10 +77,11 @@ test('legacy EcoFlow Admin controls are absent and generator is a static guide',
   assert.doesNotMatch(eco, /setAdminMode|adminControls\(|powerOceanAdmin\(|renderBulkPanel\(/);
   assert.match(index, /GRETOR GRT-IG5500IE/);
   assert.match(index, /5 <small>кВт<\/small>/);
-  assert.match(index, /Генератор <b>32 А<\/b>/);
-  assert.match(index, /DELTA Pro 3 <b>16 А<\/b>/);
+  const generator=index.split('id="eco-tab-generator"')[1].split('</article>')[0];
+  assert.match(generator, /Промислова розетка <b>CEE 32 А<\/b>/);
+  assert.doesNotMatch(generator, /DELTA Pro 3|aria-label="Характеристики генератора"/);
   assert.match(index, /АВР · підключено/);
-  assert.match(index, /При генераторі: мережа невідома/);
+  assert.match(generator, /Генератор підключений: стан мережі невідомий/);
   assert.match(index, /✕ Пульт \(стоп\)/);
   assert.match(index, /11 <small>л<\/small>/);
   assert.match(index, /223 <small>см³<\/small>/);
