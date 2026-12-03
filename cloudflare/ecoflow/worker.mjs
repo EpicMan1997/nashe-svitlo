@@ -236,7 +236,7 @@ export function telegramCard(mode,r,{startup=false}={}){
   const bar=colors[mode].repeat(filled)+'⬛'.repeat(10-filled);
   const labels={charging:'🟢 Заряджається ⬆️',holding:'⚪ Тримає заряд ⏸️',discharging:'🔴 Розряджається ⬇️'};
   const lines=[startup?'Моніторинг увімкнено':null,
-    '<b>DELTA Pro 3</b>','<b>'+labels[mode]+'</b>','',
+    '<b><a href="https://epicman1997.github.io/nashe-svitlo/">DELTA Pro 3</a></b>','<b>'+labels[mode]+'</b>','',
     '<b>'+fmtNumber(pct)+'%</b>  '+bar,
     fmtNumber(wh)+' / 8 192 Wh','',
     'Вхід: <b>'+fmtNumber(r.inputW)+' W</b>  ·  Вихід: <b>'+fmtNumber(r.outputW)+' W</b>'];
@@ -286,40 +286,33 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   const confirmed={...state,stable:mode,candidate:null,count:0,ready:false,lastSentAt:now};
   return {state,message:telegramCard(mode,r),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
 }
-// Connectivity is a separate event, not an inferred battery or grid state.
-// No heartbeat spam: one warning per incident and one recovery with a real card.
+// Connection loss is internal diagnostics only. Never send technical warnings
+// or recovery cards solely because telemetry resumed; keep the delivered mode.
 export function telegramDecision(prior={},raw,now=Date.now(),destination){
   const r=telegramReading(raw,now);
   const at=r?Date.parse(r.updatedAt):0;
   const previousGood=prior.lastGoodAt??prior.lastAt??0;
-  const good=Math.max(previousGood,at);
   let state=prior;
-  if(good>previousGood)state={...state,lastGoodAt:good};
   if(!r){
-    if(!state.missingSince)state={...state,missingSince:good||now};
-    const since=state.missingSince;
-    if(!state.connectionLost&&now-since>=TELEGRAM_LOSS_MS){
-      const clean={...state,candidate:null,count:0,ready:false};
-      return {state:clean,message:'<b>DELTA Pro 3</b>\\n⚠️ <b>Немає зв’язку</b>\\nДані EcoFlow не оновлюються понад 6 хв.\\nСтан заряду невідомий.',
-        confirmed:{...clean,connectionLost:true,lastSentAt:now},reason:'connection_lost'};
-    }
-    return telegramObservation(state,null,now);
+    if(!state.missingSince)state={...state,missingSince:previousGood||now};
+    if(!state.connectionLost&&now-state.missingSince>=TELEGRAM_LOSS_MS)
+      state={...state,connectionLost:true};
+    const observation=telegramObservation(state,null,now);
+    return {...observation,reason:state.connectionLost?'connection_lost_silent':observation.reason};
   }
-  if(state.connectionLost){
-    // Do not recover on an older provider sample or a long-lived cached frame.
-    if(now-at>TELEGRAM_RECOVERY_AGE_MS||at<previousGood)
-      return {state,message:null,reason:'recovery_waiting_for_fresh_sample'};
-    const mode=telegramMode(r.inputW-r.outputW,state.stable);
-    const confirmed={...state,stable:mode,lastAt:at,lastGoodAt:at,missingSince:0,connectionLost:false,candidate:null,count:0,ready:false,lastSentAt:now};
-    return {state,message:'🟢 <b>Зв’язок відновлено</b>\\n\\n'+telegramCard(mode,r),confirmed,reason:'connection_restored'};
-  }
-  if(state.missingSince)state={...state,missingSince:0};
+  if(at<previousGood)return {state,message:null,reason:'older_sample'};
+  if(state.connectionLost&&(now-at>TELEGRAM_RECOVERY_AGE_MS||at<=previousGood))
+    return {state,message:null,reason:'recovery_waiting_for_fresh_sample'};
+  const recovered=state.connectionLost===true;
+  if(at>previousGood||state.missingSince||recovered)
+    state={...state,lastGoodAt:Math.max(previousGood,at),missingSince:0,connectionLost:false};
   if(state.stable&&state.destination!==destination){
     if(now-at>TELEGRAM_RECOVERY_AGE_MS)return {state,message:null,reason:'destination_waiting_for_fresh_sample'};
     const mode=telegramMode(r.inputW-r.outputW,state.stable);
     return {state,message:telegramCard(mode,r),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
   }
-  return telegramObservation(state,r,now);
+  const observation=telegramObservation(state,r,now);
+  return recovered&&!observation.message?{...observation,reason:'connection_restored_silent'}:observation;
 }
 export async function sendTelegramResult(env,message){
   if(!telegramEnabled(env))return {ok:false,kind:'disabled',retryMs:900000};
@@ -327,7 +320,7 @@ export async function sendTelegramResult(env,message){
   try{
     const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/sendMessage',{
       method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,
-      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message,parse_mode:'HTML'})
+      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message,parse_mode:'HTML',link_preview_options:{is_disabled:true}})
     });
     if(res.status===429){
       let seconds=Number(res.headers.get('Retry-After'))||0;
