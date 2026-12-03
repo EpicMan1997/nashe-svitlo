@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,sendTelegram} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,sendTelegram,telegramPreviewCards,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -189,9 +189,10 @@ test('Telegram confirms distinct fresh DP3 readings, ignores repeats and small d
  assert.match(r.message,/Моніторинг увімкнено/);assert.match(r.message,/Заряджається/);
  let state=r.confirmed;
  r=telegramObservation(state,reading(now-90000,0,20),now);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(now-60000,0,30),now);assert.equal(r.message,null);assert.equal(r.state.stable,'holding');
- r=telegramObservation(r.state,reading(now-30000,0,350),now);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(now,0,350),now);assert.match(r.message,/Розряджається/);
+ r=telegramObservation(r.state,reading(now-30000,0,30),now);assert.match(r.message,/Тримає заряд/);assert.equal(r.confirmed.stable,'holding');
+ r=telegramObservation(r.confirmed,reading(now,0,350),now);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(now+30000,0,350),now+30000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(now+60000,0,350),now+60000);assert.match(r.message,/Розряджається/);
  assert.match(r.message,/350 W/);assert.equal(r.confirmed.stable,'discharging');
  assert.equal(telegramObservation(r.confirmed,reading(now+60000,0,350),now+60000).message,null);
  assert.equal(telegramObservation(r.confirmed,reading(now-300000,500,0),now).message,null);
@@ -215,7 +216,7 @@ test('Telegram scheduled entry is internal only, sends to configured chat and do
  globalThis.fetch=async(url,options)=>{
    calls++;assert.equal(url,'https://api.telegram.org/bottest-token/sendMessage');
    assert.equal(options.redirect,'manual');assert.equal(options.method,'POST');
-   assert.deepEqual(JSON.parse(options.body),{chat_id:'123',text:'test message'});
+   assert.deepEqual(JSON.parse(options.body),{chat_id:'123',text:'test message',parse_mode:'HTML'});
    return Response.json({ok:true});
  };
  assert.equal(await sendTelegram(env,'test message'),true);
@@ -241,4 +242,22 @@ test('Telegram cron reuses existing cached frame and commits confirmed state onl
  map.set('state',frame(now-60000));await tick();assert.equal(sends,1);
  await tick();assert.equal(sends,1);
  map.set('state',frame(now));await tick();assert.equal(sends,1);
+});
+
+
+test('Telegram cards are labeled as previews, have correct energy and mode-specific ETA',()=>{
+ const [charge,hold,discharge]=telegramPreviewCards();
+ for(const card of [charge,hold,discharge]){assert.match(card,/ТЕСТ · умовні дані/);assert.match(card,/8 192 Wh/);}
+ assert.match(charge,/Заряджається/);assert.match(charge,/До завершення: <b>2 год 25 хв/);
+ assert.match(hold,/Тримає заряд/);assert.doesNotMatch(hold,/Автономність|До завершення|До 100%/);
+ assert.match(discharge,/Розряджається/);assert.match(discharge,/2 466/);assert.match(discharge,/7 год 28 хв/);
+ assert.doesNotMatch(telegramCard('holding',{socPercent:80,inputW:0,outputW:0}),/ТЕСТ/);
+});
+test('Telegram preview batch sends three distinct cards once, persists progress, and is independent of live state',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123',TELEGRAM_PREVIEW_BATCH:'card-v1'};
+ const texts=[];globalThis.fetch=async(url,opts)=>{texts.push(JSON.parse(opts.body).text);return Response.json({ok:true});};
+ for(let i=0;i<5;i++)await new TelemetryGate({storage},env).telegramPreviews();
+ assert.deepEqual(texts,telegramPreviewCards());assert.equal(map.has('telegram-dacha-dp3-v1'),false);
 });

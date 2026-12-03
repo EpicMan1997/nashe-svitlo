@@ -214,6 +214,38 @@ function json(value,status=200,extra={}){return new Response(JSON.stringify(valu
 // Telegram is opt-in via both runtime secrets. Never expose the recipient or token.
 const TELEGRAM_KEY='telegram-dacha-dp3-v1', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
+const TELEGRAM_CONFIRM_MS=55000, DP3_CAPACITY_WH=8192;
+const TELEGRAM_PREVIEW_KEY='telegram-preview-card-v1';
+const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
+export function telegramCard(mode,r,{preview=false,startup=false}={}){
+  const pct=r.socPercent,wh=Math.round(DP3_CAPACITY_WH*pct/100);
+  const filled=Math.round(pct/10),bar='━'.repeat(filled)+'┄'.repeat(10-filled);
+  const labels={charging:'🟢 Заряджається',holding:'⚪ Тримає заряд',discharging:'🔴 Розряджається'};
+  const lines=[preview?'🧪 <b>ТЕСТ · умовні дані</b>':startup?'Моніторинг увімкнено':null,
+    '<b>Дача · DELTA Pro 3</b>','<b>'+labels[mode]+'</b>','',
+    '<b>'+fmtNumber(pct)+'%</b>  '+bar,
+    fmtNumber(wh)+' / 8 192 Wh','',
+    'Вхід: <b>'+fmtNumber(r.inputW)+' W</b>  ·  Вихід: <b>'+fmtNumber(r.outputW)+' W</b>'];
+  if(mode==='discharging'){
+    const max=DP3_CAPACITY_WH*pct/100/(r.outputW-r.inputW)*60;
+    const native=Number.isFinite(r.runtimeMinutes)&&r.runtimeMinutes>0&&r.runtimeMinutes<5939&&r.runtimeMinutes<=max*1.25+5;
+    const minutes=native?r.runtimeMinutes:Math.round(max*0.85/5)*5;
+    if(minutes>0)lines.push('Автономність: <b>'+(native?'':'≈ ')+fmtDuration(minutes)+'</b>');
+  }else if(mode==='charging'&&pct<100){
+    const native=Number.isFinite(r.chargeMinutes)&&r.chargeMinutes>=1&&r.chargeMinutes<5939;
+    const minutes=native?r.chargeMinutes:Math.ceil(DP3_CAPACITY_WH*(100-pct)/100/(r.inputW-r.outputW)*60);
+    if(minutes>0)lines.push((native?'До завершення: ':'До 100%: ')+'<b>'+(native?'':'≈ ')+fmtDuration(minutes)+'</b>');
+  }
+  return lines.filter(x=>x!==null).join('\n');
+}
+export function telegramPreviewCards(){
+  return [
+    telegramCard('charging',{socPercent:45,inputW:2400,outputW:320,chargeMinutes:145},{preview:true}),
+    telegramCard('holding',{socPercent:100,inputW:280,outputW:280},{preview:true}),
+    telegramCard('discharging',{socPercent:30.1,inputW:0,outputW:266,runtimeMinutes:448},{preview:true})
+  ];
+}
 export function telegramObservation(prior={},raw,now=Date.now()){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
   const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION);
@@ -229,13 +261,11 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null};
   const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=PRIVATE_AGE;
   const count=consecutive?Math.min(2,(prior.count??0)+1):1;
-  const state={...prior,lastAt:at,candidate:mode,candidateSource:source,count};
-  if(count<2)return {state,message:null};
-  const labels={charging:'🟢 Заряджається',discharging:'🔴 Розряджається',holding:'⚪ Підтримує заряд / малий потік'};
+  const since=consecutive?(prior.candidateSince??prior.lastAt):at;
+  const state={...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count};
+  if(count<2||at-since<TELEGRAM_CONFIRM_MS)return {state,message:null};
   const confirmed={...state,stable:mode,candidate:null,count:0};
-  if(prior.stable&&mode==='holding')return {state:confirmed,message:null};
-  const title=prior.stable?'Дача · DELTA Pro 3':'Моніторинг увімкнено · Дача · DELTA Pro 3';
-  const message=[title,labels[mode],'Заряд: '+r.socPercent+'%','Вхід: '+r.inputW+' W · Вихід: '+r.outputW+' W'].join('\n');
+  const message=telegramCard(mode,r,{startup:!prior.stable});
   return {state,message,confirmed};
 }
 export async function sendTelegram(env,message){
@@ -244,7 +274,7 @@ export async function sendTelegram(env,message){
   try{
     const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/sendMessage',{
       method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,
-      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message})
+      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message,parse_mode:'HTML'})
     });
     if(!res.ok)return false;
     return (await res.json())?.ok===true;
@@ -294,8 +324,21 @@ export class TelemetryGate {
     if(!this.inFlight){this.inFlight=this.refresh().finally(()=>{this.inFlight=null;});}
     return this.inFlight;
   }
+  async telegramPreviews(){
+    if(this.env.TELEGRAM_PREVIEW_BATCH!=='card-v1')return;
+    const cards=telegramPreviewCards();
+    let sent=await this.state.storage.get(TELEGRAM_PREVIEW_KEY)??0;
+    // Send at most one preview per scheduled invocation. Persist each success;
+    // a failed or interrupted batch resumes without resending confirmed previews.
+    if(sent>=cards.length)return;
+    if(await sendTelegram(this.env,cards[sent])){
+      await this.state.storage.put(TELEGRAM_PREVIEW_KEY,sent+1);
+      console.log('telegram preview delivered',sent+1);
+    }else console.log('telegram preview send failed',sent+1);
+  }
   async telegramTick(){
     if(!telegramEnabled(this.env))return {status:'disabled'};
+    await this.telegramPreviews();
     const s=await this.current();
     const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
     const raw=s.frame?.devices?.[TELEGRAM_STATION];
