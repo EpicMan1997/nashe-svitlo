@@ -217,6 +217,7 @@ const TELEGRAM_KEY='telegram-dacha-dp3-v2', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, TELEGRAM_MAX_GAP_MS=180000, DP3_CAPACITY_WH=8192;
 const TELEGRAM_STRONG_W=150, TELEGRAM_FAST_AGE_MS=90000, TELEGRAM_COOLDOWN_MS=120000, TELEGRAM_FLAP_WINDOW_MS=180000;
+const TELEGRAM_LOSS_MS=360000, TELEGRAM_RECOVERY_AGE_MS=120000;
 // Schmitt trigger: retain an active mode near its boundary; enter only on a
 // meaningful change. These are notification heuristics, not battery specifications.
 export function telegramMode(net,stable){
@@ -251,52 +252,93 @@ export function telegramCard(mode,r,{startup=false}={}){
   }
   return lines.filter(x=>x!==null).join('\n');
 }
-export function telegramObservation(prior={},raw,now=Date.now()){
+function telegramReading(raw,now,maxAge=null){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
-  // Private MQTT collects every 120 s, with a collection window and cron jitter.
-  // Keep the provider's freshness limits; a repeated sample never counts twice.
-  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION);
-  if(!COMPLETE(r)){
-    const state=prior.candidate?{...prior,candidate:null,count:0}:prior;
+  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION,maxAge);
+  return COMPLETE(r)?r:null;
+}
+export function telegramObservation(prior={},raw,now=Date.now()){
+  const r=telegramReading(raw,now);
+  if(!r){
+    const state=prior.candidate?{...prior,candidate:null,count:0,ready:false}:prior;
     return {state,message:null,reason:'missing_or_stale'};
   }
-  const at=Date.parse(r.updatedAt);
-  if(at<=(prior.lastAt??0))return {state:prior,message:null,reason:'same_or_older_sample'};
-  const net=r.inputW-r.outputW;
-  // Hysteresis prevents chatter around zero and the DP3 small-discharge threshold.
-  // Never infer mains availability from battery flow.
+  const at=Date.parse(r.updatedAt),source=r.source,net=r.inputW-r.outputW;
   const mode=telegramMode(net,prior.stable);
-  if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null,reason:'unchanged'};
+  const repeated=at===(prior.lastAt??0);
+  if(at<(prior.lastAt??0)||(repeated&&!(prior.ready&&prior.candidate===mode&&prior.candidateSource===source)))
+    return {state:prior,message:null,reason:'same_or_older_sample'};
+  if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0,ready:false},message:null,reason:'unchanged'};
   const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=TELEGRAM_MAX_GAP_MS;
-  const count=consecutive?Math.min(2,(prior.count??0)+1):1;
+  const count=repeated?prior.count:consecutive?Math.min(2,(prior.count??0)+1):1;
   const since=consecutive?(prior.candidateSince??prior.lastAt):at;
-  const state={...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count};
   const elapsed=now-(prior.lastSentAt??0);
-  // A strong, recent change can be sent on its first genuinely new sample.
-  // Initial baseline, holding, weak flow and rapid reversals require confirmation.
   const strong=mode!=='holding'&&Math.abs(net)>=TELEGRAM_STRONG_W;
-  const fast=Boolean(prior.stable)&&strong&&now-at<=TELEGRAM_FAST_AGE_MS&&elapsed>=TELEGRAM_FLAP_WINDOW_MS;
+  const fast=!repeated&&Boolean(prior.stable)&&strong&&now-at<=TELEGRAM_FAST_AGE_MS&&elapsed>=TELEGRAM_FLAP_WINDOW_MS;
   const confirmedBySamples=count>=2&&at-since>=TELEGRAM_CONFIRM_MS;
-  if(!fast&&!confirmedBySamples)return {state,message:null,reason:'confirming'};
+  // A confirmed candidate remains ready on the same reading if Telegram failed
+  // or cooldown has not elapsed. Re-reading it never increments the count.
+  const ready=Boolean(fast||confirmedBySamples||(consecutive&&prior.ready));
+  const state=repeated?prior:{...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count,ready};
+  if(!ready)return {state,message:null,reason:'confirming'};
   if(elapsed<TELEGRAM_COOLDOWN_MS)return {state,message:null,reason:'cooldown'};
-  // The wider candidate window is not permission to send an old cached card.
   if(now-at>180000)return {state,message:null,reason:'confirmation_sample_too_old'};
-  const confirmed={...state,stable:mode,candidate:null,count:0,lastSentAt:now};
-  const message=telegramCard(mode,r);
-  return {state,message,confirmed,reason:fast?'strong_transition':'confirmed'};
+  const confirmed={...state,stable:mode,candidate:null,count:0,ready:false,lastSentAt:now};
+  return {state,message:telegramCard(mode,r),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
 }
-export async function sendTelegram(env,message){
-  if(!telegramEnabled(env))return false;
+// Connectivity is a separate event, not an inferred battery or grid state.
+// No heartbeat spam: one warning per incident and one recovery with a real card.
+export function telegramDecision(prior={},raw,now=Date.now(),destination){
+  const r=telegramReading(raw,now);
+  const at=r?Date.parse(r.updatedAt):0;
+  const previousGood=prior.lastGoodAt??prior.lastAt??0;
+  const good=Math.max(previousGood,at);
+  let state=prior;
+  if(good>previousGood)state={...state,lastGoodAt:good};
+  if(!r){
+    if(!state.missingSince)state={...state,missingSince:good||now};
+    const since=state.missingSince;
+    if(!state.connectionLost&&now-since>=TELEGRAM_LOSS_MS){
+      const clean={...state,candidate:null,count:0,ready:false};
+      return {state:clean,message:'<b>DELTA Pro 3</b>\\n⚠️ <b>Немає зв’язку</b>\\nДані EcoFlow не оновлюються понад 6 хв.\\nСтан заряду невідомий.',
+        confirmed:{...clean,connectionLost:true,lastSentAt:now},reason:'connection_lost'};
+    }
+    return telegramObservation(state,null,now);
+  }
+  if(state.connectionLost){
+    // Do not recover on an older provider sample or a long-lived cached frame.
+    if(now-at>TELEGRAM_RECOVERY_AGE_MS||at<previousGood)
+      return {state,message:null,reason:'recovery_waiting_for_fresh_sample'};
+    const mode=telegramMode(r.inputW-r.outputW,state.stable);
+    const confirmed={...state,stable:mode,lastAt:at,lastGoodAt:at,missingSince:0,connectionLost:false,candidate:null,count:0,ready:false,lastSentAt:now};
+    return {state,message:'🟢 <b>Зв’язок відновлено</b>\\n\\n'+telegramCard(mode,r),confirmed,reason:'connection_restored'};
+  }
+  if(state.missingSince)state={...state,missingSince:0};
+  if(state.stable&&state.destination!==destination){
+    if(now-at>TELEGRAM_RECOVERY_AGE_MS)return {state,message:null,reason:'destination_waiting_for_fresh_sample'};
+    const mode=telegramMode(r.inputW-r.outputW,state.stable);
+    return {state,message:telegramCard(mode,r),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
+  }
+  return telegramObservation(state,r,now);
+}
+export async function sendTelegramResult(env,message){
+  if(!telegramEnabled(env))return {ok:false,kind:'disabled',retryMs:900000};
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
   try{
     const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/sendMessage',{
       method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,
       body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message,parse_mode:'HTML'})
     });
-    if(!res.ok)return false;
-    return (await res.json())?.ok===true;
-  }catch{return false;}finally{clearTimeout(timer);}
+    if(res.status===429){
+      let seconds=Number(res.headers.get('Retry-After'))||0;
+      try{const body=await res.json();seconds=Math.max(seconds,Number(body?.parameters?.retry_after)||0);}catch{}
+      return {ok:false,kind:'rate_limited',retryMs:Math.max(60000,seconds*1000)};
+    }
+    if(!res.ok)return {ok:false,kind:res.status>=400&&res.status<500?'rejected':'http_error',retryMs:res.status>=400&&res.status<500?900000:0};
+    return (await res.json())?.ok===true?{ok:true}:{ok:false,kind:'api_error',retryMs:0};
+  }catch{return {ok:false,kind:'network_or_timeout',retryMs:0};}finally{clearTimeout(timer);}
 }
+export async function sendTelegram(env,message){return (await sendTelegramResult(env,message)).ok;}
 export class TelemetryGate {
   constructor(state,env){this.state=state;this.env=env;this.inFlight=null;this.telegramInFlight=null;}
   async refresh(){
@@ -348,27 +390,27 @@ export class TelemetryGate {
     const raw=s.frame?.devices?.[TELEGRAM_STATION];
     const original=raw?.source==='private-mqtt'?s.privateFrame?.devices?.[TELEGRAM_STATION]:s.officialFrame?.devices?.[TELEGRAM_STATION];
     const genuine=original?.estimated===true?null:raw;
-    // The delivery baseline belongs to the recipient. A new private channel
-    // gets one actual current-state card even if the station has not changed.
-    // Never store or log the raw chat ID; the fingerprint is keyed by the bot token.
     const destination=await hmac(this.env.TELEGRAM_BOT_TOKEN.trim(),'nashe-svitlo/telegram-destination/v1:'+this.env.TELEGRAM_CHAT_ID.trim());
-    const changedDestination=Boolean(prior.stable)&&prior.destination!==destination;
-    let observation;
-    if(changedDestination){
-      const now=Date.now(),source=genuine?.source==='private-mqtt'?'private-mqtt':'official-api';
-      const fresh=genuine?.estimated===true?null:safeReading(genuine,source,now,TELEGRAM_STATION,120000);
-      if(COMPLETE(fresh)){
-        const mode=telegramMode(fresh.inputW-fresh.outputW,prior.stable);
-        observation={state:prior,message:telegramCard(mode,fresh),confirmed:{...prior,stable:mode,lastAt:Date.parse(fresh.updatedAt),candidate:null,count:0,lastSentAt:now},reason:'destination_sync'};
-      }else observation={state:prior,message:null,reason:'destination_waiting_for_fresh_sample'};
-    }else observation=telegramObservation(prior,genuine);
-    let next=observation.state,status='checked';
+    const now=Date.now();
+    const observation=telegramDecision(prior,genuine,now,destination);
+    let next=observation.state,status='checked',deliveryError=null;
     if(observation.message){
-      if(await sendTelegram(this.env,observation.message)){next={...observation.confirmed,destination};status='sent';}
-      else status='send_failed';
+      // Re-evaluate the latest genuine state every tick, never replay stale text.
+      if(prior.retryDestination===destination&&now<(prior.retryAt??0))status='retry_backoff';
+      else {
+        const result=await sendTelegramResult(this.env,observation.message);
+        if(result.ok){
+          next={...observation.confirmed,destination,retryAt:0,retryFailures:0,retryDestination:null};status='sent';
+        }else{
+          const failures=(prior.retryDestination===destination?(prior.retryFailures??0):0)+1;
+          next={...next,retryFailures:failures,retryDestination:destination,
+            retryAt:now+Math.max(result.retryMs??0,Math.min(900000,60000*2**Math.min(4,failures-1)))};
+          status='send_failed';deliveryError=result.kind;
+        }
+      }
     }
     if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
-    return {status,reason:observation.reason,readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
+    return {status,reason:observation.reason,deliveryError,connectionLost:next.connectionLost===true,retryPending:status==='retry_backoff'||status==='send_failed',readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
   }
   async fetch(request){
     if(new URL(request.url).pathname==='/telegram-tick'){
