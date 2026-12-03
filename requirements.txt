@@ -1,2 +1,10 @@
-requests>=2.31,<3
-beautifulsoup4>=4.12,<5
+# Exact versions from the successful refresh run 47146375412.
+# Keep transitive dependencies pinned as well; update deliberately after tests.
+requests==2.34.2
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+charset_normalizer==3.5.3
+idna==3.20
+soupsieve==4.1.4
+typing_extensions==4.16.0
+urllib3==2.8.0

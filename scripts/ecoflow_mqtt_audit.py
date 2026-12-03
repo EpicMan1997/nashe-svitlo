@@ -16,7 +16,7 @@ from collections import Counter
 
 from ecoflow_probe import (
     API, DEVICE_LIST, ProbeError, extract_devices,
-    request_api, safe_model, signed_headers
+    request_api, safe_model, signed_headers, urlopen
 )
 
 TOPIC_WAIT_SECONDS = 18
@@ -31,7 +31,7 @@ def certificate(access, secret, sn):
         method="GET"
     )
     try:
-        with urllib.request.urlopen(req, timeout=18) as response:
+        with urlopen(req, timeout=18) as response:
             payload = json.loads(response.read(100000))
     except Exception:
         return None, "certificate-request-failed"

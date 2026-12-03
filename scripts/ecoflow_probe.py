@@ -14,7 +14,7 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 API = "https://api-e.ecoflow.com"
 DEVICE_LIST = "/iot-open/sign/device/list"
@@ -36,6 +36,17 @@ MODELS = (
 
 class ProbeError(Exception):
     pass
+
+
+class RejectRedirect(HTTPRedirectHandler):
+    """Never forward signed EcoFlow headers or device IDs to a redirect target."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def urlopen(req, timeout=20):
+    # Local opener only: ordinary public schedule fetches keep their redirect behavior.
+    return build_opener(RejectRedirect()).open(req, timeout=timeout)
 
 
 def signed_headers(access_key, secret_key, query=None, *, nonce=None, timestamp=None):

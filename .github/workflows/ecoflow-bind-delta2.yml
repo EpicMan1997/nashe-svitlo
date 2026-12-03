@@ -1,9 +1,7 @@
 name: EcoFlow | one-time DELTA 2 location binding
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/ecoflow-bind-delta2.yml']
+  # Legacy one-time diagnostic: do not automatically run on maintenance edits.
 permissions:
   contents: write
 jobs:
@@ -11,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Match 98, 80, 92 percent and persist irreversible private-keyed identities
