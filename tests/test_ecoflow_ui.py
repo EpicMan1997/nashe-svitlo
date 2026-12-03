@@ -524,7 +524,7 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('макс. 5,5 кВт', HTML)
         self.assertIn('50 Гц · 1 фаза', HTML)
         self.assertIn('.eco-generator-cautions', CSS)
-        self.assertIn('промислову розетку 16 А (не Schuko)', JS)
+        self.assertIn('CEE 16 А (IEC 60309)', JS)
         self.assertIn('eco-power-separator', JS)
         self.assertNotIn('eco-power-group', JS)
         self.assertIn('.eco-generator-facts', CSS)

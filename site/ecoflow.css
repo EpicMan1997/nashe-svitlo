@@ -2642,3 +2642,24 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
   #scheduleLayout #display .metric-summary{margin-top:9px}
   #ecoflow.eco-shell{margin-top:9px}
 }
+
+/* v125: compact warning above the daily header; retain all four timeline lanes. */
+#scheduleLayout #display>.emergency-banner{margin:0 0 9px;padding:6px 9px;gap:6px 10px;justify-content:center;flex-wrap:wrap;border-left-width:3px}
+#scheduleLayout .emergency-primary{gap:6px;flex:0 1 auto}
+#scheduleLayout .emergency-symbol{width:21px;height:21px;flex-basis:21px;font-size:15px;border-radius:5px}
+#scheduleLayout .emergency-message{flex-direction:row;align-items:center;gap:3px 7px}
+#scheduleLayout .emergency-message strong{font-size:13px;line-height:1.3}
+#scheduleLayout .emergency-message>span{font-size:11px}
+#scheduleLayout .emergency-message>.site-help-button{width:20px;height:20px;margin:0}
+#scheduleLayout .emergency-secondary{flex-direction:row;gap:6px;align-items:center;width:auto}
+#scheduleLayout .emergency-link{padding:5px 7px}
+#scheduleLayout .status-stack>.status{padding:5px 10px}
+#scheduleLayout .status-stack>.power-now{padding:6px 10px}
+#scheduleLayout #display .metric-summary{margin-top:7px}
+#scheduleLayout>.schedule-card #display .graph{margin-top:4px}
+#scheduleLayout>.schedule-card{padding-top:12px;padding-bottom:12px}
+#scheduleLayout .history-inline .changes>summary{min-height:44px;padding:6px 0}
+#scheduleLayout .schedule-details summary{padding:10px 0;min-height:44px}
+#ecoflow.eco-shell{margin-top:8px}
+@media(min-width:850px){main>header .clock-view{flex-direction:row;gap:10px}main>nav.tabs{margin-top:8px;margin-bottom:8px}}
+@media(max-width:650px){#scheduleLayout #display>.emergency-banner{justify-content:flex-start}#scheduleLayout .emergency-primary{flex:1 1 100%}#scheduleLayout .emergency-secondary{margin-left:auto}}

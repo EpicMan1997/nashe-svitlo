@@ -512,11 +512,11 @@ test('station purpose labels remain location-specific for current and future tel
  const online=new Set(keys);
  const m=mount({summary:()=>({status:'live'}),statusFor:k=>online.has(k)?'live':'waiting',reading:k=>online.has(k)?{socPercent:50,inputW:0,outputW:10}:null,subscribe(){},start(){}});
  const html=()=>m.get('eco-devices').innerHTML;
- for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 Pro','Додатковий роутер + тепло'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
+ for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 &amp; MacBook','Додатковий роутер + тепло'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
  for(const [id,labels] of [['home',['Квартира']],['solovky',['Квартира','Роутер']],['naumenky',['Роутер і телевізор']]]){
   m.events['svitlo:location-change']({detail:{id}});
   for(const label of labels)assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
-  assert.doesNotMatch(html(),/Головний роутер|PlayStation 5 Pro/);
+  assert.doesNotMatch(html(),/Головний роутер|PlayStation 5 &amp; MacBook/);
  }
 });
 
@@ -572,8 +572,8 @@ test('single capacity-weighted charge bar and compact row grouping reflect the a
  const markup=m.get('eco-devices').innerHTML;
  assert.equal((markup.match(/eco-layout-wide/g)||[]).length,1);assert.equal((markup.match(/eco-layout-third/g)||[]).length,3);
  assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('Додатковий роутер + тепло'));
- assert.ok(markup.indexOf('Додатковий роутер + тепло')<markup.indexOf('PlayStation 5 Pro'));
- assert.ok(markup.indexOf('PlayStation 5 Pro')<markup.indexOf('Головний роутер'));
+ assert.ok(markup.indexOf('Додатковий роутер + тепло')<markup.indexOf('PlayStation 5 &amp; MacBook'));
+ assert.ok(markup.indexOf('PlayStation 5 &amp; MacBook')<markup.indexOf('Головний роутер'));
  assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер \+ тепло/);
  const bar=m.get('eco-location-charge-fill');
  assert.equal(bar.style.width,'91%');
@@ -940,9 +940,9 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('Додатковий роутер + тепло'));
  assert.equal((html.match(/class="eco-power-separator"/g)||[]).length,1);
  assert.doesNotMatch(html,/eco-power-group|>Локальні ДБЖ<|>Основне живлення будинку</);
- assert.match(html,/data-site-help="[^"]*Плановий ліміт заряду 80%/);
+ assert.match(html,/data-site-help="[^"]*AC заряджання до 2 900 W/);
  assert.match(html,/aria-label="Схема резервного живлення Дачі"/);
- assert.match(html,/data-site-help="[^"]*промислову розетку 16 А \(не Schuko\)/);
+ assert.match(html,/data-site-help="[^"]*CEE 16 А \(IEC 60309\)/);
  assert.equal(m.get('eco-location-summary').hidden,true);
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-power-separator|Схема резервного живлення Дачі/);

@@ -60,7 +60,7 @@
   const devicePurpose = Object.freeze({
     'dacha:dp3':'Живлення будинку',
     'dacha:d2':'Головний роутер',
-    'dacha:d3p':'PlayStation 5 Pro',
+    'dacha:d3p':'PlayStation 5 & MacBook',
     'dacha:r3pw':'Додатковий роутер + тепло',
     'home:po':'Квартира',
     'solovky:d2':'Квартира',
@@ -71,7 +71,7 @@
     const label=devicePurpose[activeEcoLocation+':'+d.id];
     if(!label)return '';
     const purpose='<span class="eco-device-purpose">'+textEscape(label)+'</span>';
-    if(activeEcoLocation==='dacha'&&d.id==='dp3')return '<span class="eco-purpose-help">'+purpose+helpButton('DELTA Pro 3 + батарея: основний резерв будинку, АВР встановлено, підключення через промислову розетку 16 А (не Schuko). Інші станції живляться від будинку та працюють як локальні ДБЖ. Плановий ліміт заряду 80%; їхній прогноз за графіком стосується роботи від власної батареї.','Схема резервного живлення Дачі')+'</span>';
+    if(activeEcoLocation==='dacha'&&d.id==='dp3')return '<span class="eco-purpose-help">'+purpose+helpButton('АВР · CEE 16 А (IEC 60309), 230 В. AC заряджання до 2 900 W. Вихід станції до 4 000 W; через 16 А лінію номінально до 3 680 W (фактичний тривалий ліміт залежить від захисту й кабелю).','Схема резервного живлення Дачі')+'</span>';
     return purpose;
   }
   const fmtSoc = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });

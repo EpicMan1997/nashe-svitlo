@@ -449,7 +449,7 @@ test('outage context includes separate charge deadline across midnight, rejects 
  assert.equal(ctx('dacha',n),null);
  r.payload.locations.dacha.days[r.payload.tomorrow_date].status='normal';
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
- assert.equal(ctx('dacha',n).nextStartMinutes,null);
+ assert.equal(ctx('dacha',n),null);
 });
 
 test('regional emergency is explicitly attributed and preserves conditional forecasts',async()=>{
@@ -471,4 +471,11 @@ test('regional emergency is explicitly attributed and preserves conditional fore
  assert.equal(ctx('dacha',{...n,h:19,m:7}).minutes,263);
  assert.equal(ctx('dacha',{...n,h:19,m:7}).current,true);
  assert.equal(ctx('dacha',{...n,h:10,m:0}).nextStartLabel,'18:30');
+});
+
+test('overnight outages join across midnight for all locations; unknown endpoints never promise restoration',async()=>{
+ const r=runDashboard(payload=>{for(const key of ['dacha','home','solovky','naumenky']){const loc=payload.locations[key];loc.days[payload.today_date]={status:'normal',outages:[['22:00','24:00']]};loc.days[payload.tomorrow_date]={status:'normal',outages:[['00:00','04:00'],['08:00','10:00']]};}});
+ await new Promise(setImmediate);const ctx=r.context.window.NasheSvitloOutageContext,n={iso:r.payload.today_date,h:23,m:0,s:0};
+ for(const key of ['dacha','home','solovky','naumenky']){assert.equal(ctx(key,n).minutes,300);assert.equal(ctx(key,{...n,h:21}).minutes,360);assert.equal(ctx(key,{...n,h:21}).nextStartLabel,'22:00');r.payload.locations[key].days[r.payload.tomorrow_date].status='unknown';assert.equal(ctx(key,n).minutes,null);}
+ r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();assert.equal(ctx('dacha',n),null);
 });
