@@ -89,6 +89,7 @@
       runtimeMinutes: number(raw.runtimeMinutes, 1, 10080),
       chargeMinutes: number(raw.chargeMinutes, 1, 5938),
       operation: VALID_OPERATIONS.has(raw.operation) ? raw.operation : 'unknown',
+      flowVersion: raw.flowVersion===1 ? 1 : null,
       estimated: raw.estimated === true,
       moduleSocPercent: null
     };

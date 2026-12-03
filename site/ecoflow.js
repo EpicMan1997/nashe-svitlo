@@ -124,6 +124,15 @@
         return {state:'discharging',inferred:true};
       return {state,inferred:false};
     }
+    if(key==='dacha:dp3'&&value.estimated!==true){
+      // Live DP3 mode is computed by the same gateway used by Telegram.
+      // The published fallback uses entry thresholds without hysteresis history.
+      if(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))return {state:'unknown',inferred:false};
+      const net=value.inputW-value.outputW;
+      const mode=value.flowVersion===1?state:net>=25?'charging':net< -HOUSE_TRICKLE_W?'discharging':'holding';
+      return {state:mode,inferred:false,houseTrickle:mode==='holding'&&net< -2,
+        zeroFlow:mode==='holding'&&value.inputW===0&&value.outputW===0};
+    }
     if(chargeMaintenance(key,value))return {state:'holding',inferred:false,maintenance:true};
     const prev=readSocBaseline(key),idleWatts=value.inputW===0&&value.outputW===0;
     // A drop during a preceding active load must not be mistaken for a new
@@ -147,8 +156,6 @@
     }
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){
       const net=value.inputW-value.outputW;
-      if(key==='dacha:dp3'&&net< -2&&net>=-HOUSE_TRICKLE_W&&value.estimated!==true)
-        return {state:'holding',inferred:false,houseTrickle:true};
       return {state:net>2?'charging':net< -2?'discharging':'holding',inferred:false};
     }
     return {state,inferred:false};

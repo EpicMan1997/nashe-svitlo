@@ -136,7 +136,7 @@ const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
 const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
 function safeReading(raw,source,now,key,maxAge=null){
- if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||(key==='dacha:dp3'&&raw.estimated===true))return null;
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
  if(!Number.isFinite(at)||at>now||now-at>age||!validNumber(raw.socPercent,'socPercent'))return null;
  const r={socPercent:raw.socPercent,updatedAt:new Date(at).toISOString(),source};
@@ -216,7 +216,7 @@ function json(value,status=200,extra={}){return new Response(JSON.stringify(valu
 const TELEGRAM_KEY='telegram-dacha-dp3-v2', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, TELEGRAM_MAX_GAP_MS=180000, DP3_CAPACITY_WH=8192;
-const TELEGRAM_STRONG_W=150, TELEGRAM_FAST_AGE_MS=90000, TELEGRAM_COOLDOWN_MS=120000, TELEGRAM_FLAP_WINDOW_MS=180000;
+const TELEGRAM_STRONG_W=150, TELEGRAM_FAST_AGE_MS=180000, TELEGRAM_COOLDOWN_MS=120000, TELEGRAM_FLAP_WINDOW_MS=180000;
 const TELEGRAM_LOSS_MS=360000, TELEGRAM_RECOVERY_AGE_MS=120000;
 // Schmitt trigger: retain an active mode near its boundary; enter only on a
 // meaningful change. These are notification heuristics, not battery specifications.
@@ -226,6 +226,30 @@ export function telegramMode(net,stable){
   if(stable==='charging'&&net>10)return 'charging';
   if(stable==='discharging'&&net< -30)return 'discharging';
   return 'holding';
+}
+// Shared observed DP3 state; independent of delivery success. Stored with
+// the existing cache, never a second upstream request or storage transaction.
+export function classifyDp3Frame(frame,previous,now=Date.now()){
+  const key='dacha:dp3',raw=frame?.devices?.[key];
+  const r=safeReading(raw,raw?.source==='private-mqtt'?'private-mqtt':'official-api',now,key);
+  const withReading=reading=>({...frame,devices:{...frame.devices,[key]:reading}});
+  const usable=previous&&Number.isFinite(previous.at)&&['charging','discharging','holding'].includes(previous.mode);
+  if(!COMPLETE(r)){
+    return {frame:raw?withReading({...raw,operation:'unknown',flowVersion:1}):frame,baseline:previous??null};
+  }
+  const at=Date.parse(r.updatedAt),net=r.inputW-r.outputW;
+  // Never roll back on a source switch or reclassify an identical sample.
+  if(usable&&at<=previous.at){
+    const cached=safeReading(previous.reading,previous.reading?.source==='private-mqtt'?'private-mqtt':'official-api',now,key);
+    if(COMPLETE(cached))return {frame:withReading({...cached,operation:previous.mode,flowVersion:1}),baseline:previous};
+    return {frame:withReading({...raw,operation:'unknown',flowVersion:1}),baseline:previous};
+  }
+  const mode=telegramMode(net,usable&&at-previous.at<=PRIVATE_AGE?previous.mode:null);
+  const reading={...r,operation:mode,flowVersion:1};
+  return {frame:withReading(reading),baseline:{at,mode,reading}};
+}
+function dp3Mode(r,stable){
+  return r.flowVersion===1?r.operation:telegramMode(r.inputW-r.outputW,stable);
 }
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
@@ -255,7 +279,12 @@ export function telegramCard(mode,r,{startup=false}={}){
 function telegramReading(raw,now,maxAge=null){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
   const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION,maxAge);
-  return COMPLETE(r)?r:null;
+  if(!COMPLETE(r))return null;
+  if(raw.flowVersion===1){
+    if(!['charging','discharging','holding'].includes(raw.operation))return null;
+    r.operation=raw.operation;r.flowVersion=1;
+  }
+  return r;
 }
 export function telegramObservation(prior={},raw,now=Date.now()){
   const r=telegramReading(raw,now);
@@ -264,7 +293,7 @@ export function telegramObservation(prior={},raw,now=Date.now()){
     return {state,message:null,reason:'missing_or_stale'};
   }
   const at=Date.parse(r.updatedAt),source=r.source,net=r.inputW-r.outputW;
-  const mode=telegramMode(net,prior.stable);
+  const mode=dp3Mode(r,prior.stable);
   const repeated=at===(prior.lastAt??0);
   if(at<(prior.lastAt??0)||(repeated&&!(prior.ready&&prior.candidate===mode&&prior.candidateSource===source)))
     return {state:prior,message:null,reason:'same_or_older_sample'};
@@ -308,7 +337,7 @@ export function telegramDecision(prior={},raw,now=Date.now(),destination){
     state={...state,lastGoodAt:Math.max(previousGood,at),missingSince:0,connectionLost:false};
   if(state.stable&&state.destination!==destination){
     if(now-at>TELEGRAM_RECOVERY_AGE_MS)return {state,message:null,reason:'destination_waiting_for_fresh_sample'};
-    const mode=telegramMode(r.inputW-r.outputW,state.stable);
+    const mode=dp3Mode(r,state.stable);
     return {state,message:telegramCard(mode,r),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
   }
   const observation=telegramObservation(state,r,now);
@@ -355,11 +384,12 @@ export class TelemetryGate {
         }catch(e){problem=problem??e.kind??'api_error';officialDelay=Math.min(MAX_MS,Math.max(MIN_MS*2,officialDelay*2));}
         officialNextAt=Date.now()+officialDelay;
       }
-      const frame=mergeSources(mqtt,official,Date.now());
+      const classified=classifyDp3Frame(mergeSources(mqtt,official,Date.now()),prior.dp3Flow,Date.now());
+      const frame=classified.frame;
       const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
-      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay};
+      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
       await this.state.storage.put('state',next);return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
@@ -368,7 +398,8 @@ export class TelemetryGate {
     try{const result=await collect(this.env);problem=result.problem;if(result.frame.connection==='ok'||!frame)frame=result.frame;else problem=problem??'no_readings';}
     catch(err){problem=err instanceof ApiError?err.kind:'api_error';}
     const delay=problem?Math.min(MAX_MS,Math.max(MIN_MS*2,(prior.delay??MIN_MS)*2)):MIN_MS;
-    const next={frame,problem,delay,nextAt:Date.now()+delay,transportVersion:2};
+    const classified=classifyDp3Frame(frame,prior.dp3Flow,Date.now());
+    const next={frame:classified.frame,problem,delay,nextAt:Date.now()+delay,transportVersion:2,dp3Flow:classified.baseline};
     await this.state.storage.put('state',next);
     return next;
   }
