@@ -246,17 +246,21 @@ test('Telegram cron reuses existing cached frame and commits confirmed state onl
 
 
 test('Telegram cards are labeled as previews, have correct energy and mode-specific ETA',()=>{
- const [charge,hold,discharge]=telegramPreviewCards();
- for(const card of [charge,hold,discharge]){assert.match(card,/ТЕСТ · умовні дані/);assert.match(card,/8 192 Wh/);}
- assert.match(charge,/Заряджається/);assert.match(charge,/До завершення: <b>2 год 25 хв/);
- assert.match(hold,/Тримає заряд/);assert.doesNotMatch(hold,/Автономність|До завершення|До 100%/);
- assert.match(discharge,/Розряджається/);assert.match(discharge,/2 466/);assert.match(discharge,/7 год 28 хв/);
- assert.doesNotMatch(telegramCard('holding',{socPercent:80,inputW:0,outputW:0}),/ТЕСТ/);
+ const previews=telegramPreviewCards();assert.equal(previews.length,1);
+ const [discharge]=previews;
+ const charge=telegramCard('charging',{socPercent:45,inputW:2400,outputW:320,chargeMinutes:145});
+ const hold=telegramCard('holding',{socPercent:100,inputW:280,outputW:280});
+ for(const card of [charge,hold,discharge]){assert.match(card,/<b>DELTA Pro 3<\/b>/);assert.doesNotMatch(card,/Дача ·/);assert.match(card,/8 192 Wh/);}
+ assert.match(charge,/Заряджається ⬆️/);assert.match(charge,/🟩{5}⬛{5}/u);assert.match(charge,/До завершення: <b>2 год 25 хв/);
+ assert.match(hold,/Тримає заряд ⏸️/);assert.match(hold,/🟦{10}/u);assert.doesNotMatch(hold,/Автономність|До завершення|До 100%/);
+ assert.match(discharge,/ТЕСТ · умовні дані/);assert.match(discharge,/Розряджається ⬇️/);assert.match(discharge,/🟥{3}⬛{7}/u);assert.match(discharge,/2 466/);assert.match(discharge,/7 год 28 хв/);
+ assert.doesNotMatch(charge+hold,/ТЕСТ/);
 });
-test('Telegram preview batch sends three distinct cards once, persists progress, and is independent of live state',async t=>{
+test('Telegram preview batch sends one discharge card once, persists progress, and is independent of live state',async t=>{
  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
  const map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
- const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123',TELEGRAM_PREVIEW_BATCH:'card-v1'};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123',TELEGRAM_PREVIEW_BATCH:'card-v2-discharge'};
+ map.set('telegram-preview-card-v1',3);
  const texts=[];globalThis.fetch=async(url,opts)=>{texts.push(JSON.parse(opts.body).text);return Response.json({ok:true});};
  for(let i=0;i<5;i++)await new TelemetryGate({storage},env).telegramPreviews();
  assert.deepEqual(texts,telegramPreviewCards());assert.equal(map.has('telegram-dacha-dp3-v1'),false);

@@ -7,7 +7,7 @@
   "keep_vars": true,
   "observability": {"logs": {"enabled": true, "invocation_logs": true}},
   "triggers": {"crons": ["* * * * *"]},
-  "vars": {"TELEGRAM_PREVIEW_BATCH": "card-v1"},
+  "vars": {"TELEGRAM_PREVIEW_BATCH": "card-v2-discharge"},
   "durable_objects": {
     "bindings": [
       {

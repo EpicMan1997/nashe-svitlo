@@ -215,15 +215,17 @@ function json(value,status=200,extra={}){return new Response(JSON.stringify(valu
 const TELEGRAM_KEY='telegram-dacha-dp3-v1', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, DP3_CAPACITY_WH=8192;
-const TELEGRAM_PREVIEW_KEY='telegram-preview-card-v1';
+const TELEGRAM_PREVIEW_KEY='telegram-preview-card-v2-discharge';
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
 export function telegramCard(mode,r,{preview=false,startup=false}={}){
   const pct=r.socPercent,wh=Math.round(DP3_CAPACITY_WH*pct/100);
-  const filled=Math.round(pct/10),bar='━'.repeat(filled)+'┄'.repeat(10-filled);
-  const labels={charging:'🟢 Заряджається',holding:'⚪ Тримає заряд',discharging:'🔴 Розряджається'};
+  const filled=Math.round(pct/10);
+  const colors={charging:'🟩',holding:'🟦',discharging:'🟥'};
+  const bar=colors[mode].repeat(filled)+'⬛'.repeat(10-filled);
+  const labels={charging:'🟢 Заряджається ⬆️',holding:'⚪ Тримає заряд ⏸️',discharging:'🔴 Розряджається ⬇️'};
   const lines=[preview?'🧪 <b>ТЕСТ · умовні дані</b>':startup?'Моніторинг увімкнено':null,
-    '<b>Дача · DELTA Pro 3</b>','<b>'+labels[mode]+'</b>','',
+    '<b>DELTA Pro 3</b>','<b>'+labels[mode]+'</b>','',
     '<b>'+fmtNumber(pct)+'%</b>  '+bar,
     fmtNumber(wh)+' / 8 192 Wh','',
     'Вхід: <b>'+fmtNumber(r.inputW)+' W</b>  ·  Вихід: <b>'+fmtNumber(r.outputW)+' W</b>'];
@@ -241,8 +243,6 @@ export function telegramCard(mode,r,{preview=false,startup=false}={}){
 }
 export function telegramPreviewCards(){
   return [
-    telegramCard('charging',{socPercent:45,inputW:2400,outputW:320,chargeMinutes:145},{preview:true}),
-    telegramCard('holding',{socPercent:100,inputW:280,outputW:280},{preview:true}),
     telegramCard('discharging',{socPercent:30.1,inputW:0,outputW:266,runtimeMinutes:448},{preview:true})
   ];
 }
@@ -325,7 +325,7 @@ export class TelemetryGate {
     return this.inFlight;
   }
   async telegramPreviews(){
-    if(this.env.TELEGRAM_PREVIEW_BATCH!=='card-v1')return;
+    if(this.env.TELEGRAM_PREVIEW_BATCH!=='card-v2-discharge')return;
     const cards=telegramPreviewCards();
     let sent=await this.state.storage.get(TELEGRAM_PREVIEW_KEY)??0;
     // Send at most one preview per scheduled invocation. Persist each success;
