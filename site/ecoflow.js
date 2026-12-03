@@ -61,7 +61,7 @@
     'dacha:dp3':'Живлення будинку',
     'dacha:d2':'Головний роутер',
     'dacha:d3p':'PlayStation 5 & MacBook',
-    'dacha:r3pw':'Додатковий роутер + тепло',
+    'dacha:r3pw':'Додатковий роутер',
     'home:po':'Квартира',
     'solovky:d2':'Квартира',
     'solovky:r2':'Роутер',
@@ -724,20 +724,16 @@
   // the shared accessible info popover. Layout never depends on forecast state.
   function compactForecast(d) {
     const capWh=d.capacityWh,pct=d.pct;
-    const note='Прогноз для роботи від власної батареї або за поточної потужності; станція живиться від будинку, тому графік мережі не гарантує її перемикання.';
     if(d.operation==='charging'){
       const forecast=chargeForecast(d,capWh,pct);
       if(!forecast)return '';
-      const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
-      const comp=chargeOutageComparison(forecast,outage);
       const label=forecast.native?'До завершення':'До '+forecast.target+'%';
-      const detail=[forecast.source,'Ціль прогнозу: '+forecast.target+'%.', (outage?.emergency?'Орієнтовно за графіком: ':'За графіком: ')+comp.value,comp.detail,note].filter(Boolean).join(' · ');
+      const detail=forecast.native?'Час за даними EcoFlow.':'Ціль: '+forecast.target+'%. Розрахунок за поточною потужністю.';
       return '<div class="eco-compact-forecast eco-compact-charge-forecast"><span>'+label+'</span><strong>'+numberLabel(d,'charge-time',forecast.minutes,'minutes','span','eco-charge-time',forecast.native?'provider':'estimate')+'</strong>'+helpButton(detail,'Прогноз заряджання '+d.name)+'</div>';
     }
     const runtime=runtimeReading(d,capWh,pct);
     if(!Number.isFinite(runtime.minutes))return '';
-    const comp=autonomyComparison(runtime);
-    const detail=[runtime.source,comp.color==='unknown'?comp.hint:(comp.emergency?'Орієнтовно за графіком: ':'За графіком: ')+comp.value,comp.future?'Якщо заряд не зміниться':'',comp.durationLabel?comp.durationLabel+': '+comp.duration:'',comp.marginLabel?comp.marginLabel+': '+comp.margin:'',note].filter(Boolean).join(' · ');
+    const detail=runtime.lowLoad?'Дані EcoFlow при малому навантаженні.':runtime.source==='Прогноз EcoFlow'?'Час за даними EcoFlow.':'Розрахунок за поточною потужністю.';
     return '<div class="eco-compact-forecast eco-compact-runtime"><span>'+(runtime.lowLoad?'Автономність · EcoFlow':'Автономність')+'</span>'+numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+helpButton(detail,'Прогноз автономності '+d.name)+'</div>';
   }
   function energyStats(d, capWh, pct) {
@@ -1180,7 +1176,7 @@
     root.dataset.location = id;
     const empty = place.devices.length === 0;
     $('eco-select-generator').hidden = id !== 'dacha';
-    $('eco-location-summary').hidden = empty || systems.length < 2 || id==='dacha';
+    $('eco-location-summary').hidden = empty || systems.length < 2;
     $('eco-overview-details').hidden = true;
     // Dacha has EcoFlow stations again; keep Generator as a separate selectable tab.
     if (!refreshOnly) selectBackupTab('ecoflow');

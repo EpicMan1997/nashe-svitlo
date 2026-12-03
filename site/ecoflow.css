@@ -2663,3 +2663,25 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 #ecoflow.eco-shell{margin-top:8px}
 @media(min-width:850px){main>header .clock-view{flex-direction:row;gap:10px}main>nav.tabs{margin-top:8px;margin-bottom:8px}}
 @media(max-width:650px){#scheduleLayout #display>.emergency-banner{justify-content:flex-start}#scheduleLayout .emergency-primary{flex:1 1 100%}#scheduleLayout .emergency-secondary{margin-left:auto}}
+
+/* v127: centered view menu, independent day tabs; publication is not an edit. */
+#dayTabs{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px}
+#dayTabs>.view-switch{grid-column:2;grid-row:1;position:relative;display:flex;justify-content:center;min-width:0}
+#dayTabs>button[data-tab="today"]{grid-column:1;grid-row:1}
+#dayTabs>button[data-tab="tomorrow"]{grid-column:3;grid-row:1}
+#dayTabs>button[hidden]{display:none!important}
+#dayTabs #viewMenuToggle{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:36px;padding:7px 12px;border:1px solid #4b6786;border-radius:12px;background:#203950;color:#e4efff;font:750 13px system-ui;cursor:pointer}
+#dayTabs #viewMenuToggle:focus-visible,#dayTabs .view-menu button:focus-visible{outline:2px solid #facc15;outline-offset:2px}
+#dayTabs #viewMenuToggle:hover,#dayTabs #viewMenuToggle[aria-expanded="true"]{background:#2b4b6a}
+#dayTabs .view-switch-arrow{width:8px;height:8px;border-right:2px solid #b9d2ed;border-bottom:2px solid #b9d2ed;transform:rotate(45deg);margin-top:-4px}
+#dayTabs #viewMenuToggle[aria-expanded="true"] .view-switch-arrow{transform:rotate(225deg);margin-top:4px}
+#dayTabs .view-menu{position:absolute;z-index:120;top:calc(100% + 5px);left:50%;transform:translateX(-50%);min-width:150px;padding:5px;background:#182b40;border:1px solid #456481;border-radius:10px;box-shadow:0 8px 22px #0005}
+#dayTabs .view-menu[hidden]{display:none!important}
+#dayTabs .view-menu button{display:block;width:100%;text-align:left;border:0;border-radius:7px;padding:9px 12px;background:transparent;color:#e4efff;font:650 13px system-ui;cursor:pointer}
+#dayTabs .view-menu button[aria-checked="true"],#dayTabs .view-menu button:hover{background:#284969;color:#fff}
+#dayTabs.statistics-view{margin-bottom:10px}
+.history-inline .change-item.change-first-publication{border-left-color:#819bb6;background:#162436}
+.change-first-publication .change-type{background:#29394c;color:#d2e3f4}
+.change-publication-note{font-size:11px;color:#a9bed0;margin:5px 0 7px}
+#eco-tab-generator .eco-generator-cautions{justify-content:flex-start}
+@media(max-width:420px){#dayTabs{gap:4px}#dayTabs #viewMenuToggle{padding:5px 8px;font-size:12px;gap:6px}#dayTabs>button[data-tab]{min-width:0;padding-inline:10px}}

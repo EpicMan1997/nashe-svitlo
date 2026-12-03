@@ -205,13 +205,13 @@ test('unverified zero-outage report never claims 24 hours of power',async()=>{
  await new Promise(setImmediate);
  const markup=r.node('display').innerHTML;
  assert.match(markup,/Попередньо: без планових відключень/);
- assert.match(markup,/не гарантія фактичної наявності світла/);
+ assert.doesNotMatch(markup,/не гарантія фактичної наявності світла/);
  assert.match(markup,/class="bar unknown "/);
  assert.doesNotMatch(markup,/class="metric-summary"/);
  assert.doesNotMatch(markup,/24 год/);
  assert.doesNotMatch(markup,/class="bar preliminary"/);
  assert.match(r.node('scheduleDetailsHost').innerHTML,/Очікуємо незалежне підтвердження/);
- assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
+ assert.equal(r.node('powerNowLabel').textContent,'Графік недоступний');
 });
 
 test('two-source confirmed zero outages still show full day without scheduled interruptions',async()=>{
@@ -312,11 +312,11 @@ test('power countdown is hidden for stale schedules and labeled as planned durin
  const tickAt={iso:r.payload.today_date,h:6,m:3,s:0};
  r.context.window.__testUpdateCurrentPower(tickAt);
  assert.equal(r.node('powerRemaining').textContent,'За планом ще 1 год 27 хв');
- assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
+ assert.equal(r.node('powerNowLabel').textContent,'За планом: зі світлом');
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
  await r.timers.find(x=>x.ms===15000).fn();
  r.context.window.__testUpdateCurrentPower(tickAt);
- assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
+ assert.equal(r.node('powerNowLabel').textContent,'Графік недоступний');
  assert.equal(r.node('powerRemaining').hidden,true);
  assert.equal(r.node('powerRemaining').textContent,'');
 });
@@ -462,7 +462,7 @@ test('regional emergency is explicitly attributed and preserves conditional fore
  assert.match(r.node('display').innerHTML,/Вишгородський район/);
  assert.match(r.node('display').innerHTML,/Київщина.info · GPV · Карта світла/);
  assert.match(r.node('display').innerHTML,/status suspended/);
- assert.equal(r.node('powerNowLabel').textContent,'Зараз: невідомо');
+ assert.match(r.node('powerNowLabel').textContent,/^За планом: (без світла|зі світлом)$/);
  const ctx=r.context.window.NasheSvitloOutageContext;
  const n={iso:r.payload.today_date,h:16,m:14,s:0};
  assert.equal(ctx('dacha',n).emergency,true);
@@ -478,4 +478,18 @@ test('overnight outages join across midnight for all locations; unknown endpoint
  await new Promise(setImmediate);const ctx=r.context.window.NasheSvitloOutageContext,n={iso:r.payload.today_date,h:23,m:0,s:0};
  for(const key of ['dacha','home','solovky','naumenky']){assert.equal(ctx(key,n).minutes,300);assert.equal(ctx(key,{...n,h:21}).minutes,360);assert.equal(ctx(key,{...n,h:21}).nextStartLabel,'22:00');r.payload.locations[key].days[r.payload.tomorrow_date].status='unknown';assert.equal(ctx(key,n).minutes,null);}
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();assert.equal(ctx('dacha',n),null);
+});
+
+test('initial publication is distinct from edits and retained after a later edit',async()=>{
+ const r=runDashboard(p=>{const date=p.today_date;p.locations.dacha.logs=[{date,kind:'published',at:date+'T01:00:00Z',after:[['07:30','10:00']]}];});
+ await new Promise(setImmediate);
+ assert.equal(r.node('changeDailyCount').textContent,'0');
+ assert.match(r.node('latest').innerHTML,/change-first-publication/);
+ assert.match(r.node('latest').innerHTML,/Перша публікація/);
+ const date=r.payload.today_date;
+ r.payload.locations.dacha.logs.unshift({date,kind:'changed',at:date+'T02:00:00Z',before:[['07:30','10:00']],after:[['07:30','11:00']]});
+ await r.timers.find(x=>x.ms===15000).fn();
+ assert.equal(r.node('changeDailyCount').textContent,'1');
+ assert.match(r.node('latest').innerHTML,/change-edited/);
+ assert.match(r.node('latest').innerHTML,/Перша публікація/);
 });

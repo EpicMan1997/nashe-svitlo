@@ -115,7 +115,7 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("status==='preliminary'&&!buildingPlan?'preliminary'", HTML)
         self.assertIn("За графіком будинку", HTML)
         self.assertIn("Попередньо: без планових відключень", HTML)
-        self.assertIn("не гарантія фактичної наявності світла", HTML)
+        self.assertNotIn("не гарантія фактичної наявності світла", HTML)
         self.assertIn(".schedule-unconfirmed-zero", HTML)
 
     def test_tomorrow_indicator_is_location_scoped(self):
@@ -214,8 +214,8 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("role=\"alert", HTML)
         self.assertIn("Екстрені відключення в регіоні", HTML)
         self.assertIn("Екстрені відключення", HTML)
-        self.assertIn("Графік може не діяти. Прогнози за опублікованим графіком орієнтовні.", HTML)
-        self.assertIn("Фактичний стан за адресою невідомий.", HTML)
+        self.assertIn("Графік може не діяти. Прогнози орієнтовні.", HTML)
+        self.assertNotIn("Фактичний стан за адресою невідомий.", HTML)
         self.assertIn("class=\"emergency-primary", HTML)
         self.assertIn("class=\"emergency-secondary", HTML)
         self.assertIn("class=\"emergency-link", HTML)
@@ -223,7 +223,7 @@ class VisualStatusContract(unittest.TestCase):
         self.assertNotIn("Погодинний графік нижче збережено для орієнтиру, але", HTML)
         self.assertNotIn("ДТЕК повідомив про екстрені обмеження у вашому регіоні.", HTML)
         self.assertIn("emergencyOn?'Плановий графік'", HTML)
-        self.assertIn("const nextLabel=!canPredict||emergencyOn?'Зараз: невідомо'", HTML)
+        self.assertIn("const nextLabel=!canPredict?'Графік недоступний'", HTML)
         self.assertIn("За планом: зі світлом", HTML)
         self.assertIn("За планом ще ", HTML)
         self.assertIn("'<div class=\"graph\"><div class=\"bar", HTML)

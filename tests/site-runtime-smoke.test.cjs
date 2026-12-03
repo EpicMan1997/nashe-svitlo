@@ -513,7 +513,7 @@ test('station purpose labels remain location-specific for current and future tel
  const online=new Set(keys);
  const m=mount({summary:()=>({status:'live'}),statusFor:k=>online.has(k)?'live':'waiting',reading:k=>online.has(k)?{socPercent:50,inputW:0,outputW:10}:null,subscribe(){},start(){}});
  const html=()=>m.get('eco-devices').innerHTML;
- for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 &amp; MacBook','Додатковий роутер + тепло'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
+ for(const label of ['Живлення будинку','Головний роутер','PlayStation 5 &amp; MacBook','Додатковий роутер'])assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
  for(const [id,labels] of [['home',['Квартира']],['solovky',['Квартира','Роутер']],['naumenky',['Роутер і телевізор']]]){
   m.events['svitlo:location-change']({detail:{id}});
   for(const label of labels)assert.ok(html().includes('class="eco-device-purpose">'+label+'</span>'),label);
@@ -572,10 +572,10 @@ test('single capacity-weighted charge bar and compact row grouping reflect the a
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
  const markup=m.get('eco-devices').innerHTML;
  assert.equal((markup.match(/eco-layout-wide/g)||[]).length,1);assert.equal((markup.match(/eco-layout-third/g)||[]).length,3);
- assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('Додатковий роутер + тепло'));
- assert.ok(markup.indexOf('Додатковий роутер + тепло')<markup.indexOf('PlayStation 5 &amp; MacBook'));
+ assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('Додатковий роутер'));
+ assert.ok(markup.indexOf('Додатковий роутер')<markup.indexOf('PlayStation 5 &amp; MacBook'));
  assert.ok(markup.indexOf('PlayStation 5 &amp; MacBook')<markup.indexOf('Головний роутер'));
- assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер \+ тепло/);
+ assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер/);
  const bar=m.get('eco-location-charge-fill');
  assert.equal(bar.style.width,'91%');
  assert.equal(bar.innerHTML,'');
@@ -844,7 +844,7 @@ test('charge deadline uses time until outage, not its duration, and honors confi
  const html=()=>m.get('eco-devices').innerHTML;
  assert.match(html(),/Встигне до 22:00<\/strong><small class="eco-outage-detail">Запас: 46 хв/);
  assert.match(html(),/До 80%/);
- assert.match(html(),/Ціль прогнозу: 80%/);
+ assert.match(html(),/Ціль: 80%/);
  context={minutes:120,current:false,nextStartMinutes:114,nextStartLabel:'20:29'};
  m.events['svitlo:outage-update']({});
  assert.match(html(),/Не встигне до 20:29<\/strong><small class="eco-outage-detail">Бракує: 45 хв/);
@@ -868,11 +868,11 @@ test('emergency preserves charge and discharge comparisons and labels them condi
  assert.match(html(),/Орієнтовно за графіком<\/span><strong>Вистачить/);
  assert.match(html(),/До світла за планом: 4 год 23 хв/);
  assert.match(html(),/Запас: 5 год 41 хв/);
- assert.match(html(),/Встигне до 05:07 завтра/);
- assert.match(html(),/data-site-help="[^"]*Орієнтовно за графіком: Встигне до 05:07 завтра/);
+ assert.match(html(),/eco-compact-charge-forecast/);
+ assert.doesNotMatch(html(),/data-site-help="[^"]*Орієнтовно за графіком: Встигне до 05:07 завтра/);
  context={minutes:263,current:false,nextStartMinutes:30,nextStartLabel:'19:37',emergency:true};
  m.events['svitlo:outage-update']({});
- assert.match(html(),/Не встигне до 19:37/);
+ assert.doesNotMatch(html(),/Не встигне до 19:37/);
  context={...context,emergency:false};
  m.events['svitlo:outage-update']({});
  assert.doesNotMatch(html(),/data-site-help="[^"]*Орієнтовно за графіком: Не встигне до 19:37/);
@@ -888,7 +888,7 @@ test('portable stations share SOC structure, forecast tiles and omit approximati
  assert.match(html,/Залишок: [\s\S]*3[\s\u00a0\u202f]760/);
  assert.match(html,/Залишок: [\s\S]*177/);
  assert.match(html,/Вистачить/);
- assert.match(html,/Не вистачить/);
+ assert.doesNotMatch(html,/Не вистачить/);
  assert.doesNotMatch(html,/≈/);
 });
 
@@ -918,10 +918,10 @@ test('zero external watts have neutral holding label without ETA; future low-loa
  assert.match(html(),/Підтримує заряд/);assert.doesNotMatch(html(),/Автономність|Не вистачить/);
  readings['dacha:r3pw']={socPercent:3,inputW:0,outputW:0,runtimeMinutes:52,updatedMs:now};refresh();
  assert.match(html(),/Низьке навантаження/);assert.match(html(),/Автономність · EcoFlow/);
- assert.match(html(),/52 хв/);assert.match(html(),/Якщо заряд не зміниться/);assert.match(html(),/Наступне відключення: 4 год/);
- assert.match(html(),/Бракує: 3 год 8 хв/);assert.equal((html().match(/>Підтримує заряд/g)||[]).length,1);
+ assert.match(html(),/52 хв/);assert.doesNotMatch(html(),/Якщо заряд не зміниться|Наступне відключення: 4 год/);
+ assert.doesNotMatch(html(),/Бракує: 3 год 8 хв/);assert.equal((html().match(/>Підтримує заряд/g)||[]).length,1);
  context={minutes:40,current:true};m.events['svitlo:outage-update']({});
- assert.match(html(),/Вистачить/);assert.doesNotMatch(html(),/Якщо заряд не зміниться/);
+ assert.doesNotMatch(html(),/Вистачить|Якщо заряд не зміниться/);
  readings['dacha:r3pw']={socPercent:3,inputW:100,outputW:0,updatedMs:now+1000};refresh();
  assert.match(html(),/Заряджається/);assert.doesNotMatch(html(),/Низьке навантаження/);
 });
@@ -938,13 +938,13 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
  const html=m.get('eco-devices').innerHTML;
  assert.ok(html.indexOf('Живлення будинку')<html.indexOf('class="eco-power-separator"'));
- assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('Додатковий роутер + тепло'));
+ assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('Додатковий роутер'));
  assert.equal((html.match(/class="eco-power-separator"/g)||[]).length,1);
  assert.doesNotMatch(html,/eco-power-group|>Локальні ДБЖ<|>Основне живлення будинку</);
  assert.match(html,/data-site-help="[^"]*AC заряджання до 2 900 W/);
  assert.match(html,/aria-label="Схема резервного живлення Дачі"/);
  assert.match(html,/data-site-help="[^"]*CEE 16 А \(IEC 60309\)/);
- assert.equal(m.get('eco-location-summary').hidden,true);
+ assert.equal(m.get('eco-location-summary').hidden,false);
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-power-separator|Схема резервного живлення Дачі/);
 });
@@ -961,7 +961,7 @@ test('Dacha secondary layout stays three compact cards across charge, discharge 
  let refresh;const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:240,current:false,nextStartMinutes:100,nextStartLabel:'22:00'}));
  const html=()=>m.get('eco-devices').innerHTML;
  const check=()=>{const cards=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/g)||[];assert.equal(cards.length,3);for(const c of cards){assert.match(c,/eco-layout-third/);assert.doesNotMatch(c,/eco-layout-wide|eco-layout-half|eco-device-stat eco-autonomy|eco-device-stat eco-charge-forecast/);assert.match(c,/Вхід/);assert.match(c,/Вихід/);}return cards;};
- const [river,d3,d2]=check();assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="[^"]*Встигне до 22:00[^"]*Запас: 55 хв/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="[^"]*Не вистачить[^"]*Бракує: 2 год 10 хв/);assert.doesNotMatch(d2,/eco-compact-forecast/);
+ const [river,d3,d2]=check();assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="Час за даними EcoFlow\."/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="Час за даними EcoFlow\."/);assert.doesNotMatch(river+d3,/Встигне|Не вистачить|Запас:|Бракує:/);assert.doesNotMatch(d2,/eco-compact-forecast/);
  readings['dacha:r3pw']={socPercent:80,inputW:10,outputW:10};readings['dacha:d2']={socPercent:70,inputW:0,outputW:60};refresh();check();
  assert.equal((html().match(/eco-layout-wide/g)||[]).length,1);
 });
