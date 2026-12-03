@@ -331,3 +331,27 @@ test('Strong stale sample does not bypass confirmation',()=>{
  const t=Date.now(),r=telegramObservation({stable:'holding'}, {socPercent:50,inputW:1000,outputW:0,updatedAt:new Date(t-91000).toISOString(),source:'private-mqtt'},t);
  assert.equal(r.message,null);assert.equal(r.reason,'confirming');
 });
+
+
+test('Changing Telegram recipient sends one fresh real card even when the state has not changed',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const now=Date.now(),map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v);}};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'};
+ const gate=new TelemetryGate({storage},env),tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
+ const frame=at=>({nextAt:now+60000,frame:{devices:{'dacha:dp3':{socPercent:42,inputW:1492,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'}}}});
+ const messages=[];let fail=false;
+ globalThis.fetch=async(url,opts)=>{messages.push(JSON.parse(opts.body));return Response.json({ok:!fail});};
+ map.set('state',frame(now-90000));await tick();
+ map.set('state',frame(now-30000));await tick();assert.equal(messages.length,1);
+ await tick();assert.equal(messages.length,1);
+ env.TELEGRAM_CHAT_ID='-1001234567890';
+ map.set('state',frame(now-121000));await tick();assert.equal(messages.length,1);
+ map.set('state',frame(now));fail=true;assert.equal((await tick()).status,502);
+ fail=false;const result=await (await tick()).json();assert.equal(result.reason,'destination_sync');
+ assert.equal(messages.length,3);assert.equal(messages[2].chat_id,env.TELEGRAM_CHAT_ID);
+ assert.match(messages[2].text,/Заряджається/);assert.match(messages[2].text,/42%/);
+ assert.doesNotMatch(messages[2].text,/ТЕСТ|умовні дані/);
+ const saved=map.get('telegram-dacha-dp3-v2');assert.match(saved.destination,/^[a-f0-9]{64}$/);
+ assert.doesNotMatch(JSON.stringify(saved),/-1001234567890/);
+ await tick();assert.equal(messages.length,3);
+});

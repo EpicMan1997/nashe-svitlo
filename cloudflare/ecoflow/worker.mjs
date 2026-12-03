@@ -347,10 +347,24 @@ export class TelemetryGate {
     const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
     const raw=s.frame?.devices?.[TELEGRAM_STATION];
     const original=raw?.source==='private-mqtt'?s.privateFrame?.devices?.[TELEGRAM_STATION]:s.officialFrame?.devices?.[TELEGRAM_STATION];
-    const observation=telegramObservation(prior,original?.estimated===true?null:raw);
+    const genuine=original?.estimated===true?null:raw;
+    // The delivery baseline belongs to the recipient. A new private channel
+    // gets one actual current-state card even if the station has not changed.
+    // Never store or log the raw chat ID; the fingerprint is keyed by the bot token.
+    const destination=await hmac(this.env.TELEGRAM_BOT_TOKEN.trim(),'nashe-svitlo/telegram-destination/v1:'+this.env.TELEGRAM_CHAT_ID.trim());
+    const changedDestination=Boolean(prior.stable)&&prior.destination!==destination;
+    let observation;
+    if(changedDestination){
+      const now=Date.now(),source=genuine?.source==='private-mqtt'?'private-mqtt':'official-api';
+      const fresh=genuine?.estimated===true?null:safeReading(genuine,source,now,TELEGRAM_STATION,120000);
+      if(COMPLETE(fresh)){
+        const mode=telegramMode(fresh.inputW-fresh.outputW,prior.stable);
+        observation={state:prior,message:telegramCard(mode,fresh),confirmed:{...prior,stable:mode,lastAt:Date.parse(fresh.updatedAt),candidate:null,count:0,lastSentAt:now},reason:'destination_sync'};
+      }else observation={state:prior,message:null,reason:'destination_waiting_for_fresh_sample'};
+    }else observation=telegramObservation(prior,genuine);
     let next=observation.state,status='checked';
     if(observation.message){
-      if(await sendTelegram(this.env,observation.message)){next=observation.confirmed;status='sent';}
+      if(await sendTelegram(this.env,observation.message)){next={...observation.confirmed,destination};status='sent';}
       else status='send_failed';
     }
     if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
