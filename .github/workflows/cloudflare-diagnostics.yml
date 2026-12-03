@@ -119,6 +119,50 @@ jobs:
               required = {'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'PRIVATE_MQTT_TOKEN',
                           'TELEMETRY'} if worker == 'nashe-svitlo-ecoflow' else {'TELEMETRY_KV'}
               print(f'CF_AUDIT worker={worker} settings={st} expected_bindings_present={required.issubset(names)}')
+          # Diagnose Telegram decisions without exposing event text, payloads,
+          # identifiers, timestamps or telemetry. Only finite enum counts.
+          from collections import Counter
+          end = int(time.time()*1000)
+          allowed = {
+              'status': {'checked','sent','send_failed','retry_backoff','disabled'},
+              'reason': {'missing_or_stale','same_or_older_sample','older_sample','unchanged',
+                         'confirming','cooldown','confirmation_sample_too_old','confirmed',
+                         'confirmed_retry','strong_transition','destination_sync',
+                         'destination_waiting_for_fresh_sample','connection_lost_silent',
+                         'connection_restored_silent','recovery_waiting_for_fresh_sample',
+                         'connection_lost','connection_restored'},
+              'deliveryError': {'network_or_timeout','rate_limited','rejected','http_error','api_error','disabled'}
+          }
+          st, obj = request('/workers/observability/telemetry/query', {
+              'queryId': 'nashe-svitlo-telegram-diagnostics', 'dry': True,
+              'view': 'events', 'timeframe': {'from':end-2700000,'to':end},
+              'limit': 100, 'parameters': {'datasets':['cloudflare-workers'],
+                  'filterCombination':'and','filters':[
+                      {'key':'$metadata.service','operation':'eq','type':'string','value':'nashe-svitlo-ecoflow'},
+                      {'key':'$metadata.message','operation':'includes','type':'string','value':'telegram cron'}]}})
+          counts = {key:Counter() for key in allowed}
+          ages=Counter()
+          def walk(v, depth=0):
+              if depth>12:return
+              if isinstance(v,dict):
+                  if 'reason' in v and 'status' in v:
+                      for k, choices in allowed.items():
+                          val=v.get(k)
+                          if isinstance(val,str) and val in choices:counts[k][val]+=1
+                      age=v.get('readingAgeSeconds')
+                      if type(age) in (int,float):
+                          ages['fresh_le_90' if age<=90 else '91_to_180' if age<=180 else 'over_180']+=1
+                  for item in v.values():walk(item,depth+1)
+              elif isinstance(v,list):
+                  for item in v:walk(item,depth+1)
+              elif isinstance(v,str) and len(v)<4000:
+                  # Some console implementations serialize the structured object.
+                  start=v.find('{')
+                  if start>=0:
+                      try:walk(json.loads(v[start:]),depth+1)
+                      except (ValueError,TypeError):pass
+          if isinstance(obj,dict):walk(obj.get('events'))
+          print('CF_TELEGRAM query='+st+' counts='+json.dumps({k:dict(v) for k,v in counts.items()},sort_keys=True)+' ages='+json.dumps(dict(ages),sort_keys=True))
           print('CF_DIAG metadata_checks=' + ('attention' if failed else 'passed'))
           raise SystemExit(1 if failed else 0)
           PY
