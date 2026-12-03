@@ -12,7 +12,7 @@ jobs:
   diagnostics:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Read-only diagnostic probe
         env:
@@ -84,6 +84,41 @@ jobs:
                       'calculations': [{'operator': 'count', 'alias': 'events'}]}
               })
               print(f'CF_DIAG worker={worker} observability={qstatus}')
+              # Read only aggregate counts; never print event bodies or group values.
+              # An empty aggregate is distinguished from a failed/unknown query.
+              def aggregate(label, filters):
+                  st, obj = request('/workers/observability/telemetry/query', {
+                      'queryId': 'nashe-svitlo-audit-' + worker + '-' + label,
+                      'dry': True, 'view': 'calculations', 'chart': False,
+                      'timeframe': {'from': end - 3600000, 'to': end},
+                      'parameters': {'datasets': ['cloudflare-workers'],
+                          'filterCombination': 'and',
+                          'filters': [{'key': '$metadata.service', 'operation': 'eq',
+                                       'type': 'string', 'value': worker}] + filters,
+                          'calculations': [{'operator': 'count', 'alias': 'events'}]}
+                  })
+                  values = []
+                  if isinstance(obj, dict):
+                      for calc in obj.get('calculations') or []:
+                          if isinstance(calc, dict):
+                              for item in calc.get('aggregates') or []:
+                                  if isinstance(item, dict) and type(item.get('value')) in (int, float):
+                                      values.append(item['value'])
+                  count = str(round(sum(values))) if values else 'no_aggregate'
+                  print(f'CF_AUDIT worker={worker} last_hour_{label}={count} query={st}')
+              aggregate('events', [])
+              aggregate('scheduled', [{'key': '$workers.eventType', 'operation': 'eq',
+                                       'type': 'string', 'value': 'scheduled'}])
+              aggregate('errors', [{'key': '$metadata.level', 'operation': 'eq',
+                                    'type': 'string', 'value': 'error'}])
+              # Check the existence of the relevant runtime secret bindings only.
+              # Do not print settings or binding values.
+              st, settings = request(root + '/settings')
+              names = {b.get('name') for b in (settings or {}).get('bindings', [])
+                       if isinstance(b, dict)} if isinstance(settings, dict) else set()
+              required = {'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'PRIVATE_MQTT_TOKEN',
+                          'TELEMETRY'} if worker == 'nashe-svitlo-ecoflow' else {'TELEMETRY_KV'}
+              print(f'CF_AUDIT worker={worker} settings={st} expected_bindings_present={required.issubset(names)}')
           print('CF_DIAG metadata_checks=' + ('attention' if failed else 'passed'))
           raise SystemExit(1 if failed else 0)
           PY
