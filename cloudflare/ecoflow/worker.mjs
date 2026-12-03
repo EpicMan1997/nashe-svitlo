@@ -216,6 +216,16 @@ function json(value,status=200,extra={}){return new Response(JSON.stringify(valu
 const TELEGRAM_KEY='telegram-dacha-dp3-v2', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, TELEGRAM_MAX_GAP_MS=180000, DP3_CAPACITY_WH=8192;
+const TELEGRAM_STRONG_W=150, TELEGRAM_FAST_AGE_MS=90000, TELEGRAM_COOLDOWN_MS=120000, TELEGRAM_FLAP_WINDOW_MS=180000;
+// Schmitt trigger: retain an active mode near its boundary; enter only on a
+// meaningful change. These are notification heuristics, not battery specifications.
+export function telegramMode(net,stable){
+  if(net>=25)return 'charging';
+  if(net< -50)return 'discharging';
+  if(stable==='charging'&&net>10)return 'charging';
+  if(stable==='discharging'&&net< -30)return 'discharging';
+  return 'holding';
+}
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
 export function telegramCard(mode,r,{startup=false}={}){
@@ -253,19 +263,27 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   const at=Date.parse(r.updatedAt);
   if(at<=(prior.lastAt??0))return {state:prior,message:null,reason:'same_or_older_sample'};
   const net=r.inputW-r.outputW;
-  // Same DP3 small-discharge threshold as the site; never infer mains from battery flow.
-  const mode=net>2?'charging':net< -50?'discharging':'holding';
+  // Hysteresis prevents chatter around zero and the DP3 small-discharge threshold.
+  // Never infer mains availability from battery flow.
+  const mode=telegramMode(net,prior.stable);
   if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null,reason:'unchanged'};
   const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=TELEGRAM_MAX_GAP_MS;
   const count=consecutive?Math.min(2,(prior.count??0)+1):1;
   const since=consecutive?(prior.candidateSince??prior.lastAt):at;
   const state={...prior,lastAt:at,candidate:mode,candidateSource:source,candidateSince:since,count};
-  if(count<2||at-since<TELEGRAM_CONFIRM_MS)return {state,message:null,reason:'confirming'};
+  const elapsed=now-(prior.lastSentAt??0);
+  // A strong, recent change can be sent on its first genuinely new sample.
+  // Initial baseline, holding, weak flow and rapid reversals require confirmation.
+  const strong=mode!=='holding'&&Math.abs(net)>=TELEGRAM_STRONG_W;
+  const fast=Boolean(prior.stable)&&strong&&now-at<=TELEGRAM_FAST_AGE_MS&&elapsed>=TELEGRAM_FLAP_WINDOW_MS;
+  const confirmedBySamples=count>=2&&at-since>=TELEGRAM_CONFIRM_MS;
+  if(!fast&&!confirmedBySamples)return {state,message:null,reason:'confirming'};
+  if(elapsed<TELEGRAM_COOLDOWN_MS)return {state,message:null,reason:'cooldown'};
   // The wider candidate window is not permission to send an old cached card.
   if(now-at>180000)return {state,message:null,reason:'confirmation_sample_too_old'};
-  const confirmed={...state,stable:mode,candidate:null,count:0};
+  const confirmed={...state,stable:mode,candidate:null,count:0,lastSentAt:now};
   const message=telegramCard(mode,r);
-  return {state,message,confirmed,reason:'confirmed'};
+  return {state,message,confirmed,reason:fast?'strong_transition':'confirmed'};
 }
 export async function sendTelegram(env,message){
   if(!telegramEnabled(env))return false;

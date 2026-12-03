@@ -180,25 +180,24 @@ test('PowerOcean history rejects old or synthetic SOC, prefers newest genuine me
 });
 
 
-test('Telegram confirms distinct fresh DP3 readings, ignores repeats and small discharge',()=>{
- const now=Date.now(),reading=(at,i,o)=>({socPercent:81,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
- let r=telegramObservation({},reading(now-120000,200,0),now);
+test('Telegram confirms initial state, holding and weak transitions without counting duplicate timestamps',()=>{
+ const t=Date.now(),reading=(at,i,o)=>({socPercent:81,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ let r=telegramObservation({},reading(t,200,0),t);
  assert.equal(r.message,null);
- assert.equal(telegramObservation(r.state,reading(now-120000,200,0),now).message,null);
- r=telegramObservation(r.state,reading(now-60000,200,0),now);
+ assert.equal(telegramObservation(r.state,reading(t,200,0),t+30000).message,null);
+ r=telegramObservation(r.state,reading(t+60000,200,0),t+60000);
  assert.match(r.message,/<b>DELTA Pro 3<\/b>/);assert.match(r.message,/Заряджається/);
- let state=r.confirmed;
- r=telegramObservation(state,reading(now-30000,0,20),now);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(now+30000,0,30),now+30000);assert.match(r.message,/Тримає заряд/);assert.equal(r.confirmed.stable,'holding');
- r=telegramObservation(r.confirmed,reading(now+60000,0,350),now+60000);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(now+90000,0,350),now+90000);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(now+120000,0,350),now+120000);assert.match(r.message,/Розряджається/);
- assert.match(r.message,/350 W/);assert.equal(r.confirmed.stable,'discharging');
- assert.equal(telegramObservation(r.confirmed,reading(now+120000,0,350),now+120000).message,null);
- assert.equal(telegramObservation(r.confirmed,reading(now-300000,500,0),now).message,null);
+ r=telegramObservation(r.confirmed,reading(t+120000,0,20),t+120000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+180000,0,30),t+180000);assert.match(r.message,/Тримає заряд/);
+ r=telegramObservation(r.confirmed,reading(t+240000,0,90),t+240000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+270000,0,90),t+270000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+300000,0,90),t+300000);assert.match(r.message,/Розряджається/);
+ assert.match(r.message,/90 W/);assert.equal(r.confirmed.stable,'discharging');
+ assert.equal(telegramObservation(r.confirmed,reading(t+300000,0,90),t+300000).message,null);
+ assert.equal(telegramObservation(r.confirmed,reading(t,500,0),t+300000).message,null);
 });
-test('Telegram missing readings clear pending confirmation and failed send can retry on new sample',()=>{
- const now=Date.now(),reading=(at)=>({socPercent:80,inputW:300,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+test('Telegram missing readings clear pending weak confirmation and failed send can retry on new sample',()=>{
+ const now=Date.now(),reading=(at)=>({socPercent:80,inputW:100,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
  const first=telegramObservation({stable:'discharging'},reading(now-120000),now);
  const gap=telegramObservation(first.state,null,now);
  assert.equal(gap.state.count,0);
@@ -276,7 +275,7 @@ test('Old preview configuration cannot trigger synthetic production messages; fr
  await tick();assert.equal(texts.length,1);
 });
 test('Telegram refuses a confirmation across a long sample gap or source switch',()=>{
- const now=Date.now(),r=(at,source='private-mqtt')=>({socPercent:90,inputW:500,outputW:0,updatedAt:new Date(at).toISOString(),source});
+ const now=Date.now(),r=(at,source='private-mqtt')=>({socPercent:90,inputW:100,outputW:0,updatedAt:new Date(at).toISOString(),source});
  const first=telegramObservation({stable:'holding'},r(now-181000),now-181000);
  assert.equal(telegramObservation(first.state,r(now),now).message,null);
  assert.equal(telegramObservation(first.state,r(now-120000,'official-api'),now-120000).message,null);
@@ -284,13 +283,13 @@ test('Telegram refuses a confirmation across a long sample gap or source switch'
 
 
 test('Telegram confirms charging over a jittered two-minute MQTT cycle without resetting on cached reads',()=>{
- const t=Date.now(),reading=at=>({socPercent:26.5,inputW:1492,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ const t=Date.now(),reading=at=>({socPercent:26.5,inputW:100,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
  const first=telegramObservation({stable:'discharging'},reading(t),t+1000);
  assert.equal(first.state.count,1);
  const repeat=telegramObservation(first.state,reading(t),t+130000);
  assert.equal(repeat.reason,'same_or_older_sample');assert.equal(repeat.state.count,1);
  const next=telegramObservation(repeat.state,reading(t+137000),t+145000);
- assert.match(next.message,/Заряджається/);assert.match(next.message,/1 492 W/);
+ assert.match(next.message,/Заряджається/);assert.match(next.message,/100 W/);
  assert.equal(next.confirmed.stable,'charging');
  assert.equal(telegramObservation(next.confirmed,reading(t+257000),t+258000).message,null);
 });
@@ -305,4 +304,30 @@ test('One-time production resync ignores old delivery baseline and sends only a 
  map.set('state',frame(now-135000));await tick();assert.equal(texts.length,0);
  map.set('state',frame(now));await tick();assert.equal(texts.length,1);assert.match(texts[0],/Заряджається/);assert.doesNotMatch(texts[0],/ТЕСТ|умовні дані/);
  await tick();assert.equal(texts.length,1);
+});
+
+
+test('Strong fresh charging and discharge changes notify immediately outside anti-flap window',()=>{
+ const t=Date.now(),reading=(at,i,o)=>({socPercent:26.5,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ let r=telegramObservation({stable:'discharging',lastSentAt:t-300000},reading(t,1492,0),t+1000);
+ assert.equal(r.reason,'strong_transition');assert.match(r.message,/1 492 W/);
+ r=telegramObservation(r.confirmed,reading(t+240000,0,266),t+241000);
+ assert.equal(r.reason,'strong_transition');assert.match(r.message,/Розряджається/);
+ assert.equal(telegramObservation(r.confirmed,reading(t+240000,0,266),t+242000).message,null);
+});
+test('Telegram hysteresis and cooldown suppress alternating samples, then report sustained reverse',()=>{
+ const t=Date.now(),reading=(at,i,o)=>({socPercent:85,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ let r=telegramObservation({stable:'charging',lastSentAt:t},reading(t+10000,18,0),t+10000);
+ assert.equal(r.reason,'unchanged');
+ r=telegramObservation(r.state,reading(t+20000,0,300),t+20000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+40000,500,0),t+40000);assert.equal(r.reason,'unchanged');
+ r=telegramObservation(r.state,reading(t+60000,0,300),t+60000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+115000,0,300),t+115000);assert.equal(r.reason,'cooldown');assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+125000,0,300),t+125000);assert.match(r.message,/Розряджається/);
+ r=telegramObservation(r.confirmed,reading(t+130000,0,40),t+130000);assert.equal(r.reason,'unchanged');
+ r=telegramObservation(r.state,reading(t+140000,500,0),t+140000);assert.equal(r.message,null);
+});
+test('Strong stale sample does not bypass confirmation',()=>{
+ const t=Date.now(),r=telegramObservation({stable:'holding'}, {socPercent:50,inputW:1000,outputW:0,updatedAt:new Date(t-91000).toISOString(),source:'private-mqtt'},t);
+ assert.equal(r.message,null);assert.equal(r.reason,'confirming');
 });
