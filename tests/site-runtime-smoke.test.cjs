@@ -262,7 +262,7 @@ test('partial monitor keeps physical capacity and pending devices grouped',()=>{
 
 test('Delta 2 router load of 0 W is not incorrectly called maintaining charge',()=>{
  const readings={'dacha:d2':{socPercent:77,inputW:0,outputW:0,
-   runtimeMinutes:320,operation:'holding',updatedMs:Date.now()}};
+   runtimeMinutes:1200,operation:'holding',updatedMs:Date.now()}};
  const live={summary:()=>({status:'published',lastFrameMs:Date.now(),unassigned:[]}),
   reading:key=>readings[key]??null,
   statusFor:key=>readings[key]?'published':'waiting',
@@ -271,8 +271,22 @@ test('Delta 2 router load of 0 W is not incorrectly called maintaining charge',(
  const m=mount(live);
  const html=m.get('eco-devices').innerHTML;
  assert.match(html,/Низьке навантаження/);
- assert.match(html,/5 год 20 хв/);
+ assert.match(html,/20 год/);
  assert.doesNotMatch(html,/Підтримує заряд/);
+});
+
+test('zero-watt Delta 2 rejects contradictory provider ETA and restores plausible ETA or measured discharge',()=>{
+ const now=Date.now();
+ const readings={'dacha:d2':{socPercent:81,inputW:0,outputW:0,runtimeMinutes:79,operation:'holding',updatedMs:now}};
+ let refresh;
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/81%/);assert.match(html(),/Низьке навантаження/);assert.match(html(),/0 W/);
+ assert.doesNotMatch(html(),/1 год 19 хв|eco-compact-runtime|Автономність/);
+ readings['dacha:d2']={...readings['dacha:d2'],runtimeMinutes:1200,updatedMs:now+1000};refresh();
+ assert.match(html(),/20 год/);assert.match(html(),/Автономність · EcoFlow/);
+ readings['dacha:d2']={...readings['dacha:d2'],outputW:630,runtimeMinutes:79,updatedMs:now+2000};refresh();
+ assert.match(html(),/Розряджається/);assert.match(html(),/1 год 19 хв/);
 });
 
 test('zero watts never produce an active red discharge card even with falling SOC or conflicting status',()=>{

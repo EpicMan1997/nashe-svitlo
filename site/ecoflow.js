@@ -421,6 +421,9 @@
       ? numberLabel(d,'energy',Math.round(capacityWh*pct/100),'wh')+' із '+niceWh(capacityWh)
       : 'Заряд невідомий';
   }
+  // A zero-watt low-load ETA must not imply hundreds of watts of hidden draw.
+  // This is a conservative plausibility ceiling, not a measured wattage.
+  const ZERO_WATT_ETA_MAX_DRAW_W=50;
   function runtimeReading(d,capWh,pct) {
     if(d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
@@ -434,6 +437,12 @@
        (net===null&&d.operation!=='discharging'))
       return {minutes:null,source:'Немає прогнозу'};
     const physicalMax=net>2&&Number.isFinite(pct)?capWh*pct/100/net*60:null;
+    if(d.lowLoad&&net===0){
+      const impliedDraw=Number.isFinite(pct)&&pct>0&&Number.isFinite(capWh)&&capWh>0&&Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0
+        ? capWh*pct/100*60/d.runtimeMinutes : null;
+      if(impliedDraw===null||impliedDraw>ZERO_WATT_ETA_MAX_DRAW_W)
+        return {minutes:null,source:'Немає достовірного прогнозу при 0 W'};
+    }
     // A capped provider prediction is not valid, but a measured deficit still allows an estimate.
     if(Number.isFinite(d.runtimeMinutes)&&d.runtimeMinutes>0&&d.runtimeMinutes<5939&&
        (physicalMax===null||d.runtimeMinutes<=physicalMax*1.25+5))
