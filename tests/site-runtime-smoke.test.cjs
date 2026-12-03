@@ -82,7 +82,8 @@ test('legacy EcoFlow Admin controls are absent and generator is a static guide',
   assert.doesNotMatch(generator, /DELTA Pro 3|aria-label="Характеристики генератора"/);
   assert.match(generator, /Підключення <button/);
   assert.doesNotMatch(generator, /АВР · підключено/);
-  assert.match(generator, /Під час роботи генератора моніторинг мережі недоступний/);
+  assert.match(generator, /Підключення <button[^>]*data-site-help="[^"]*Під час роботи генератора моніторинг мережі недоступний\. Можна перевіряти індикатором на вході в будинок\./);
+  assert.doesNotMatch(generator, /eco-generator-cautions|eco-generator-grid-warning/);
   assert.match(index, /✕ Пульт \(стоп\)/);
   assert.match(index, /11 <small>л<\/small>/);
   assert.match(index, /223 <small>см³<\/small>/);
