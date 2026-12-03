@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,telegramDecision,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -267,7 +267,7 @@ test('Old preview configuration cannot trigger synthetic production messages; fr
  await tick();assert.equal(texts.length,0);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-90000)}},privateFrame:{devices:{'dacha:dp3':raw(now-90000,{estimated:true})}}});
  await tick();assert.equal(texts.length,0);
- assert.equal(map.has('telegram-dacha-dp3-v2'),false);
+ assert.equal(map.get('telegram-dacha-dp3-v2')?.stable,undefined);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now-60000)}}});
  await tick();assert.equal(texts.length,0);
  map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':raw(now)}}});
@@ -347,11 +347,59 @@ test('Changing Telegram recipient sends one fresh real card even when the state 
  env.TELEGRAM_CHAT_ID='-1001234567890';
  map.set('state',frame(now-121000));await tick();assert.equal(messages.length,1);
  map.set('state',frame(now));fail=true;assert.equal((await tick()).status,502);
- fail=false;const result=await (await tick()).json();assert.equal(result.reason,'destination_sync');
+ fail=false;assert.equal((await (await tick()).json()).status,'retry_backoff');
+ map.get('telegram-dacha-dp3-v2').retryAt=0;
+ const result=await (await tick()).json();assert.equal(result.reason,'destination_sync');
  assert.equal(messages.length,3);assert.equal(messages[2].chat_id,env.TELEGRAM_CHAT_ID);
  assert.match(messages[2].text,/Заряджається/);assert.match(messages[2].text,/42%/);
  assert.doesNotMatch(messages[2].text,/ТЕСТ|умовні дані/);
  const saved=map.get('telegram-dacha-dp3-v2');assert.match(saved.destination,/^[a-f0-9]{64}$/);
  assert.doesNotMatch(JSON.stringify(saved),/-1001234567890/);
  await tick();assert.equal(messages.length,3);
+});
+
+
+test('A confirmed transition retries on the same genuine sample without counting it twice',()=>{
+ const t=Date.now(),raw={socPercent:44,inputW:1200,outputW:200,updatedAt:new Date(t).toISOString(),source:'private-mqtt'};
+ const first=telegramObservation({stable:'discharging',lastSentAt:t-240000},raw,t);
+ assert.match(first.message,/Заряджається/);assert.equal(first.state.count,1);
+ const retry=telegramObservation(first.state,raw,t+60000);
+ assert.match(retry.message,/Заряджається/);assert.equal(retry.state.count,1);
+ assert.equal(retry.reason,'confirmed_retry');
+ assert.equal(telegramObservation(retry.confirmed,raw,t+61000).message,null);
+ assert.equal(telegramObservation(first.state,raw,t+181000).message,null);
+ const revert={...raw,inputW:0,outputW:300,updatedAt:new Date(t+60000).toISOString()};
+ assert.equal(telegramObservation(first.state,revert,t+60000).message,null);
+});
+test('Confirmed cooldown candidate is released without waiting for another measurement',()=>{
+ const t=Date.now(),r=at=>({socPercent:70,inputW:0,outputW:80,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ let x=telegramObservation({stable:'charging',lastSentAt:t},r(t+1000),t+1000);
+ x=telegramObservation(x.state,r(t+60000),t+60000);assert.equal(x.reason,'cooldown');
+ x=telegramObservation(x.state,r(t+60000),t+120000);assert.match(x.message,/Розряджається/);
+});
+test('One telemetry loss warning, then one real recovery card; no guessed battery state',()=>{
+ const t=Date.now(),destination='fingerprint',prior={stable:'charging',destination,lastAt:t,lastGoodAt:t};
+ let x=telegramDecision(prior,null,t+359000,destination);assert.equal(x.message,null);
+ x=telegramDecision(x.state,null,t+360000,destination);assert.equal(x.reason,'connection_lost');assert.match(x.message,/Немає зв’язку/);assert.doesNotMatch(x.message,/0%/);
+ const lost=x.confirmed;
+ assert.equal(telegramDecision(lost,null,t+720000,destination).message,null);
+ const raw=at=>({socPercent:15,inputW:0,outputW:300,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ assert.equal(telegramDecision(lost,raw(t+400000),t+720000,destination).message,null);
+ x=telegramDecision(lost,raw(t+720000),t+720000,destination);assert.equal(x.reason,'connection_restored');
+ assert.match(x.message,/Зв’язок відновлено/);assert.match(x.message,/Розряджається/);
+ assert.equal(telegramDecision(x.confirmed,raw(t+720000),t+721000,destination).message,null);
+});
+test('Initial telemetry outage waits six minutes and short gaps never warn',()=>{
+ const t=Date.now();let x=telegramDecision({},null,t,'dest');
+ assert.equal(x.message,null);
+ assert.equal(telegramDecision(x.state,null,t+359000,'dest').message,null);
+ assert.match(telegramDecision(x.state,null,t+360000,'dest').message,/Немає зв’язку/);
+});
+test('Telegram rate limit uses retry_after without exposing response body',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'};
+ globalThis.fetch=async()=>Response.json({ok:false,parameters:{retry_after:125},description:'private'},{status:429});
+ assert.deepEqual(await sendTelegramResult(env,'test'),{ok:false,kind:'rate_limited',retryMs:125000});
+ globalThis.fetch=async()=>Response.json({ok:false},{status:403});
+ assert.deepEqual(await sendTelegramResult(env,'test'),{ok:false,kind:'rejected',retryMs:900000});
 });
