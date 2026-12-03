@@ -298,14 +298,15 @@ export class TelemetryGate {
     if(!telegramEnabled(this.env))return {status:'disabled'};
     const s=await this.current();
     const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
-    const observation=telegramObservation(prior,s.frame?.devices?.[TELEGRAM_STATION]);
+    const raw=s.frame?.devices?.[TELEGRAM_STATION];
+    const observation=telegramObservation(prior,raw);
     let next=observation.state,status='checked';
     if(observation.message){
       if(await sendTelegram(this.env,observation.message)){next=observation.confirmed;status='sent';}
       else status='send_failed';
     }
     if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
-    return {status};
+    return {status,readingPresent:!!raw,readingAt:raw?.updatedAt??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
   }
   async fetch(request){
     if(new URL(request.url).pathname==='/telegram-tick'){
@@ -324,9 +325,11 @@ export class TelemetryGate {
 }
 export default {
   async scheduled(controller,env){
-    if(!telegramEnabled(env))return;
+    if(!telegramEnabled(env)){console.log('telegram cron: disabled (check runtime secrets)');return;}
     const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
     const response=await stub.fetch('https://internal/telegram-tick',{method:'POST'});
+    const diagnostic=await response.json();
+    console.log('telegram cron',diagnostic);
     if(!response.ok)throw new Error('telegram_tick_failed');
   },
   async fetch(request,env){
