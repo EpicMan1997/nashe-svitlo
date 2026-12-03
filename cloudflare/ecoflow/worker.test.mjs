@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,sendTelegram} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -177,4 +177,68 @@ test('PowerOcean history rejects old or synthetic SOC, prefers newest genuine me
  assert.equal(n.socPercent,59);assert.equal(n.batteryW,undefined);assert.equal(n.updatedAt,next);
  assert.equal(retainPowerOcean(prior,{devices:{'home:po':{socPercent:0,updatedAt:next,estimated:true}}},now).socPercent,61);
  assert.equal(retainPowerOcean(prior,null,now+86400000),null);
+});
+
+
+test('Telegram confirms distinct fresh DP3 readings, ignores repeats and small discharge',()=>{
+ const now=Date.now(),reading=(at,i,o)=>({socPercent:81,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ let r=telegramObservation({},reading(now-180000,200,0),now);
+ assert.equal(r.message,null);
+ assert.equal(telegramObservation(r.state,reading(now-180000,200,0),now).message,null);
+ r=telegramObservation(r.state,reading(now-120000,200,0),now);
+ assert.match(r.message,/Моніторинг увімкнено/);assert.match(r.message,/Заряджається/);
+ let state=r.confirmed;
+ r=telegramObservation(state,reading(now-90000,0,20),now);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(now-60000,0,30),now);assert.equal(r.message,null);assert.equal(r.state.stable,'holding');
+ r=telegramObservation(r.state,reading(now-30000,0,350),now);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(now,0,350),now);assert.match(r.message,/Розряджається/);
+ assert.match(r.message,/350 W/);assert.equal(r.confirmed.stable,'discharging');
+ assert.equal(telegramObservation(r.confirmed,reading(now+60000,0,350),now+60000).message,null);
+ assert.equal(telegramObservation(r.confirmed,reading(now-300000,500,0),now).message,null);
+});
+test('Telegram missing readings clear pending confirmation and failed send can retry on new sample',()=>{
+ const now=Date.now(),reading=(at)=>({socPercent:80,inputW:300,outputW:0,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ const first=telegramObservation({stable:'discharging'},reading(now-120000),now);
+ const gap=telegramObservation(first.state,null,now);
+ assert.equal(gap.state.count,0);
+ const second=telegramObservation(gap.state,reading(now-60000),now);
+ assert.equal(second.message,null);
+ const failed=telegramObservation(second.state,reading(now),now);
+ assert.match(failed.message,/Заряджається/);
+ assert.equal(failed.state.stable,'discharging');
+ assert.match(telegramObservation(failed.state,reading(now+60000),now+60000).message,/Заряджається/);
+});
+test('Telegram scheduled entry is internal only, sends to configured chat and does not expose secrets',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'};
+ let calls=0;
+ globalThis.fetch=async(url,options)=>{
+   calls++;assert.equal(url,'https://api.telegram.org/bottest-token/sendMessage');
+   assert.equal(options.redirect,'manual');assert.equal(options.method,'POST');
+   assert.deepEqual(JSON.parse(options.body),{chat_id:'123',text:'test message'});
+   return Response.json({ok:true});
+ };
+ assert.equal(await sendTelegram(env,'test message'),true);
+ assert.equal(await sendTelegram({},'test message'),false);
+ globalThis.fetch=async()=>Response.json({ok:false});
+ assert.equal(await sendTelegram(env,'test message'),false);
+ await worker.scheduled({},{});assert.equal(calls,1);
+ let ticks=0;
+ env.TELEMETRY={idFromName:name=>name,get:()=>({fetch:async(url,opts)=>{
+   ticks++;assert.equal(url,'https://internal/telegram-tick');assert.equal(opts.method,'POST');return Response.json({status:'checked'});
+ }})};
+ await worker.scheduled({},env);assert.equal(ticks,1);
+ await worker.fetch(new Request('https://test/telegram-tick',{method:'POST'}),env);assert.equal(ticks,1);
+});
+test('Telegram cron reuses existing cached frame and commits confirmed state only on successful send',async t=>{
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original;});
+ const now=Date.now(),map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>{map.set(k,v);}};
+ const frame=(at)=>({nextAt:Date.now()+60000,frame:{devices:{'dacha:dp3':{socPercent:80,inputW:0,outputW:300,updatedAt:new Date(at).toISOString(),source:'private-mqtt'}}}});
+ map.set('state',frame(now-120000));const gate=new TelemetryGate({storage},{TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'});
+ let sends=0;globalThis.fetch=async()=>{sends++;return Response.json({ok:true});};
+ const tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
+ assert.equal((await tick()).status,200);await tick();assert.equal(sends,0);
+ map.set('state',frame(now-60000));await tick();assert.equal(sends,1);
+ await tick();assert.equal(sends,1);
+ map.set('state',frame(now));await tick();assert.equal(sends,1);
 });

@@ -211,8 +211,47 @@ async function privateSnapshot(env){
  finally{clearTimeout(timer);}
 }
 function json(value,status=200,extra={}){return new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});}
+// Telegram is opt-in via both runtime secrets. Never expose the recipient or token.
+const TELEGRAM_KEY='telegram-dacha-dp3-v1', TELEGRAM_STATION='dacha:dp3';
+const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
+export function telegramObservation(prior={},raw,now=Date.now()){
+  const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
+  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION);
+  if(!COMPLETE(r)){
+    const state=prior.candidate?{...prior,candidate:null,count:0}:prior;
+    return {state,message:null};
+  }
+  const at=Date.parse(r.updatedAt);
+  if(at<=(prior.lastAt??0))return {state:prior,message:null};
+  const net=r.inputW-r.outputW;
+  // Same DP3 small-discharge threshold as the site; never infer mains from battery flow.
+  const mode=net>2?'charging':net< -50?'discharging':'holding';
+  if(mode===prior.stable)return {state:{...prior,lastAt:at,candidate:null,count:0},message:null};
+  const consecutive=prior.candidate===mode&&prior.candidateSource===source&&at-(prior.lastAt??0)<=PRIVATE_AGE;
+  const count=consecutive?Math.min(2,(prior.count??0)+1):1;
+  const state={...prior,lastAt:at,candidate:mode,candidateSource:source,count};
+  if(count<2)return {state,message:null};
+  const labels={charging:'🟢 Заряджається',discharging:'🔴 Розряджається',holding:'⚪ Підтримує заряд / малий потік'};
+  const confirmed={...state,stable:mode,candidate:null,count:0};
+  if(prior.stable&&mode==='holding')return {state:confirmed,message:null};
+  const title=prior.stable?'Дача · DELTA Pro 3':'Моніторинг увімкнено · Дача · DELTA Pro 3';
+  const message=[title,labels[mode],'Заряд: '+r.socPercent+'%','Вхід: '+r.inputW+' W · Вихід: '+r.outputW+' W'].join('\n');
+  return {state,message,confirmed};
+}
+export async function sendTelegram(env,message){
+  if(!telegramEnabled(env))return false;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/sendMessage',{
+      method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,
+      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message})
+    });
+    if(!res.ok)return false;
+    return (await res.json())?.ok===true;
+  }catch{return false;}finally{clearTimeout(timer);}
+}
 export class TelemetryGate {
-  constructor(state,env){this.state=state;this.env=env;this.inFlight=null;}
+  constructor(state,env){this.state=state;this.env=env;this.inFlight=null;this.telegramInFlight=null;}
   async refresh(){
     const prior=await this.state.storage.get('state')??{};
     if(Date.now()<(prior.nextAt??0)&&!(prior.problem==='network'&&!prior.transportVersion))return prior;
@@ -251,9 +290,31 @@ export class TelemetryGate {
     await this.state.storage.put('state',next);
     return next;
   }
-  async fetch(request){
+  current(){
     if(!this.inFlight){this.inFlight=this.refresh().finally(()=>{this.inFlight=null;});}
-    const s=await this.inFlight;
+    return this.inFlight;
+  }
+  async telegramTick(){
+    if(!telegramEnabled(this.env))return {status:'disabled'};
+    const s=await this.current();
+    const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
+    const observation=telegramObservation(prior,s.frame?.devices?.[TELEGRAM_STATION]);
+    let next=observation.state,status='checked';
+    if(observation.message){
+      if(await sendTelegram(this.env,observation.message)){next=observation.confirmed;status='sent';}
+      else status='send_failed';
+    }
+    if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
+    return {status};
+  }
+  async fetch(request){
+    if(new URL(request.url).pathname==='/telegram-tick'){
+      if(request.method!=='POST')return json({error:'method_not_allowed'},405);
+      if(!this.telegramInFlight)this.telegramInFlight=this.telegramTick().finally(()=>{this.telegramInFlight=null;});
+      const result=await this.telegramInFlight;
+      return json(result,result.status==='send_failed'?502:200);
+    }
+    const s=await this.current();
     if(new URL(request.url).pathname==='/health'){
       return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
     }
@@ -262,6 +323,12 @@ export class TelemetryGate {
   }
 }
 export default {
+  async scheduled(controller,env){
+    if(!telegramEnabled(env))return;
+    const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
+    const response=await stub.fetch('https://internal/telegram-tick',{method:'POST'});
+    if(!response.ok)throw new Error('telegram_tick_failed');
+  },
   async fetch(request,env){
     const url=new URL(request.url);
     const origin=request.headers.get('Origin');

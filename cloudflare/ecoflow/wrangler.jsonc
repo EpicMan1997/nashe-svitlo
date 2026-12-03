@@ -5,6 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
+  "triggers": {"crons": ["* * * * *"]},
   "durable_objects": {
     "bindings": [
       {
