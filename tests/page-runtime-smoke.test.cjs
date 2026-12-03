@@ -114,7 +114,9 @@ test('dashboard initializes, shows loaded schedules and an emergency beside the 
   assert.match(r.node('display').innerHTML,/07:30/);
   r.locations[1].onclick();
   assert.match(r.node('display').innerHTML,/Екстрені відключення/);
-  assert.match(r.node('display').innerHTML,/Плановий графік/);
+  assert.match(r.node('display').innerHTML,/Екстрений графік/);
+  assert.doesNotMatch(r.node('display').innerHTML,/emergency-source|За планом|Плановий графік/);
+  assert.match(r.node('display').innerHTML,/data-site-help="[^"]*Прогнози орієнтовні/);
   assert.match(r.node('display').innerHTML,/07:30/);
   assert.equal(r.node('locationLabel').textContent,'Дім');
 });
@@ -311,8 +313,8 @@ test('power countdown is hidden for stale schedules and labeled as planned durin
  r.locations[1].onclick();
  const tickAt={iso:r.payload.today_date,h:6,m:3,s:0};
  r.context.window.__testUpdateCurrentPower(tickAt);
- assert.equal(r.node('powerRemaining').textContent,'За планом ще 1 год 27 хв');
- assert.equal(r.node('powerNowLabel').textContent,'За планом: зі світлом');
+ assert.equal(r.node('powerRemaining').textContent,'Ще 1 год 27 хв');
+ assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
  await r.timers.find(x=>x.ms===15000).fn();
  r.context.window.__testUpdateCurrentPower(tickAt);
@@ -337,7 +339,7 @@ test('building plan has a clean main graph, planned timer and full source caveat
  assert.match(details,/Графік будинку надано вручну/);
  assert.match(details,/Попередні дані з/);
  r.context.window.__testUpdateCurrentPower({iso:r.payload.today_date,h:16,m:11,s:0});
- assert.equal(r.node('powerNowLabel').textContent,'За планом: без світла');
+ assert.equal(r.node('powerNowLabel').textContent,'Без світла');
  assert.equal(r.node('powerRemaining').textContent,'Ще 49 хв');
  assert.equal(r.node('powerRemaining').hidden,false);
 });
@@ -353,7 +355,7 @@ test('unverified home queue shows a clearly labeled queue forecast, not actual v
  assert.doesNotMatch(r.node('display').innerHTML,/не підтверджено для цього будинку/);
  assert.match(r.node('scheduleDetailsHost').innerHTML,/не підтверджено для цього будинку/);
  r.context.window.__testUpdateCurrentPower({iso:r.payload.today_date,h:6,m:3,s:0});
- assert.equal(r.node('powerNowLabel').textContent,'За чергою: зі світлом');
+ assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');
  assert.equal(r.node('powerRemaining').textContent,'Ще 1 год 27 хв');
 });
 
@@ -462,7 +464,7 @@ test('regional emergency is explicitly attributed and preserves conditional fore
  assert.match(r.node('display').innerHTML,/Вишгородський район/);
  assert.match(r.node('display').innerHTML,/Київщина.info · GPV · Карта світла/);
  assert.match(r.node('display').innerHTML,/status suspended/);
- assert.match(r.node('powerNowLabel').textContent,/^За планом: (без світла|зі світлом)$/);
+ assert.match(r.node('powerNowLabel').textContent,/^(Без світла|Зі світлом)$/);
  const ctx=r.context.window.NasheSvitloOutageContext;
  const n={iso:r.payload.today_date,h:16,m:14,s:0};
  assert.equal(ctx('dacha',n).emergency,true);
