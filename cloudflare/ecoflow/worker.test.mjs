@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,telegramObservation,telegramDecision,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -328,7 +328,7 @@ test('Telegram hysteresis and cooldown suppress alternating samples, then report
  r=telegramObservation(r.state,reading(t+140000,500,0),t+140000);assert.equal(r.message,null);
 });
 test('Strong stale sample does not bypass confirmation',()=>{
- const t=Date.now(),r=telegramObservation({stable:'holding'}, {socPercent:50,inputW:1000,outputW:0,updatedAt:new Date(t-91000).toISOString(),source:'private-mqtt'},t);
+ const t=Date.now(),r=telegramObservation({stable:'holding'}, {socPercent:50,inputW:1000,outputW:0,updatedAt:new Date(t-181000).toISOString(),source:'private-mqtt'},t);
  assert.equal(r.message,null);assert.equal(r.reason,'confirming');
 });
 
@@ -405,4 +405,45 @@ test('Telegram rate limit uses retry_after without exposing response body',async
  assert.deepEqual(await sendTelegramResult(env,'test'),{ok:false,kind:'rate_limited',retryMs:125000});
  globalThis.fetch=async()=>Response.json({ok:false},{status:403});
  assert.deepEqual(await sendTelegramResult(env,'test'),{ok:false,kind:'rejected',retryMs:900000});
+});
+
+test('DP3 shared mode retains hysteresis independently of the delivered Telegram mode',()=>{
+ const t=Date.now(),key='dacha:dp3';
+ const frame=(at,i,o,extra={})=>({devices:{[key]:{socPercent:60,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt',...extra}}});
+ let x=classifyDp3Frame(frame(t-120000,1000,0),null,t);
+ assert.equal(x.frame.devices[key].operation,'charging');
+ x=classifyDp3Frame(frame(t,18,0),x.baseline,t);
+ assert.equal(x.frame.devices[key].operation,'charging');assert.equal(x.frame.devices[key].flowVersion,1);
+ const observed=telegramObservation({stable:'holding'},x.frame.devices[key],t);
+ assert.equal(observed.state.candidate,'charging');
+ const repeat=classifyDp3Frame(frame(t,0,0),x.baseline,t);
+ assert.equal(repeat.frame.devices[key].operation,'charging');assert.equal(repeat.frame.devices[key].inputW,18);
+ const old=classifyDp3Frame(frame(t-60000,0,300),x.baseline,t);
+ assert.equal(old.frame.devices[key].updatedAt,new Date(t).toISOString());
+ assert.equal(old.frame.devices[key].operation,'charging');
+ x=classifyDp3Frame(frame(t+60000,0,300),x.baseline,t+60000);
+ assert.equal(x.frame.devices[key].operation,'discharging');
+ const n=classifyDp3Frame(frame(t+120000,0,40),x.baseline,t+120000);
+ assert.equal(n.frame.devices[key].operation,'discharging');
+ assert.equal(telegramObservation({stable:'holding'},n.frame.devices[key],t+120000).state.candidate,'discharging');
+ const gap=classifyDp3Frame(frame(t+400000,0,40),n.baseline,t+400000);
+ assert.equal(gap.frame.devices[key].operation,'holding');
+});
+test('Strong shared DP3 transition on a 120 second old MQTT sample is sent without a second collection',()=>{
+ const t=Date.now(),key='dacha:dp3',raw={socPercent:28.4,inputW:1496,outputW:0,updatedAt:new Date(t-120000).toISOString(),source:'private-mqtt'};
+ const x=classifyDp3Frame({devices:{[key]:raw}},null,t);
+ const r=telegramObservation({stable:'discharging',lastSentAt:t-300000},x.frame.devices[key],t);
+ assert.equal(r.reason,'strong_transition');assert.match(r.message,/Заряджається/);
+ assert.equal(telegramObservation(r.confirmed,x.frame.devices[key],t+1000).message,null);
+});
+test('Synthetic DP3 readings cannot override genuine official fallback',()=>{
+ const t=Date.now(),key='dacha:dp3',updatedAt=new Date(t).toISOString();
+ const base={socPercent:50,inputW:1500,outputW:0,updatedAt};
+ const frame=mergeSources({devices:{[key]:{...base,socPercent:0,estimated:true}}},{devices:{[key]:base}},t);
+ assert.equal(frame.devices[key].source,'official-api');assert.equal(frame.devices[key].socPercent,50);
+ const x=classifyDp3Frame(frame,null,t);assert.equal(x.frame.devices[key].operation,'charging');
+});
+test('Unknown shared DP3 mode is not reinterpreted for Telegram',()=>{
+ const t=Date.now(),raw={socPercent:50,inputW:1500,outputW:0,updatedAt:new Date(t).toISOString(),source:'private-mqtt',flowVersion:1,operation:'unknown'};
+ assert.equal(telegramObservation({stable:'discharging'},raw,t).message,null);
 });

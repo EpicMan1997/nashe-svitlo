@@ -1035,3 +1035,17 @@ test('Dacha primary reserve treats small net draw as neutral without hiding real
  const river=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/)?.[0]||'';
  assert.match(river,/flow-discharging/);
 });
+
+test('DP3 renders the shared server mode even when local watt thresholds would disagree',()=>{
+ const readings={'dacha:dp3':{socPercent:60,inputW:18,outputW:0,operation:'charging',flowVersion:1}};
+ let refresh;
+ const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/eco-operation-charging/);
+ readings['dacha:dp3']={socPercent:60,inputW:0,outputW:40,operation:'discharging',flowVersion:1};refresh();
+ assert.match(html(),/eco-operation-discharging/);
+ readings['dacha:dp3']={socPercent:60,inputW:18,outputW:0,operation:'charging'};refresh();
+ assert.match(html(),/eco-operation-holding/);
+ readings['dacha:dp3']={socPercent:60,inputW:1500,outputW:0,operation:'unknown',flowVersion:1};refresh();
+ assert.match(html(),/eco-operation-unknown/);
+});
