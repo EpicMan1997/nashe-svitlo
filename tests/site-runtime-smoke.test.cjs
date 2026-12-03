@@ -587,9 +587,9 @@ test('single capacity-weighted charge bar and compact row grouping reflect the a
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,subscribe(){},start(){}});
  const markup=m.get('eco-devices').innerHTML;
  assert.equal((markup.match(/eco-layout-wide/g)||[]).length,1);assert.equal((markup.match(/eco-layout-third/g)||[]).length,3);
- assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('Додатковий роутер'));
- assert.ok(markup.indexOf('Додатковий роутер')<markup.indexOf('PlayStation 5 &amp; MacBook'));
+ assert.ok(markup.indexOf('Живлення будинку')<markup.indexOf('PlayStation 5 &amp; MacBook'));
  assert.ok(markup.indexOf('PlayStation 5 &amp; MacBook')<markup.indexOf('Головний роутер'));
+ assert.ok(markup.indexOf('Головний роутер')<markup.indexOf('Додатковий роутер'));
  assert.doesNotMatch(markup,/40 год 59 хв/);assert.match(markup,/Додатковий роутер/);
  const bar=m.get('eco-location-charge-fill');
  assert.equal(bar.style.width,'91%');
@@ -953,7 +953,9 @@ test('Dacha separates primary home reserve from downstream UPS without counting 
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
  const html=m.get('eco-devices').innerHTML;
  assert.ok(html.indexOf('Живлення будинку')<html.indexOf('class="eco-power-separator"'));
- assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('Додатковий роутер'));
+ assert.ok(html.indexOf('class="eco-power-separator"')<html.indexOf('PlayStation 5 &amp; MacBook'));
+ assert.ok(html.indexOf('PlayStation 5 &amp; MacBook')<html.indexOf('Головний роутер'));
+ assert.ok(html.indexOf('Головний роутер')<html.indexOf('Додатковий роутер'));
  assert.equal((html.match(/class="eco-power-separator"/g)||[]).length,1);
  assert.doesNotMatch(html,/eco-power-group|>Локальні ДБЖ<|>Основне живлення будинку</);
  assert.match(html,/data-site-help="[^"]*AC заряджання до 2 900 W/);
@@ -976,7 +978,7 @@ test('Dacha secondary layout stays three compact cards across charge, discharge 
  let refresh;const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,statusFor:k=>readings[k]?'live':'waiting',subscribe(fn){refresh=fn;},start(){}},()=>({minutes:240,current:false,nextStartMinutes:100,nextStartLabel:'22:00'}));
  const html=()=>m.get('eco-devices').innerHTML;
  const check=()=>{const cards=html().match(/<article[^>]*eco-secondary-card[^>]*>[\s\S]*?<\/article>/g)||[];assert.equal(cards.length,3);for(const c of cards){assert.match(c,/eco-layout-third/);assert.doesNotMatch(c,/eco-layout-wide|eco-layout-half|eco-device-stat eco-autonomy|eco-device-stat eco-charge-forecast/);assert.match(c,/Вхід/);assert.match(c,/Вихід/);}return cards;};
- const [river,d3,d2]=check();assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="Час за даними EcoFlow\."/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="Час за даними EcoFlow\."/);assert.doesNotMatch(river+d3,/Встигне|Не вистачить|Запас:|Бракує:/);assert.doesNotMatch(d2,/eco-compact-forecast/);
+ const [d3,d2,river]=check();assert.match(d3,/DELTA 3 Plus/);assert.match(d2,/Головний роутер/);assert.match(river,/RIVER 3 Wireless/);assert.match(river,/eco-compact-charge-forecast/);assert.match(river,/data-site-help="Час за даними EcoFlow\."/);assert.match(d3,/eco-compact-runtime/);assert.match(d3,/data-site-help="Час за даними EcoFlow\."/);assert.doesNotMatch(river+d3,/Встигне|Не вистачить|Запас:|Бракує:/);assert.doesNotMatch(d2,/eco-compact-forecast/);
  readings['dacha:r3pw']={socPercent:80,inputW:10,outputW:10};readings['dacha:d2']={socPercent:70,inputW:0,outputW:60};refresh();check();
  assert.equal((html().match(/eco-layout-wide/g)||[]).length,1);
 });
