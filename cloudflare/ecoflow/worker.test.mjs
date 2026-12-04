@@ -457,12 +457,12 @@ test('Holding is silent even on startup and destination changes; returning to th
  assert.equal(x.state.stable,'charging');assert.equal(x.message,null);
  assert.equal(telegramDecision(x.state,r(t+60000,1500,0),t+60000,'old').message,null);
 });
-test('Editing preserves original Kyiv timestamp and requires newer active data and five minutes',()=>{
+test('Editing displays only Kyiv measurement time and requires newer active data and five minutes',()=>{
  const t=Date.parse('2026-12-04T08:00:00Z'),prior={destination:'dest',stable:'charging',messageId:123,lastSentAt:t,lastEditAt:t,messageReadingAt:t-60000};
  const r=(at,i=1500,o=0)=>({socPercent:64,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
  assert.equal(telegramEdit(prior,r(t+240000),t+299999,'dest'),null);
  const edit=telegramEdit(prior,r(t+240000),t+300000,'dest');
- assert.match(edit.message,/64%/);assert.match(edit.message,/Повідомлення: 04\.12\.26.*10:00/);assert.match(edit.message,/Дані оновлено: 04\.12\.26.*10:04/);
+ assert.match(edit.message,/64%/);assert.match(edit.message,/\nОновлено: 10:04$/);assert.doesNotMatch(edit.message,/Повідомлення:|04\.12\.26|10:00/);
  assert.equal(telegramEdit(prior,r(t+240000,100,100),t+300000,'dest'),null);
  assert.equal(telegramEdit(prior,r(t+240000,0,300),t+300000,'dest'),null);
  assert.equal(telegramEdit(prior,r(t+240000),t+300000,'other'),null);
@@ -481,7 +481,7 @@ test('Cron saves message ID, edits only latest active card, and does not post on
  map.set('state',frame(now-60000,1500,0));await tick();
  assert.equal(calls.length,1);assert.match(calls[0].url,/sendMessage$/);
  const saved=map.get('telegram-dacha-dp3-v2');assert.equal(saved.messageId,123);
- assert.match(calls[0].body.text,/Повідомлення:/);
+ assert.match(calls[0].body.text,/\nОновлено: \d{2}:\d{2}$/);assert.doesNotMatch(calls[0].body.text,/Повідомлення:/);
  saved.lastEditAt=now-300001;saved.lastSentAt=now-300001;
  map.set('state',frame(now-1000,1500,0,68));const result=await (await tick()).json();
  assert.equal(result.status,'edited');assert.equal(calls.length,2);assert.match(calls[1].url,/editMessageText$/);
