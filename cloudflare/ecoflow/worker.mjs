@@ -254,7 +254,7 @@ function dp3Mode(r,stable){
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
 const telegramTime=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-export function telegramCard(mode,r,{startup=false}={}){
+export function telegramCard(mode,r,{startup=false,updateAt=null}={}){
   if(!['charging','discharging'].includes(mode))return null;
   const pct=r.socPercent,wh=Math.round(DP3_CAPACITY_WH*pct/100);
   const filled=Math.round(pct/10);
@@ -276,9 +276,8 @@ export function telegramCard(mode,r,{startup=false}={}){
     const minutes=native?r.chargeMinutes:Math.ceil(DP3_CAPACITY_WH*(100-pct)/100/(r.inputW-r.outputW)*60);
     if(minutes>0)lines.push((native?'До завершення: ':'До 100%: ')+'<b>'+(native?'':'≈ ')+fmtDuration(minutes)+'</b>');
   }
-  const measured=Date.parse(r.updatedAt??'');
-  if(Number.isFinite(measured))
-    lines.push('','Оновлено: '+telegramTime.format(measured));
+  if(Number.isFinite(updateAt))
+    lines.push('','Оновлено: '+telegramTime.format(updateAt));
   return lines.filter(x=>x!==null).join('\n');
 }
 function telegramReading(raw,now,maxAge=null){
@@ -324,7 +323,7 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   if(elapsed<TELEGRAM_COOLDOWN_MS)return {state,message:null,reason:'cooldown'};
   if(now-at>180000)return {state,message:null,reason:'confirmation_sample_too_old'};
   const confirmed={...state,stable:mode,candidate:null,count:0,ready:false,lastSentAt:now};
-  return {state,message:telegramCard(mode,r),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
+  return {state,message:telegramCard(mode,r,{updateAt:now}),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
 }
 // Connection loss is internal diagnostics only. Never send technical warnings
 // or recovery cards solely because telemetry resumed; keep the delivered mode.
@@ -350,7 +349,7 @@ export function telegramDecision(prior={},raw,now=Date.now(),destination){
     if(now-at>TELEGRAM_RECOVERY_AGE_MS)return {state,message:null,reason:'destination_waiting_for_fresh_sample'};
     const mode=dp3Mode(r,state.stable);
     if(mode==='holding')return telegramObservation(state,r,now);
-    return {state,message:telegramCard(mode,r),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
+    return {state,message:telegramCard(mode,r,{updateAt:now}),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
   }
   const observation=telegramObservation(state,r,now);
   return recovered&&!observation.message?{...observation,reason:'connection_restored_silent'}:observation;
@@ -366,7 +365,7 @@ export function telegramRequestedSync(prior,observation,raw,now,destination,requ
   if(!['charging','discharging'].includes(mode))return observation;
   // An explicitly requested fresh card can bypass same-direction suppression,
   // but not the delivery backoff enforced by telegramTick.
-  return {...observation,message:telegramCard(mode,r),reason:'requested_sync',
+  return {...observation,message:telegramCard(mode,r,{updateAt:now}),reason:'requested_sync',
     confirmed:{...observation.state,stable:mode,lastAt:Date.parse(r.updatedAt),candidate:null,count:0,ready:false,lastSentAt:now}};
 }
 export function telegramEdit(prior,raw,now,destination){
@@ -378,7 +377,7 @@ export function telegramEdit(prior,raw,now,destination){
      now-Date.parse(r.updatedAt)>180000)return null;
   const mode=dp3Mode(r,prior.stable);
   if(!['charging','discharging'].includes(mode)||mode!==prior.stable)return null;
-  return {message:telegramCard(mode,r),readingAt:Date.parse(r.updatedAt)};
+  return {message:telegramCard(mode,r,{updateAt:now}),readingAt:Date.parse(r.updatedAt)};
 }
 export async function sendTelegramResult(env,message,messageId=null){
   if(!telegramEnabled(env))return {ok:false,kind:'disabled',retryMs:900000};
