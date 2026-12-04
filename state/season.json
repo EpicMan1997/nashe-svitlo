@@ -460,6 +460,10 @@
           "2026-12-04": {
             "events": [],
             "observed": true
+          },
+          "2026-12-05": {
+            "events": [],
+            "observed": true
           }
         },
         "naumenky": {
@@ -668,6 +672,10 @@
           "2026-12-04": {
             "events": [],
             "observed": true
+          },
+          "2026-12-05": {
+            "events": [],
+            "observed": true
           }
         },
         "solovky": {
@@ -862,6 +870,10 @@
             "observed": true
           },
           "2026-12-04": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-05": {
             "events": [],
             "observed": true
           }
@@ -1918,6 +1930,28 @@
               ]
             ],
             "total_minutes": 750
+          },
+          "2026-12-04": {
+            "longest_interval": [
+              "10:00",
+              "15:30"
+            ],
+            "longest_minutes": 330,
+            "outages": [
+              [
+                "00:30",
+                "04:30"
+              ],
+              [
+                "10:00",
+                "15:30"
+              ],
+              [
+                "22:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 690
           }
         },
         "home": {
@@ -2633,6 +2667,24 @@
               ]
             ],
             "total_minutes": 960
+          },
+          "2026-12-04": {
+            "longest_interval": [
+              "15:00",
+              "21:00"
+            ],
+            "longest_minutes": 360,
+            "outages": [
+              [
+                "06:30",
+                "11:30"
+              ],
+              [
+                "15:00",
+                "21:00"
+              ]
+            ],
+            "total_minutes": 660
           }
         },
         "naumenky": {
@@ -3360,6 +3412,28 @@
               ]
             ],
             "total_minutes": 810
+          },
+          "2026-12-04": {
+            "longest_interval": [
+              "11:00",
+              "17:00"
+            ],
+            "longest_minutes": 360,
+            "outages": [
+              [
+                "02:00",
+                "05:00"
+              ],
+              [
+                "11:00",
+                "17:00"
+              ],
+              [
+                "21:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 720
           }
         },
         "solovky": {
@@ -4089,6 +4163,24 @@
               ]
             ],
             "total_minutes": 960
+          },
+          "2026-12-04": {
+            "longest_interval": [
+              "15:00",
+              "21:00"
+            ],
+            "longest_minutes": 360,
+            "outages": [
+              [
+                "06:30",
+                "11:30"
+              ],
+              [
+                "15:00",
+                "21:00"
+              ]
+            ],
+            "total_minutes": 660
           }
         }
       },
