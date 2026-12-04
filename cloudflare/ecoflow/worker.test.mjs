@@ -457,12 +457,12 @@ test('Holding is silent even on startup and destination changes; returning to th
  assert.equal(x.state.stable,'charging');assert.equal(x.message,null);
  assert.equal(telegramDecision(x.state,r(t+60000,1500,0),t+60000,'old').message,null);
 });
-test('Editing displays only Kyiv measurement time and requires newer active data and five minutes',()=>{
+test('Editing displays Kyiv card update time and requires newer active data and five minutes',()=>{
  const t=Date.parse('2026-12-04T08:00:00Z'),prior={destination:'dest',stable:'charging',messageId:123,lastSentAt:t,lastEditAt:t,messageReadingAt:t-60000};
  const r=(at,i=1500,o=0)=>({socPercent:64,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
  assert.equal(telegramEdit(prior,r(t+240000),t+299999,'dest'),null);
  const edit=telegramEdit(prior,r(t+240000),t+300000,'dest');
- assert.match(edit.message,/64%/);assert.match(edit.message,/\nОновлено: 10:04$/);assert.doesNotMatch(edit.message,/Повідомлення:|04\.12\.26|10:00/);
+ assert.match(edit.message,/64%/);assert.match(edit.message,/\nОновлено: 10:05$/);assert.doesNotMatch(edit.message,/Повідомлення:|04\.12\.26|10:00/);
  assert.equal(telegramEdit(prior,r(t+240000,100,100),t+300000,'dest'),null);
  assert.equal(telegramEdit(prior,r(t+240000,0,300),t+300000,'dest'),null);
  assert.equal(telegramEdit(prior,r(t+240000),t+300000,'other'),null);
@@ -516,4 +516,14 @@ test('Requested sync persists only after successful send and stores editable car
  assert.equal((await (await tick()).json()).status,'sent');
  const state=map.get('telegram-dacha-dp3-v2');assert.equal(state.cardSync,env.TELEGRAM_CARD_SYNC);assert.equal(state.messageId,987);
  await tick();assert.equal(calls,2);
+});
+
+test('New post and requested sync display publication time, not the older sample time',()=>{
+ const t=Date.parse('2026-12-04T13:38:00Z'),r={socPercent:61,inputW:1505,outputW:0,updatedAt:new Date(t-120000).toISOString(),source:'private-mqtt'};
+ const prior={stable:'discharging',lastSentAt:t-600000,destination:'dest'};
+ const result=telegramObservation(prior,r,t);
+ assert.match(result.message,/Оновлено: 15:38$/);
+ assert.doesNotMatch(result.message,/15:36/);
+ const sync=telegramRequestedSync({...prior,stable:'charging'}, {state:{...prior,stable:'charging'},message:null},r,t,'dest','card-20261204-1030');
+ assert.match(sync.message,/Оновлено: 15:38$/);
 });
