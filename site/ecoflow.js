@@ -466,9 +466,9 @@
       return {color:'unknown',value:'—',hint:label+' · прогноз недоступний'};
     const diff=runtime.minutes-outage.minutes;
     return {color:diff<0?'danger':diff<outage.minutes*0.25?'warning':'safe',
-      value:diff<0?'Не вистачить':'Вистачить',emergency:outage.emergency===true,future:!outage.current,
+      value:diff<0?'Не вистачить':'Вистачить',emergency:outage.emergency===true,preliminary:outage.preliminary===true,future:!outage.current,
       hint:label+' · '+(diff<0?'бракує ':'запас ')+timeText(Math.abs(diff)),
-      durationLabel:outage.current?(outage.emergency?'До світла за планом':'До світла'):'Наступне відключення',duration:timeText(outage.minutes),
+      durationLabel:outage.current?(outage.emergency||outage.preliminary?'До світла за планом':'До світла'):'Наступне відключення',duration:timeText(outage.minutes),
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
@@ -512,7 +512,7 @@
     if (!Number.isFinite(runtime.minutes)) return '';
     return '<div class="eco-device-stat eco-autonomy-runtime"><span class="site-help-label">'+(runtime.lowLoad?'Автономність · EcoFlow':'Автономність')+helpButton(runtime.source,'Джерело прогнозу автономності')+'</span>' +
       numberLabel(d,'runtime',runtime.minutes,'minutes','strong','',runtime.source)+'</div>' +
-      (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>'+(comp.emergency?'Орієнтовно за графіком':'За графіком')+'</span>' +
+      (comp.color==='unknown'?'':'<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+'"><span>'+(comp.preliminary?'За попереднім графіком':comp.emergency?'Орієнтовно за графіком':'За графіком')+'</span>' +
       '<strong>'+comp.value+'</strong><small class="eco-outage-detail">'+(comp.future?'<span>Якщо заряд не зміниться</span>':'')+'<span>'+comp.durationLabel+': '+comp.duration+'</span><span class="eco-outage-sep"> · </span><span>'+comp.marginLabel+': '+comp.margin+'</span></small></div>');
   }
   function numberText(kind,value) {
@@ -1299,7 +1299,7 @@
     const context = window.NasheSvitloOutageContext?.(activeEcoLocation);
     const key = activeEcoLocation + ':' +
       (context && Number.isFinite(context.minutes)
-        ? (context.emergency?'emergency:':'normal:') + (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
+        ? (context.emergency?'emergency:':'normal:') + (context.preliminary?'preliminary:':'confirmed:') + (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
         : 'unknown');
     if (key === lastOutageRenderKey) return;
     lastOutageRenderKey = key;

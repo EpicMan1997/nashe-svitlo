@@ -68,7 +68,7 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn('const outageEnd=canPredict?currentOutageEnd(outages,minuteNow):null;', HTML)
         self.assertIn('function nextOutageStart(outages,minuteNow){', HTML)
         self.assertIn('let boundary=canPredict?(isOut?outageEnd:nextOutageStart(outages,minuteNow)):null;', HTML)
-        self.assertIn("const prefix='Ще ';", HTML)
+        self.assertIn("const prefix=preliminary?'Орієнтовно ще ':'Ще ';", HTML)
         self.assertIn("currentStatus(next)==='normal'", HTML)
         self.assertIn("boundary=1440+nextStart", HTML)
         self.assertIn("'до кінця дня'", HTML)
