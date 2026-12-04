@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from refresh import parse_mapasvitla, choose, parse_kyivshchyna
+from refresh import parse_mapasvitla, choose, parse_kyivshchyna, guard_map_rollover, active_source_reports
 
 TODAY = date(2026, 11, 23)
 EXPECTED = (('11:00', '18:00'), ('22:30', '24:00'))
@@ -96,6 +96,82 @@ class MapSourceResilience(unittest.TestCase):
                         primary_source='Карта світла', allow_early=True)
         self.assertEqual(result['status'], 'preliminary')
         self.assertEqual(result['outages'], [list(x) for x in EXPECTED])
+
+
+class MapMidnightRollover(unittest.TestCase):
+    # Actual 04.12.26 incident: 00:20 relabelled yesterday and today's old plan.
+    today = date(2026, 12, 4)
+    copied = (('00:30','04:00'),('10:00','17:00'),('22:00','24:00'))
+    corrected = (('00:30','04:30'),('10:00','17:00'),('22:00','24:00'))
+    yesterday = (('04:00','10:30'),('14:30','20:30'))
+    source = 'Карта світла'
+
+    def entry(self, day, hours, status='preliminary', sources=None):
+        return {'date':day.isoformat(),'status':status,'outages':[list(r) for r in hours],
+                'sources':sources if sources is not None else [self.source]}
+
+    def event(self, day, hours):
+        return {'date':day.isoformat(),'kind':'preliminary','after':[list(r) for r in hours],
+                'before':None,'first_observed_source':self.source,'sources_confirmed':[]}
+
+    def primary(self, hours=None):
+        return {'candidates':[] if hours is None else [hours],'updated':'','unpublished':False}
+
+    def test_midnight_relabelled_both_panels(self):
+        d=self.today; yesterday=d-timedelta(days=1)
+        old_today=self.entry(d,self.copied)
+        old_yesterday=self.entry(yesterday,self.yesterday,'normal',[self.source,'GPV'])
+        primary,prev,logs=guard_map_rollover(d,self.primary(self.yesterday),{'GPV':None},
+                                            old_today,[old_yesterday],[self.event(d,self.copied)])
+        self.assertEqual(primary['candidates'],[])
+        self.assertEqual(choose(d,primary,None,None,prev,allow_early=True)['outages'],old_today['outages'])
+        next_day=d+timedelta(days=1)
+        primary,prev,logs=guard_map_rollover(next_day,self.primary(self.copied),{'GPV':None},
+                                            {},[old_today],logs)
+        self.assertEqual(choose(next_day,primary,None,None,prev,allow_early=True)['status'],'unknown')
+
+    def test_old_copied_tomorrow_is_removed_after_today_correction(self):
+        d=self.today; t=d+timedelta(days=1)
+        past=self.entry(t,self.copied)
+        past['source_reports']={self.source:{'status':'preliminary','outages':past['outages']}}
+        today=self.entry(d,self.corrected,'normal',['GPV',self.source])
+        today_event=self.event(d,self.copied)
+        bad_event=self.event(t,self.copied)
+        for hours in (self.copied,None):
+            primary,prev,logs=guard_map_rollover(t,self.primary(hours),{'GPV':None,'Київщина.info':None},
+                                                past,[today],[today_event,bad_event])
+            result=choose(t,primary,None,None,prev,allow_early=True)
+            self.assertEqual(result['status'],'unknown')
+            self.assertEqual(result['outages'],[])
+            self.assertEqual(logs,[today_event])
+            reports=active_source_reports(result,{self.source:(None,'map')},prev)
+            self.assertIsNone(reports[self.source]['outages'])
+
+    def test_equal_real_days_can_be_confirmed(self):
+        d=self.today; t=d+timedelta(days=1)
+        primary,prev,logs=guard_map_rollover(t,self.primary(self.copied),{'GPV':self.copied},
+                                            {},[self.entry(d,self.copied)],[])
+        self.assertEqual(choose(t,primary,None,None,prev,{'GPV':self.copied},
+                                primary_source=self.source,allow_early=True)['status'],'normal')
+
+    def test_different_early_plan_and_independent_single_are_preserved(self):
+        d=self.today;t=d+timedelta(days=1)
+        primary,prev,logs=guard_map_rollover(t,self.primary(self.corrected),{},
+                                            {},[self.entry(d,self.copied)],[])
+        self.assertEqual(choose(t,primary,None,None,prev,primary_source=self.source,
+                                allow_early=True)['status'],'preliminary')
+        primary,prev,logs=guard_map_rollover(t,self.primary(self.copied),{'GPV':self.corrected},
+                                            {},[self.entry(d,self.copied)],[])
+        self.assertEqual(choose(t,primary,None,None,prev,{'GPV':self.corrected},
+                                primary_source=self.source,allow_early=True)['sources'],['GPV'])
+
+    def test_previously_confirmed_target_survives_equal_day_and_missing_sources(self):
+        d=self.today;t=d+timedelta(days=1)
+        confirmed=self.entry(t,self.copied,'normal',[self.source,'GPV'])
+        primary,prev,logs=guard_map_rollover(t,self.primary(),{},confirmed,
+                                            [self.entry(d,self.copied)],[])
+        self.assertEqual(choose(t,primary,None,None,prev,allow_early=True)['status'],'stale')
+        self.assertEqual(prev['outages'],confirmed['outages'])
 
 
 if __name__ == '__main__':

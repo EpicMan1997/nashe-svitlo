@@ -645,6 +645,93 @@ def select_regional_emergency(parsed, previous, now, fetched, pages):
     return official
 
 
+def guard_map_rollover(target, primary, independent, previous, adjacent, logs):
+    """Quarantine single-source copies of the preceding day's plan.
+
+    Mapasvitla has returned relabelled yesterday/today panels around midnight.
+    Compare exact dated interval sets, including earlier revisions (the copied
+    plan may differ from the latest corrected schedule). Never reject a genuinely
+    identical day if a separate current source agrees, or the target was already
+    confirmed with the same hours. Do not let suspect cached reports vote again.
+    """
+    source = 'Карта світла'
+    day = target.isoformat()
+    preceding = (target - timedelta(days=1)).isoformat()
+    def fingerprint(value):
+        if not isinstance(value, (list, tuple)):
+            return None
+        try:
+            return normalize(value)
+        except (TypeError, ValueError):
+            return None
+    known = set()
+    for entry in adjacent:
+        if entry.get('date') == preceding and entry.get('status') in ('normal','preliminary','stale'):
+            fp = fingerprint(entry.get('outages'))
+            if fp is not None:
+                known.add(fp)
+            for report in entry.get('source_reports', {}).values():
+                if report.get('status') in ('match','preliminary','diff','unconfirmed'):
+                    fp = fingerprint(report.get('outages'))
+                    if fp is not None:
+                        known.add(fp)
+    for event in logs:
+        if event.get('date') == preceding:
+            for field in ('before','after'):
+                fp = fingerprint(event.get(field))
+                if fp is not None:
+                    known.add(fp)
+    corroborated = {fp for value in independent.values()
+                    if (fp := fingerprint(value)) is not None}
+    # Preserve a previously verified target date even during source outages.
+    if previous.get('date') == day and (previous.get('status') == 'normal' or
+                                       previous.get('previously_confirmed')):
+        fp = fingerprint(previous.get('outages'))
+        if fp is not None:
+            corroborated.add(fp)
+    # Retain explicitly confirmed historical revisions for the target as well.
+    for event in logs:
+        if event.get('date') == day and len(set(event.get('sources_confirmed', []))) >= 2:
+            for field in ('before','after'):
+                fp = fingerprint(event.get(field))
+                if fp is not None:
+                    corroborated.add(fp)
+    def suspect(fp):
+        return fp is not None and fp in known and fp not in corroborated
+    candidates = primary.get('candidates', [])
+    rejected = any(suspect(fingerprint(value)) for value in candidates)
+    if rejected:
+        primary = {**primary, 'candidates': [value for value in candidates
+                                            if not suspect(fingerprint(value))],
+                   'rollover_suspected': True}
+    old_fp = fingerprint(previous.get('outages'))
+    old_map_only = (previous.get('date') == day and
+                    previous.get('status') in ('preliminary','stale') and
+                    not previous.get('previously_confirmed') and
+                    set(previous.get('sources', [])) == {source} and suspect(old_fp))
+    prior_report = previous.get('source_reports', {}).get(source, {})
+    bad_report = suspect(fingerprint(prior_report.get('outages')))
+    if old_map_only or bad_report or rejected:
+        # Clear quarantined intervals from both the main fallback and source
+        # display, while preserving other providers' health/history.
+        previous = dict(previous)
+        for field in ('source_reports','source_observations'):
+            previous[field] = {k:v for k,v in previous.get(field, {}).items() if k != source}
+        if old_map_only:
+            for field in ('outages','sources','previously_confirmed','alternatives','local_report'):
+                previous.pop(field, None)
+            previous['status'] = 'unknown'
+    if old_map_only or rejected:
+        primary = {**primary, 'rollover_suspected': True}
+    # Remove only unsupported Map-only preliminary observations of a copied
+    # plan, never confirmed publications or other dates' history.
+    logs = [event for event in logs if not (
+        event.get('date') == day and event.get('kind') == 'preliminary' and
+        event.get('first_observed_source') == source and
+        not event.get('sources_confirmed') and suspect(fingerprint(event.get('after'))))]
+    return primary, previous, logs
+
+
 def choose(day,bez,koly,bude,old,additional=None,primary_source='БезСвітла',allow_early=False):
     votes=defaultdict(set)
     if koly is not None:votes[koly].add('КолиСвітло')
@@ -658,7 +745,7 @@ def choose(day,bez,koly,bude,old,additional=None,primary_source='БезСвіт�
     if confirmed and (len(confirmed)==1 or confirmed[0][0]>confirmed[1][0]):
         _,ranges,sources=confirmed[0]
         return {**base,'status':'normal','outages':[list(x) for x in ranges],'sources':sorted(sources),'detail':'Зіставлено незалежні джерела'}
-    why='Графік ще не опубліковано' if bez['unpublished'] else 'Суперечливі джерела' if confirmed else 'Очікуємо незалежне підтвердження' if votes else 'Немає підтверджених даних'
+    why='Очікуємо підтвердження дати графіка' if bez.get('rollover_suspected') and not votes else 'Графік ще не опубліковано' if bez['unpublished'] else 'Суперечливі джерела' if confirmed else 'Очікуємо незалежне підтвердження' if votes else 'Немає підтверджених даних'
     # A date-scoped fresh correction can supersede an old confirmed plan as
     # PRELIMINARY when rate-limited sources prevent a two-source quorum.
     # Never call one source confirmed.
@@ -1021,6 +1108,9 @@ def update_city_locations(now,today,old,errors):
             gpv=safe_read(parse_gpv,None,errors,'GPV Київ '+config['group'],city_gpv,target,today,config['group'],True)
             powercut=safe_read(parse_powercut_city,None,errors,'Powercut '+config['group'],city_powercut,target,today,config['group'])
             prev=old_loc.get('days',{}).get(target.isoformat(),{})
+            adjacent=(target-timedelta(days=1)).isoformat()
+            bez,prev,logs=guard_map_rollover(target,bez,{'Powercut':powercut,'GPV':gpv},prev,
+                [old_loc.get('days',{}).get(adjacent,{}),days.get(adjacent,{})],logs)
             entry=choose(target,bez,None,None,prev,{'Powercut':powercut,'GPV':gpv},
                          primary_source='Карта світла',allow_early=True)
             entry['url']=url
@@ -1098,6 +1188,9 @@ def main():
                 region_url=article_url
                 region_page=article_html
         previous=old.get('days',{}).get(target.isoformat(),{})
+        adjacent=(target-timedelta(days=1)).isoformat()
+        bez,previous,logs=guard_map_rollover(target,bez,{'Київщина.info':region,'GPV':gpv},previous,
+            [old.get('days',{}).get(adjacent,{}),days.get(adjacent,{})],logs)
         entry=choose(target,bez,None,None,previous,{'Київщина.info':region,'GPV':gpv},
                      primary_source='Карта світла',allow_early=True)
         entry['source_reports']=active_source_reports(entry,{
