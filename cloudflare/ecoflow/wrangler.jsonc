@@ -7,7 +7,7 @@
   "keep_vars": true,
   "observability": {"logs": {"enabled": true, "invocation_logs": true}},
   "triggers": {"crons": ["* * * * *"]},
-  "vars": {"TELEGRAM_PREVIEW_BATCH": "disabled"},
+  "vars": {"TELEGRAM_PREVIEW_BATCH": "disabled", "TELEGRAM_CARD_SYNC": "card-20261204-1030"},
   "durable_objects": {
     "bindings": [
       {

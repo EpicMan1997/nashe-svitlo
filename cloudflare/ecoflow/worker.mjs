@@ -357,6 +357,18 @@ export function telegramDecision(prior={},raw,now=Date.now(),destination){
 }
 // Edit only the latest successfully delivered message, in its original mode,
  // with a newer genuine sample. Never rewrite historical transition cards.
+export function telegramRequestedSync(prior,observation,raw,now,destination,request){
+  if(typeof request!=='string'||!/^card-[0-9]{8}-[0-9]{4}$/.test(request)||prior.cardSync===request||observation.message)return observation;
+  const r=telegramReading(raw,now);
+  if(!r||now-Date.parse(r.updatedAt)>180000||Date.parse(r.updatedAt)<(prior.lastGoodAt??0)||
+     observation.state.connectionLost)return observation;
+  const mode=dp3Mode(r,prior.stable);
+  if(!['charging','discharging'].includes(mode))return observation;
+  // An explicitly requested fresh card can bypass same-direction suppression,
+  // but not the delivery backoff enforced by telegramTick.
+  return {...observation,message:telegramCard(mode,r),reason:'requested_sync',
+    confirmed:{...observation.state,stable:mode,lastAt:Date.parse(r.updatedAt),candidate:null,count:0,ready:false,lastSentAt:now}};
+}
 export function telegramEdit(prior,raw,now,destination){
   if(prior.destination!==destination||prior.editDisabled||!Number.isSafeInteger(prior.messageId)||prior.messageId<=0||
      !Number.isFinite(prior.lastSentAt)||now-(prior.lastEditAt??prior.lastSentAt)<TELEGRAM_EDIT_MS||
@@ -445,7 +457,7 @@ export class TelemetryGate {
     const genuine=original?.estimated===true?null:raw;
     const destination=await hmac(this.env.TELEGRAM_BOT_TOKEN.trim(),'nashe-svitlo/telegram-destination/v1:'+this.env.TELEGRAM_CHAT_ID.trim());
     const now=Date.now();
-    const observation=telegramDecision(prior,genuine,now,destination);
+    const observation=telegramRequestedSync(prior,telegramDecision(prior,genuine,now,destination),genuine,now,destination,this.env.TELEGRAM_CARD_SYNC);
     let next=observation.state,status='checked',deliveryError=null;
     if(observation.message){
       // Re-evaluate the latest genuine state every tick, never replay stale text.
@@ -454,7 +466,8 @@ export class TelemetryGate {
         const result=await sendTelegramResult(this.env,observation.message);
         if(result.ok){
           next={...observation.confirmed,destination,retryAt:0,retryFailures:0,retryDestination:null,
-            messageId:result.messageId??null,messageReadingAt:Date.parse(genuine.updatedAt),lastEditAt:now,editRetryAt:0,editFailures:0,editDisabled:false};status='sent';
+            messageId:result.messageId??null,messageReadingAt:Date.parse(genuine.updatedAt),lastEditAt:now,editRetryAt:0,editFailures:0,editDisabled:false,
+            cardSync:this.env.TELEGRAM_CARD_SYNC||prior.cardSync||null};status='sent';
         }else{
           const failures=(prior.retryDestination===destination?(prior.retryFailures??0):0)+1;
           next={...next,retryFailures:failures,retryDestination:destination,
