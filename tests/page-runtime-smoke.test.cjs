@@ -495,3 +495,28 @@ test('initial publication is distinct from edits and retained after a later edit
  assert.match(r.node('latest').innerHTML,/change-edited/);
  assert.match(r.node('latest').innerHTML,/Перша публікація/);
 });
+
+test('preliminary overnight blackout continues through midnight in the timer and EcoFlow context',async()=>{
+ const r=runDashboard(p=>{
+  const loc=p.locations.dacha;
+  loc.days[p.today_date]={date:p.today_date,status:'normal',outages:[['22:00','24:00']]};
+  loc.days[p.tomorrow_date]={date:p.tomorrow_date,status:'preliminary',outages:[['00:00','01:30'],['08:00','12:00'],['18:30','22:30']]};
+  loc.emergency={level:'partial',source_checked:true};
+ });
+ await new Promise(setImmediate);
+ const n={iso:r.payload.today_date,h:23,m:0,s:0},ctx=r.context.window.NasheSvitloOutageContext;
+ const tick=()=>r.context.window.__testUpdateCurrentPower(n);
+ tick();assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 2 год 30 хв');
+ assert.equal(ctx('dacha',n).minutes,150);assert.equal(ctx('dacha',n).preliminary,true);
+ assert.equal(ctx('dacha',n).nextStartMinutes,null);
+ const next=r.payload.locations.dacha.days[r.payload.tomorrow_date];
+ next.status='normal';tick();assert.equal(r.node('powerRemaining').textContent,'Ще 2 год 30 хв');
+ assert.equal(ctx('dacha',n).preliminary,false);
+ next.status='preliminary';next.outages=[['08:00','12:00']];tick();
+ assert.equal(r.node('powerRemaining').textContent,'Щонайменше до кінця дня');assert.equal(ctx('dacha',n).minutes,null);
+ next.outages=[];tick();assert.equal(ctx('dacha',n).minutes,null);
+ next.outages=[['00:00','01:30']];next.address_conflict=true;tick();assert.equal(ctx('dacha',n).minutes,null);
+ next.address_conflict=false;next.status='stale';tick();assert.equal(ctx('dacha',n).minutes,null);
+ next.status='preliminary';next.outages=[['00:00','24:00']];tick();
+ assert.equal(r.node('powerRemaining').textContent,'Орієнтовно щонайменше до кінця завтра');assert.equal(ctx('dacha',n).minutes,null);
+});
