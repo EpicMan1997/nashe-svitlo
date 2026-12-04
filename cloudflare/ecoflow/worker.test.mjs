@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -180,7 +180,7 @@ test('PowerOcean history rejects old or synthetic SOC, prefers newest genuine me
 });
 
 
-test('Telegram confirms initial state, holding and weak transitions without counting duplicate timestamps',()=>{
+test('Telegram confirms active transitions but never posts holding',()=>{
  const t=Date.now(),reading=(at,i,o)=>({socPercent:81,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
  let r=telegramObservation({},reading(t,200,0),t);
  assert.equal(r.message,null);
@@ -188,8 +188,8 @@ test('Telegram confirms initial state, holding and weak transitions without coun
  r=telegramObservation(r.state,reading(t+60000,200,0),t+60000);
  assert.match(r.message,/<b><a href="https:\/\/epicman1997\.github\.io\/nashe-svitlo\/">DELTA Pro 3<\/a><\/b>/);assert.match(r.message,/Заряджається/);
  r=telegramObservation(r.confirmed,reading(t+120000,0,20),t+120000);assert.equal(r.message,null);
- r=telegramObservation(r.state,reading(t+180000,0,30),t+180000);assert.match(r.message,/Тримає заряд/);
- r=telegramObservation(r.confirmed,reading(t+240000,0,90),t+240000);assert.equal(r.message,null);
+ r=telegramObservation(r.state,reading(t+180000,0,30),t+180000);assert.equal(r.message,null);assert.equal(r.state.stable,'charging');
+ r=telegramObservation(r.state,reading(t+240000,0,90),t+240000);assert.equal(r.message,null);
  r=telegramObservation(r.state,reading(t+270000,0,90),t+270000);assert.equal(r.message,null);
  r=telegramObservation(r.state,reading(t+300000,0,90),t+300000);assert.match(r.message,/Розряджається/);
  assert.match(r.message,/90 W/);assert.equal(r.confirmed.stable,'discharging');
@@ -248,9 +248,9 @@ test('Production Telegram cards have correct energy, colors and mode-specific ET
  const discharge=telegramCard('discharging',{socPercent:30.1,inputW:0,outputW:266,runtimeMinutes:448});
  const charge=telegramCard('charging',{socPercent:45,inputW:2400,outputW:320,chargeMinutes:145});
  const hold=telegramCard('holding',{socPercent:100,inputW:280,outputW:280});
- for(const card of [charge,hold,discharge]){assert.match(card,/<b><a href="https:\/\/epicman1997\.github\.io\/nashe-svitlo\/">DELTA Pro 3<\/a><\/b>/);assert.doesNotMatch(card,/Дача ·/);assert.match(card,/8 192 Wh/);}
+ for(const card of [charge,discharge]){assert.match(card,/<b><a href="https:\/\/epicman1997\.github\.io\/nashe-svitlo\/">DELTA Pro 3<\/a><\/b>/);assert.doesNotMatch(card,/Дача ·/);assert.match(card,/8 192 Wh/);}
  assert.match(charge,/Заряджається ⬆️/);assert.match(charge,/🟩{5}⬛{5}/u);assert.match(charge,/До завершення: <b>2 год 25 хв/);
- assert.match(hold,/Тримає заряд ⏸️/);assert.match(hold,/🟦{10}/u);assert.doesNotMatch(hold,/Автономність|До завершення|До 100%/);
+ assert.equal(hold,null);
  assert.doesNotMatch(discharge,/ТЕСТ|умовні дані/);assert.match(discharge,/Розряджається ⬇️/);assert.match(discharge,/🟥{3}⬛{7}/u);assert.match(discharge,/2 466/);assert.match(discharge,/7 год 28 хв/);
  assert.doesNotMatch(charge+hold,/ТЕСТ/);
 });
@@ -446,4 +446,47 @@ test('Synthetic DP3 readings cannot override genuine official fallback',()=>{
 test('Unknown shared DP3 mode is not reinterpreted for Telegram',()=>{
  const t=Date.now(),raw={socPercent:50,inputW:1500,outputW:0,updatedAt:new Date(t).toISOString(),source:'private-mqtt',flowVersion:1,operation:'unknown'};
  assert.equal(telegramObservation({stable:'discharging'},raw,t).message,null);
+});
+
+test('Holding is silent even on startup and destination changes; returning to the same direction does not send again',()=>{
+ const t=Date.now(),r=(at,i,o)=>({socPercent:80,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ assert.equal(telegramObservation({},r(t,100,100),t).message,null);
+ const prior={stable:'charging',destination:'old',lastAt:t-60000,lastSentAt:t-300000};
+ assert.equal(telegramDecision(prior,r(t,100,100),t,'new').message,null);
+ const x=telegramDecision(prior,r(t,100,100),t,'old');
+ assert.equal(x.state.stable,'charging');assert.equal(x.message,null);
+ assert.equal(telegramDecision(x.state,r(t+60000,1500,0),t+60000,'old').message,null);
+});
+test('Editing preserves original Kyiv timestamp and requires newer active data and five minutes',()=>{
+ const t=Date.parse('2026-12-04T08:00:00Z'),prior={destination:'dest',stable:'charging',messageId:123,lastSentAt:t,lastEditAt:t,messageReadingAt:t-60000};
+ const r=(at,i=1500,o=0)=>({socPercent:64,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ assert.equal(telegramEdit(prior,r(t+240000),t+299999,'dest'),null);
+ const edit=telegramEdit(prior,r(t+240000),t+300000,'dest');
+ assert.match(edit.message,/64%/);assert.match(edit.message,/Повідомлення: 04\.12\.26.*10:00/);assert.match(edit.message,/Дані оновлено: 04\.12\.26.*10:04/);
+ assert.equal(telegramEdit(prior,r(t+240000,100,100),t+300000,'dest'),null);
+ assert.equal(telegramEdit(prior,r(t+240000,0,300),t+300000,'dest'),null);
+ assert.equal(telegramEdit(prior,r(t+240000),t+300000,'other'),null);
+ assert.equal(telegramEdit({...prior,messageReadingAt:t+240000},r(t+240000),t+300000,'dest'),null);
+ assert.equal(telegramEdit({...prior,editDisabled:true},r(t+240000),t+300000,'dest'),null);
+ assert.equal(telegramEdit({...prior,messageId:null},r(t+240000),t+300000,'dest'),null);
+});
+test('Cron saves message ID, edits only latest active card, and does not post on holding',async t=>{
+ const orig=globalThis.fetch;t.after(()=>{globalThis.fetch=orig;});
+ const now=Date.now(),map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123'};
+ const gate=new TelemetryGate({storage},env),tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
+ const frame=(at,i,o,soc=64)=>({nextAt:now+60000,frame:{devices:{'dacha:dp3':{socPercent:soc,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'}}}});
+ const calls=[];globalThis.fetch=async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return Response.json({ok:true,result:{message_id:123}});};
+ map.set('state',frame(now-120000,1500,0));await tick();
+ map.set('state',frame(now-60000,1500,0));await tick();
+ assert.equal(calls.length,1);assert.match(calls[0].url,/sendMessage$/);
+ const saved=map.get('telegram-dacha-dp3-v2');assert.equal(saved.messageId,123);
+ assert.match(calls[0].body.text,/Повідомлення:/);
+ saved.lastEditAt=now-300001;saved.lastSentAt=now-300001;
+ map.set('state',frame(now-1000,1500,0,68));const result=await (await tick()).json();
+ assert.equal(result.status,'edited');assert.equal(calls.length,2);assert.match(calls[1].url,/editMessageText$/);
+ assert.equal(calls[1].body.message_id,123);assert.match(calls[1].body.text,/68%/);
+ await tick();assert.equal(calls.length,2);
+ map.get('telegram-dacha-dp3-v2').lastEditAt=now-300001;
+ map.set('state',frame(now,80,80));await tick();assert.equal(calls.length,2);
 });

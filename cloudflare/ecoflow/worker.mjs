@@ -217,7 +217,7 @@ const TELEGRAM_KEY='telegram-dacha-dp3-v2', TELEGRAM_STATION='dacha:dp3';
 const telegramEnabled=env=>typeof env.TELEGRAM_BOT_TOKEN==='string'&&env.TELEGRAM_BOT_TOKEN.trim().length>0&&typeof env.TELEGRAM_CHAT_ID==='string'&&/^-?\d+$/.test(env.TELEGRAM_CHAT_ID.trim());
 const TELEGRAM_CONFIRM_MS=55000, TELEGRAM_MAX_GAP_MS=180000, DP3_CAPACITY_WH=8192;
 const TELEGRAM_STRONG_W=150, TELEGRAM_FAST_AGE_MS=180000, TELEGRAM_COOLDOWN_MS=120000, TELEGRAM_FLAP_WINDOW_MS=180000;
-const TELEGRAM_LOSS_MS=360000, TELEGRAM_RECOVERY_AGE_MS=120000;
+const TELEGRAM_LOSS_MS=360000, TELEGRAM_RECOVERY_AGE_MS=120000, TELEGRAM_EDIT_MS=300000;
 // Schmitt trigger: retain an active mode near its boundary; enter only on a
 // meaningful change. These are notification heuristics, not battery specifications.
 export function telegramMode(net,stable){
@@ -253,12 +253,14 @@ function dp3Mode(r,stable){
 }
 const fmtNumber=n=>String(Math.round(n*10)/10).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtDuration=n=>{const m=Math.max(1,Math.round(n));return [Math.floor(m/60)?Math.floor(m/60)+' год':'',m%60?m%60+' хв':''].filter(Boolean).join(' ');};
-export function telegramCard(mode,r,{startup=false}={}){
+const telegramTime=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export function telegramCard(mode,r,{startup=false,sentAt=null}={}){
+  if(!['charging','discharging'].includes(mode))return null;
   const pct=r.socPercent,wh=Math.round(DP3_CAPACITY_WH*pct/100);
   const filled=Math.round(pct/10);
-  const colors={charging:'🟩',holding:'🟦',discharging:'🟥'};
+  const colors={charging:'🟩',discharging:'🟥'};
   const bar=colors[mode].repeat(filled)+'⬛'.repeat(10-filled);
-  const labels={charging:'🟢 Заряджається ⬆️',holding:'⚪ Тримає заряд ⏸️',discharging:'🔴 Розряджається ⬇️'};
+  const labels={charging:'🟢 Заряджається ⬆️',discharging:'🔴 Розряджається ⬇️'};
   const lines=[startup?'Моніторинг увімкнено':null,
     '<b><a href="https://epicman1997.github.io/nashe-svitlo/">DELTA Pro 3</a></b>','<b>'+labels[mode]+'</b>','',
     '<b>'+fmtNumber(pct)+'%</b>  '+bar,
@@ -274,6 +276,9 @@ export function telegramCard(mode,r,{startup=false}={}){
     const minutes=native?r.chargeMinutes:Math.ceil(DP3_CAPACITY_WH*(100-pct)/100/(r.inputW-r.outputW)*60);
     if(minutes>0)lines.push((native?'До завершення: ':'До 100%: ')+'<b>'+(native?'':'≈ ')+fmtDuration(minutes)+'</b>');
   }
+  const measured=Date.parse(r.updatedAt??'');
+  if(Number.isFinite(sentAt)&&Number.isFinite(measured))
+    lines.push('','Повідомлення: '+telegramTime.format(sentAt),'Дані оновлено: '+telegramTime.format(measured)+' (Київ)');
   return lines.filter(x=>x!==null).join('\n');
 }
 function telegramReading(raw,now,maxAge=null){
@@ -294,6 +299,12 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   }
   const at=Date.parse(r.updatedAt),source=r.source,net=r.inputW-r.outputW;
   const mode=dp3Mode(r,prior.stable);
+  // Neutral flow is silent and does not replace the last delivered direction.
+  if(mode==='holding'){
+    if(at<(prior.lastAt??0))return {state:prior,message:null,reason:'same_or_older_sample'};
+    const state=at===(prior.lastAt??0)&&!prior.candidate?prior:{...prior,lastAt:at,candidate:null,count:0,ready:false};
+    return {state,message:null,reason:'holding_silent'};
+  }
   const repeated=at===(prior.lastAt??0);
   if(at<(prior.lastAt??0)||(repeated&&!(prior.ready&&prior.candidate===mode&&prior.candidateSource===source)))
     return {state:prior,message:null,reason:'same_or_older_sample'};
@@ -313,7 +324,7 @@ export function telegramObservation(prior={},raw,now=Date.now()){
   if(elapsed<TELEGRAM_COOLDOWN_MS)return {state,message:null,reason:'cooldown'};
   if(now-at>180000)return {state,message:null,reason:'confirmation_sample_too_old'};
   const confirmed={...state,stable:mode,candidate:null,count:0,ready:false,lastSentAt:now};
-  return {state,message:telegramCard(mode,r),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
+  return {state,message:telegramCard(mode,r,{sentAt:now}),confirmed,reason:fast?'strong_transition':repeated?'confirmed_retry':'confirmed'};
 }
 // Connection loss is internal diagnostics only. Never send technical warnings
 // or recovery cards solely because telemetry resumed; keep the delivered mode.
@@ -338,18 +349,33 @@ export function telegramDecision(prior={},raw,now=Date.now(),destination){
   if(state.stable&&state.destination!==destination){
     if(now-at>TELEGRAM_RECOVERY_AGE_MS)return {state,message:null,reason:'destination_waiting_for_fresh_sample'};
     const mode=dp3Mode(r,state.stable);
-    return {state,message:telegramCard(mode,r),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
+    if(mode==='holding')return telegramObservation(state,r,now);
+    return {state,message:telegramCard(mode,r,{sentAt:now}),confirmed:{...state,stable:mode,lastAt:at,candidate:null,count:0,ready:false,lastSentAt:now},reason:'destination_sync'};
   }
   const observation=telegramObservation(state,r,now);
   return recovered&&!observation.message?{...observation,reason:'connection_restored_silent'}:observation;
 }
-export async function sendTelegramResult(env,message){
+// Edit only the latest successfully delivered message, in its original mode,
+ // with a newer genuine sample. Never rewrite historical transition cards.
+export function telegramEdit(prior,raw,now,destination){
+  if(prior.destination!==destination||prior.editDisabled||!Number.isSafeInteger(prior.messageId)||prior.messageId<=0||
+     !Number.isFinite(prior.lastSentAt)||now-(prior.lastEditAt??prior.lastSentAt)<TELEGRAM_EDIT_MS||
+     now<(prior.editRetryAt??0)||prior.connectionLost)return null;
+  const r=telegramReading(raw,now);
+  if(!r||Date.parse(r.updatedAt)<=(prior.messageReadingAt??0)||Date.parse(r.updatedAt)<(prior.lastGoodAt??0)||
+     now-Date.parse(r.updatedAt)>180000)return null;
+  const mode=dp3Mode(r,prior.stable);
+  if(!['charging','discharging'].includes(mode)||mode!==prior.stable)return null;
+  return {message:telegramCard(mode,r,{sentAt:prior.lastSentAt}),readingAt:Date.parse(r.updatedAt)};
+}
+export async function sendTelegramResult(env,message,messageId=null){
   if(!telegramEnabled(env))return {ok:false,kind:'disabled',retryMs:900000};
+  const editing=Number.isSafeInteger(messageId)&&messageId>0;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
   try{
-    const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/sendMessage',{
+    const res=await fetch('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN.trim()+'/'+(editing?'editMessageText':'sendMessage'),{
       method:'POST',headers:{'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,
-      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),text:message,parse_mode:'HTML',link_preview_options:{is_disabled:true}})
+      body:JSON.stringify({chat_id:env.TELEGRAM_CHAT_ID.trim(),...(editing?{message_id:messageId}:{}),text:message,parse_mode:'HTML',link_preview_options:{is_disabled:true}})
     });
     if(res.status===429){
       let seconds=Number(res.headers.get('Retry-After'))||0;
@@ -357,7 +383,10 @@ export async function sendTelegramResult(env,message){
       return {ok:false,kind:'rate_limited',retryMs:Math.max(60000,seconds*1000)};
     }
     if(!res.ok)return {ok:false,kind:res.status>=400&&res.status<500?'rejected':'http_error',retryMs:res.status>=400&&res.status<500?900000:0};
-    return (await res.json())?.ok===true?{ok:true}:{ok:false,kind:'api_error',retryMs:0};
+    const body=await res.json();
+    if(body?.ok!==true)return {ok:false,kind:'api_error',retryMs:0};
+    const id=body.result?.message_id;
+    return !editing&&Number.isSafeInteger(id)&&id>0?{ok:true,messageId:id}:{ok:true};
   }catch{return {ok:false,kind:'network_or_timeout',retryMs:0};}finally{clearTimeout(timer);}
 }
 export async function sendTelegram(env,message){return (await sendTelegramResult(env,message)).ok;}
@@ -424,12 +453,29 @@ export class TelemetryGate {
       else {
         const result=await sendTelegramResult(this.env,observation.message);
         if(result.ok){
-          next={...observation.confirmed,destination,retryAt:0,retryFailures:0,retryDestination:null};status='sent';
+          next={...observation.confirmed,destination,retryAt:0,retryFailures:0,retryDestination:null,
+            messageId:result.messageId??null,messageReadingAt:Date.parse(genuine.updatedAt),lastEditAt:now,editRetryAt:0,editFailures:0,editDisabled:false};status='sent';
         }else{
           const failures=(prior.retryDestination===destination?(prior.retryFailures??0):0)+1;
           next={...next,retryFailures:failures,retryDestination:destination,
             retryAt:now+Math.max(result.retryMs??0,Math.min(900000,60000*2**Math.min(4,failures-1)))};
           status='send_failed';deliveryError=result.kind;
+        }
+      }
+    }
+    if(!observation.message){
+      const edit=telegramEdit(next,genuine,now,destination);
+      if(edit){
+        const result=await sendTelegramResult(this.env,edit.message,next.messageId);
+        if(result.ok){
+          next={...next,lastEditAt:now,messageReadingAt:edit.readingAt,editRetryAt:0,editFailures:0};status='edited';
+        }else{
+          const failures=(next.editFailures??0)+1;
+          // A rejected edit (deleted or inaccessible card) must not generate
+          // replacement messages or delay a real direction change.
+          next={...next,editDisabled:result.kind==='rejected',editFailures:failures,
+            editRetryAt:now+Math.max(result.retryMs??0,Math.min(900000,60000*2**Math.min(4,failures-1)))};
+          status='edit_failed';deliveryError=result.kind;
         }
       }
     }

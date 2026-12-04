@@ -124,8 +124,8 @@ jobs:
           from collections import Counter
           end = int(time.time()*1000)
           allowed = {
-              'status': {'checked','sent','send_failed','retry_backoff','disabled'},
-              'reason': {'missing_or_stale','same_or_older_sample','older_sample','unchanged',
+              'status': {'checked','sent','send_failed','retry_backoff','disabled','edited','edit_failed'},
+              'reason': {'holding_silent','missing_or_stale','same_or_older_sample','older_sample','unchanged',
                          'confirming','cooldown','confirmation_sample_too_old','confirmed',
                          'confirmed_retry','strong_transition','destination_sync',
                          'destination_waiting_for_fresh_sample','connection_lost_silent',
