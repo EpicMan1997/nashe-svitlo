@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -489,4 +489,31 @@ test('Cron saves message ID, edits only latest active card, and does not post on
  await tick();assert.equal(calls.length,2);
  map.get('telegram-dacha-dp3-v2').lastEditAt=now-300001;
  map.set('state',frame(now,80,80));await tick();assert.equal(calls.length,2);
+});
+
+test('Explicit one-time card sync sends genuine active data once, never holding or stale data',()=>{
+ const t=Date.now(),dest='dest',request='card-20261204-1030',prior={stable:'charging',destination:dest,lastAt:t,lastGoodAt:t,lastSentAt:t-600000};
+ const r=(at,i,o)=>({socPercent:50,inputW:i,outputW:o,updatedAt:new Date(at).toISOString(),source:'private-mqtt'});
+ const decision=(state,raw)=>telegramRequestedSync(state,telegramDecision(state,raw,t,dest),raw,t,dest,request);
+ const active=r(t,1496,0);
+ const x=decision(prior,active);
+ assert.equal(x.reason,'requested_sync');assert.match(x.message,/Оновлено:/);
+ assert.equal(decision({...x.confirmed,cardSync:request},active).message,null);
+ assert.equal(decision(prior,r(t,100,100)).message,null);
+ assert.equal(decision(prior,r(t-181000,1500,0)).message,null);
+ assert.equal(decision(prior,null).message,null);
+});
+test('Requested sync persists only after successful send and stores editable card ID',async t=>{
+ const orig=globalThis.fetch;t.after(()=>{globalThis.fetch=orig;});
+ const now=Date.now(),map=new Map(),storage={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)};
+ const env={TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'123',TELEGRAM_CARD_SYNC:'card-20261204-1030'};
+ const gate=new TelemetryGate({storage},env),tick=()=>gate.fetch(new Request('https://internal/telegram-tick',{method:'POST'}));
+ map.set('state',{nextAt:now+60000,frame:{devices:{'dacha:dp3':{socPercent:64,inputW:0,outputW:340,updatedAt:new Date(now).toISOString(),source:'private-mqtt'}}}});
+ let calls=0;globalThis.fetch=async()=>{calls++;return calls===1?Response.json({ok:false},{status:503}):Response.json({ok:true,result:{message_id:987}});};
+ assert.equal((await tick()).status,502);assert.equal(map.get('telegram-dacha-dp3-v2').cardSync,undefined);
+ await tick();assert.equal(calls,1);
+ map.get('telegram-dacha-dp3-v2').retryAt=0;
+ assert.equal((await (await tick()).json()).status,'sent');
+ const state=map.get('telegram-dacha-dp3-v2');assert.equal(state.cardSync,env.TELEGRAM_CARD_SYNC);assert.equal(state.messageId,987);
+ await tick();assert.equal(calls,2);
 });
