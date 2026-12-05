@@ -677,3 +677,17 @@ test('owner confirmed full-charge gap on Dec 5 is green without overwriting meas
  assert.equal(apply(days,'home',date,{h:16,m:22},null),days);
  assert.equal(apply(days,'dacha',date,{h:13,m:39},null),days);
 });
+
+
+test('fresh unchanged holding extends green to current minute, not future or measured gaps',()=>{
+ const code=source.slice(source.indexOf('function continueActualGreen('),source.indexOf('function actualRuns('));
+ const apply=vm.runInNewContext(code+';continueActualGreen');
+ const now=Date.parse('2026-12-05T15:09:00Z'),r={updatedMs:now-120000,socPercent:99,inputW:0,outputW:0,source:'private-mqtt',operation:'holding',flowVersion:1};
+ const make=()=>[...'1'.repeat(982)+'0'.repeat(458)];
+ const wall=make();const tail=apply(wall,r,'live',1029,now,false);
+ assert.equal(tail.start,982);assert.equal(tail.end,1029);assert.equal(wall.slice(982,1029).join(''),'1'.repeat(47));assert.equal(wall[1029],'0');
+ for(const [reading,status,running] of [[{...r,updatedMs:now-241000},'live',false],[{...r,operation:'discharging',outputW:300},'live',false],[r,'published',false],[r,'live',true]]){const w=make();assert.equal(apply(w,reading,status,1029,now,running),null);assert.equal(w[982],'0');}
+ const red=make();red[1010]='2';assert.equal(apply(red,r,'live',1029,now,false),null);
+ const gen=make();gen[1010]='3';assert.equal(apply(gen,r,'live',1029,now,false),null);
+ assert.equal(apply(make(),r,'live',1200,now,false),null);
+});

@@ -201,6 +201,10 @@ jobs:
               for k in ('home:po','dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','solovky:d2','solovky:r2','naumenky:d2'):
                   reading=devices.get(k) or {}
                   print('PO_SNAPSHOT station='+k+' age_s='+str(age_of(reading.get('updatedAt')))+' fields='+','.join(x for x in ('socPercent','inputW','outputW','batteryW','solarW') if type(reading.get(x)) in (int,float))+' source='+str(reading.get('source') if reading.get('source') in ('private-mqtt','official-api') else 'none'))
+              dp=devices.get('dacha:dp3') or {}
+              i,o,soc=dp.get('inputW'),dp.get('outputW'),dp.get('socPercent')
+              op=dp.get('operation')
+              print('ACTUAL_DP3 mode='+str(op if op in ('charging','holding','discharging','unknown') else 'missing')+' full='+str(type(soc) in (int,float) and soc>=99.5)+' low_input='+str(type(i) in (int,float) and i<=2)+' net_deficit_ge_50='+str(type(i) in (int,float) and type(o) in (int,float) and o-i>=50)+' canonical='+str(dp.get('flowVersion')==1))
               print('PO_SNAPSHOT collection_age_s='+str(age_of(frame.get('mqttCollectionAt')))+' cached_po_age_s='+str(age_of((frame.get('cachedPowerOcean') or {}).get('updatedAt'))))
           except urllib.error.HTTPError as exc:
               print('PO_SNAPSHOT http='+str(exc.code))
@@ -268,6 +272,12 @@ jobs:
                   obj=json.loads(resp.read(100000))
               raw=obj.get('locations',{}).get('dacha',{}).get('days',{}).get('2026-12-05','')
               if isinstance(raw,str) and len(raw)==1440 and not set(raw)-set('012345'):
+                  from datetime import datetime, timezone
+                  current=datetime.now(timezone.utc)
+                  current_min=current.hour*60+current.minute
+                  past=raw[:current_min]
+                  last=max((idx for idx,val in enumerate(past) if val!='0'),default=-1)
+                  print('ACTUAL_TAIL last_state='+str(past[last] if last>=0 else 'none')+' unknown_minutes='+str(current_min-last-1))
                   section=raw[700:862]
                   print('ACTUAL_DEC5_REPAIR unknown='+str(section.count('0'))+' supplied='+str(section.count('1')+section.count('4'))+' excluded='+str(section.count('3'))+' outage='+str(section.count('2')+section.count('5')))
               else:print('ACTUAL_DEC5_REPAIR unavailable')

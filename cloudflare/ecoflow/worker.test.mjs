@@ -647,3 +647,16 @@ test('Dec 5 full-charge recovery fills only owner-confirmed unknown minutes',()=
  assert.equal(p.locations.dacha.days[key][862],'0');
  assert.equal(recoverFullDec5(p,end+60000),p);
 });
+
+
+test('canonical DP3 holding keeps a supplied run continuous across zero watts and SOC rounding',()=>{
+ const t=Date.parse('2026-12-05T12:00:00Z');
+ const reading=(m,soc,i,o,operation)=>({updatedAt:new Date(t+m*60000).toISOString(),socPercent:soc,inputW:i,outputW:o,flowVersion:1,operation,source:'private-mqtt'});
+ let p;for(const m of [0,2,4,6,8,10])p=observeSupply(p,reading(m,m<4?99:99.2,m<4?100:0,0,m<4?'charging':'holding'),'dacha:dp3',t+m*60000);
+ assert.equal(p.days['2026-12-05'].slice(720,730),'1111111111');
+ assert.equal(inferSupply('dacha:dp3',reading(12,99,0,40,'discharging')),'2');
+ assert.equal(inferSupply('dacha:dp3',reading(12,99,0,0,'unknown')),null);
+ assert.equal(observeSupply(p,reading(10,99,0,0,'holding'),'dacha:dp3',t+11*60000),p);
+ const next=observeSupply(p,reading(20,99,0,0,'holding'),'dacha:dp3',t+20*60000);
+ assert.equal(next.confirmed,false);assert.equal(next.days['2026-12-05'].slice(730,740),'0000000000');
+});
