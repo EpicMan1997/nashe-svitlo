@@ -2705,8 +2705,16 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .actual-boundary-layer{display:contents}
 .graph-with-actual .fact-boundary{color:#a9c8e3}
 .bar>.off{container-type:inline-size}
-@container (max-width:48px){.outage-duration{display:none}}
-@container (min-width:49px) and (max-width:75px){.outage-duration .duration-full{display:none}.outage-duration .duration-short{display:inline}}
+/* v141: use compact durations on both timelines whenever they fit,
+   including 1:30 on a typical iPhone and 3:15 on narrow graphs. */
+@container (max-width:75px){
+  .outage-duration{font-variant-numeric:tabular-nums;font-size:10px;letter-spacing:-.025em}
+  .outage-duration .duration-full{display:none}
+  .outage-duration .duration-short{display:inline}
+}
+@container (max-width:37px){.outage-duration{font-size:9px}}
+@container (max-width:27px){.outage-duration{font-size:8px;letter-spacing:-.04em}}
+@container (max-width:19px){.outage-duration{display:none}}
 .timeline-gap{position:absolute;top:0;height:100%;background:repeating-linear-gradient(135deg,#cbd5e1b0 0 2px,#334155a8 2px 4px);z-index:2;pointer-events:none}
 .graph-with-actual .inspector em{max-width:min(85vw,340px);white-space:normal;min-width:130px;line-height:1.3;text-align:center}
 

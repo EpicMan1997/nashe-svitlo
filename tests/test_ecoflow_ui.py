@@ -339,6 +339,11 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn('duration-short', HTML)
         self.assertIn(".outage-duration .duration-short{display:none}", CSS)
         self.assertIn("@media(max-width:700px)", CSS)
+        self.assertIn(".bar>.off{container-type:inline-size}", CSS)
+        self.assertIn("@container (max-width:75px)", CSS)
+        self.assertIn("@container (max-width:27px){.outage-duration{font-size:8px", CSS)
+        self.assertIn("@container (max-width:19px){.outage-duration{display:none}}", CSS)
+        self.assertNotIn("@container (max-width:48px){.outage-duration{display:none}}", CSS)
 
 
     def test_header_clock_has_single_section_picker_and_no_top_level_tabs(self):
