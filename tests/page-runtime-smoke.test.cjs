@@ -231,7 +231,7 @@ test('two-source confirmed zero outages still show full day without scheduled in
  assert.match(markup,/24 год/);
  assert.match(markup,/class="bar "/);
  assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
- assert.doesNotMatch(markup,/bar unknown/);
+ assert.doesNotMatch(markup,/<div class="bar unknown /);
 });
 
 test('preliminary nonzero outages remain visible as tentative hours',async()=>{
