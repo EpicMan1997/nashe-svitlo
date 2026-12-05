@@ -525,10 +525,13 @@ test('actual observation overlay separates unknown, battery and generator time',
  const r=runDashboard();await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const utcDay=new Date(midnight).toISOString().slice(0,10);
- const bins='0'.repeat(60)+'2'.repeat(60)+'3'.repeat(60)+'1'.repeat(60)+'0'.repeat(1200);
+ const bins='0'.repeat(60)+'5'.repeat(60)+'3'.repeat(60)+'4'.repeat(60)+'0'.repeat(1200);
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days:{[utcDay]:bins}}}})};
  r.windowEvents['svitlo:actual-update']();
  const html=r.node('actualScheduleHost').innerHTML;
- assert.match(html,/Фактичні спостереження EcoFlow/);assert.match(html,/Без живлення: 1 год/);
- assert.match(html,/Генератор: 1 год/);assert.match(html,/actual-mark actual-2/);assert.match(html,/Невідомо/);
+ assert.match(html,/Фактично:/);assert.match(html,/Без світла: 1 год/);assert.match(html,/Зі світлом: 1 год/);
+ assert.match(html,/Генератор: 1 год/);assert.match(html,/Невідомо/);assert.match(html,/відновлено за підтвердженням власника/);
+ const layer=r.node('actualGraphLayer').innerHTML;
+ assert.match(layer,/actual-mark actual-2/);assert.match(layer,/actual-recovered/);
+ assert.doesNotMatch(html,/actual-bar|actual-axis/);assert.match(r.node('display').innerHTML,/actual-integrated/);
 });

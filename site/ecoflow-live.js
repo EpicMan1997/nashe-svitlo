@@ -433,7 +433,7 @@
     if(!raw||raw.version!==1||!raw.locations||typeof raw.locations!=='object')return;
     const locations={};
     for(const key of ['dacha','home','solovky']){
-      const days=Object.fromEntries(Object.entries(raw.locations[key]?.days??{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&typeof v==='string'&&/^[0123]{1440}$/.test(v)).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3));
+      const days=Object.fromEntries(Object.entries(raw.locations[key]?.days??{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&typeof v==='string'&&/^[012345]{1440}$/.test(v)).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3));
       locations[key]={days,lastAt:number(raw.locations[key]?.lastAt,0,Date.now()+60000)};
     }
     const next={version:1,locations,generatorSince:number(raw.generatorSince,0,Date.now()+60000)};
