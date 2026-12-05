@@ -751,3 +751,28 @@ test('short unknown transition visually favors red without changing raw data',()
  assert.equal(apply([...'11111000000022222']).display[1].mode,'0');
  assert.equal(apply([...'1111100033333']).display[1].mode,'0');
 });
+
+
+test('crowded evening boundary labels are balanced around their real positions',()=>{
+ const code=source.slice(source.indexOf('function packBoundaryRow('),source.indexOf('function updateBoundaryLanes('));
+ const pack=vm.runInNewContext(code+';packBoundaryRow');
+ const items=[{width:44,target:750},{width:44,target:760},{width:44,target:770}];
+ const result=pack(items,0,1000,5);
+ assert.deepEqual(Array.from(result),[711,760,809]);
+ const edge=pack(items.map(x=>({...x,target:x.target+220})),0,1000,5);
+ assert.ok(edge[2]+22<=1000);
+ assert.ok(edge[1]-edge[0]>=49);
+});
+test('actual time buckets deduplicate without losing real transitions',()=>{
+ const code=source.slice(source.indexOf('function groupActualBoundaries('),source.indexOf('function renderActualSchedule('));
+ const group=vm.runInNewContext(code+';groupActualBoundaries');
+ const items=[{minute:1143,rounded:1140,mode:'2'},{minute:1156,rounded:1155,mode:'1'},{minute:1158,rounded:1155,mode:'2'},{minute:1170,rounded:1170,mode:'1'}];
+ const result=group(items);
+ assert.equal(result.length,3);assert.equal(result[1].minute,1157);assert.equal(result[1].members.length,2);assert.equal(result[1].members[1].mode,'2');
+ assert.equal(items.length,4);
+});
+test('Fact segments shorter than the rounded resolution do not claim zero duration',()=>{
+ const start=source.indexOf('function roundActualTime('),end=source.indexOf('function activeLocation()',start);
+ const segment=vm.runInNewContext('function pct(x){return x*100/1440}\n'+source.slice(start,end)+';timelineSegment');
+ assert.match(segment('2',1154,1156,0,true),/Менше 15 хв/);
+});

@@ -496,7 +496,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-gen-auth{padding:12px;margin-top:10px;border:1px solid #53667e;border-radius:9px}
 .actual-gen-auth label{margin-top:8px}.actual-gen-auth p{font-size:11px}.actual-gen-auth[hidden]{display:none}
 @media(max-width:430px){.graph-with-actual{margin-left:32px}.actual-plan-label,.actual-fact-label{font-size:10px;right:calc(100% + 4px)}.actual-gen-dates{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=148">
+</style><link rel="stylesheet" href="./ecoflow.css?v=149">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
 </div></header>
@@ -669,7 +669,7 @@ function timelineSegment(mode,a,b,gaps=0,actual=false){
  const observed=length-gaps;
  const shown=actual?roundActualTime(b)-roundActualTime(a):observed;
  const cls=mode==='2'?'off':mode==='1'?'timeline-on':'timeline-generator';
- const description=outageDurationText(shown);
+ const description=actual&&shown===0?'Менше 15 хв':outageDurationText(shown);
  const title=mode==='2'?'Відключення: '+description:mode==='1'?'Зі світлом: '+description:'Генератор: '+description;
  return '<i class="'+cls+'" style="left:'+pct(a)+'%;width:'+pct(length)+'%" title="'+esc(title+(gaps?' · '+gaps+' хв без даних; точний облік: '+outageDurationText(observed):''))+'">'+(mode==='2'&&shown>=60?'<span class="outage-duration" aria-label="Відключення '+esc(description)+'"><span class="duration-full">'+esc(description)+'</span><span class="duration-short">'+esc(outageDurationCompact(shown))+'</span></span>':'')+'</i>';
 }function outageDurationText(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+' год'+(remainder?' '+remainder+' хв':'')}function outageDurationCompact(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+':'+String(remainder).padStart(2,'0')}function esc(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}function activeLocation(){return data?.locations?.[locationId]||(locationId==='dacha'?{name:'Дача',group:'3.1',days:data?.days||{},logs:data?.logs||[],address_verified:true}:null)}function selected(n){const iso=tab==='today'?n.iso:tomorrow(n.iso);return {iso,entry:activeLocation()?.days?.[iso]||{status:'unknown',outages:[],detail:locationId==='dacha'?'Очікуємо графіка':'Потрібне підтвердження міського графіка'}}}function currentStatus(e){return e?.status||'unknown'}
@@ -833,17 +833,22 @@ function prepareBoundaryLabels(out){
 function packBoundaryRow(items,left,right,gap){
  const total=items.reduce((sum,item)=>sum+item.width,0)+Math.max(0,items.length-1)*gap;
  if(total>right-left)return null;
+ // Weighted isotonic packing: distribute crowding to both sides, rather than
+ // pushing every later time to the right. Minimize total squared displacement.
+ const offsets=[],blocks=[];let offset=0;
+ items.forEach((item,i)=>{
+  const center=offset+item.width/2;offset+=item.width+gap;offsets.push(center);
+  blocks.push({start:i,end:i,sum:item.target-center,count:1});
+  while(blocks.length>1){
+   const b=blocks[blocks.length-1],a=blocks[blocks.length-2];
+   if(a.sum/a.count<=b.sum/b.count)break;
+   blocks.splice(-2,2,{start:a.start,end:b.end,sum:a.sum+b.sum,count:a.count+b.count});
+  }
+ });
  const centers=[];
- let cursor=left;
- for(const item of items){
-  const center=Math.max(cursor+item.width/2,item.target);
-  centers.push(center);
-  cursor=center+item.width/2+gap;
- }
- cursor=right;
- for(let i=items.length-1;i>=0;i--){
-  centers[i]=Math.min(centers[i],cursor-items[i].width/2);
-  cursor=centers[i]-items[i].width/2-gap;
+ for(const block of blocks){
+  const shift=Math.max(left,Math.min(right-total,block.sum/block.count));
+  for(let i=block.start;i<=block.end;i++)centers[i]=offsets[i]+shift;
  }
  return centers;
 }
@@ -873,6 +878,14 @@ function updateBoundaryLanes(n){
   .sort((a,b)=>Number(a.dataset.boundaryMinute)-Number(b.dataset.boundaryMinute));
  const hasActual=graph.classList.contains('graph-with-actual');
  const packed=new Set();
+ // A short leader ties displaced text to its own transition, not a neighboring one.
+ const placeLeader=(label,center,top)=>{
+  if(!label.classList.contains('fact-boundary'))return;
+  const dx=Number(label.dataset.boundaryMinute)*width/1440-center,dy=114-top;
+  label.style.setProperty('--boundary-leader-length',Math.hypot(dx,dy)+'px');
+  label.style.setProperty('--boundary-leader-angle',Math.atan2(dy,dx)+'rad');
+  label.classList.toggle('boundary-linked',Math.abs(dx)>3||top>118);
+ };
  if(hasActual){
   // Keep each timeline on one row by nudging nearby labels horizontally.
   // Retain the secondary lanes only when the measured text cannot fit.
@@ -887,7 +900,7 @@ function updateBoundaryLanes(n){
    group.forEach((label,i)=>{
     label.style.left=centers[i]+'px';label.style.top=lanes[fact?2:1].top+'px';
     label.classList.toggle('down',fact);label.classList.toggle('up',!fact);
-    label.style.visibility='visible';packed.add(label);
+    label.style.visibility='visible';placeLeader(label,centers[i],lanes[fact?2:1].top);packed.add(label);
    });
   }
  }
@@ -919,6 +932,7 @@ function updateBoundaryLanes(n){
    label.classList.toggle('down',laneId>=2);
    label.classList.toggle('up',laneId<2);
    label.style.visibility='visible';
+   placeLeader(label,center,lane.top);
    lane.occupied.push([x1,x2]);
    placed=true;
    break;
@@ -1497,6 +1511,18 @@ function actualDisplayRuns(wall){
  }
  return {display,gaps};
 }
+// A quarter-hour bucket may contain several real transitions. Show one
+// time label for that bucket; keep each real transition in the history/help.
+function groupActualBoundaries(transitions){
+ const groups=[];
+ for(const t of transitions){
+  const last=groups[groups.length-1];
+  if(last&&last.rounded===t.rounded){
+   last.members.push(t);last.minute=(last.members[0].minute+t.minute)/2;
+  }else groups.push({minute:t.minute,rounded:t.rounded,members:[t]});
+ }
+ return groups;
+}
 function renderActualSchedule(n=now()){
  const host=$('actualScheduleHost'),info=$('actualInfoDetail'),layer=$('actualGraphLayer'),boundaryLayer=$('actualBoundaryLayer'),live=window.NasheSvitloEcoFlowLive?.actual?.();
  const gen=$('actualGeneratorStatus');
@@ -1539,7 +1565,7 @@ function renderActualSchedule(n=now()){
   const rounded=roundActualTime(r.a);
   transitions.push({minute:r.a,rounded,mode:r.mode});
  }
- if(boundaryLayer)boundaryLayer.innerHTML=transitions.map(t=>'<span class="axis down outage-boundary fact-boundary" data-boundary-minute="'+t.minute+'" style="left:'+pct(t.minute)+'%" title="'+esc('За спостереженнями: '+timeLabel(t.rounded))+'">'+timeLabel(t.rounded)+'</span>').join('');
+ if(boundaryLayer)boundaryLayer.innerHTML=groupActualBoundaries(transitions).filter(t=>t.rounded>0&&t.rounded<1440).map(t=>'<span class="axis down outage-boundary fact-boundary" data-boundary-minute="'+t.minute+'" style="left:'+pct(t.minute)+'%" title="'+esc('За спостереженнями: '+timeLabel(t.rounded)+(t.members.length>1?' · '+t.members.length+' перемикання у межах 15 хв':'') )+'">'+timeLabel(t.rounded)+'</span>').join('');
  updateBoundaryLanes(n);
  const e=selected(n).entry;let compared=0,matched=0,planned=0;
  if(currentStatus(e)==='normal'&&Array.isArray(e.outages)){
@@ -1559,8 +1585,11 @@ function renderActualSchedule(n=now()){
  if(totals['4']+totals['5'])rows.push(['Відновлено за підтвердженням власника',actualMinutes(totals['4']+totals['5'])]);
  if(liveTail)rows.push(['Поточний зелений період',actualMinutes(liveTail.end-liveTail.start)+'; продовжено за свіжим незмінним станом, не зараховано до статистики']);
  if(gaps.length)rows.push(['Короткі прогалини (лише візуально з’єднано)',actualMinutes(gaps.reduce((sum,r)=>sum+r.b-r.a,0))+'; не зараховано']);
- for(const t of transitions)rows.push([t.mode==='1'?'Зі світлом з':t.mode==='2'?'Без світла з':'Генератор з',timeLabel(t.rounded)+(gaps.some(g=>g.b===t.minute)?' (після прогалини)':'')]);
- rows.push(['Актуальність',known?observed:'Накопичуємо дані'],['Позначки часу','Округлено до 15 хв; точні виміри збережено.'],['Шкала','Темне: майбутнє. Сіре: немає даних. EcoFlow не вимірює напругу ДТЕК напряму.']);
+ for(const t of groupActualBoundaries(transitions)){
+  if(t.members.length>1)rows.push(['Перемикання о '+timeLabel(t.rounded),t.members.map(x=>x.mode==='1'?'зі світлом':x.mode==='2'?'без світла':'генератор').join(' → ')]);
+  else{const x=t.members[0];rows.push([x.mode==='1'?'Зі світлом з':x.mode==='2'?'Без світла з':'Генератор з',timeLabel(x.rounded)+(gaps.some(g=>g.b===x.minute)?' (після прогалини)':'')]);}
+ }
+ rows.push(['Актуальність',known?observed:'Накопичуємо дані'],['Позначки часу','Округлено до 15 хв; близькі перемикання з однаковим часом об’єднано в одну позначку. Точні виміри збережено.'],['Шкала','Темне: майбутнє. Сіре: немає даних. EcoFlow не вимірює напругу ДТЕК напряму.']);
  if(info){info.textContent=rows.map(r=>r.join(': ')).join(' · ');info.dataset.helpRows=JSON.stringify(rows);}
 
 }
@@ -1776,4 +1805,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=148" defer></script><script src="./ecoflow.js?v=148" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=149" defer></script><script src="./ecoflow.js?v=149" defer></script></html>

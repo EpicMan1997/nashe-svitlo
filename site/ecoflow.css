@@ -2735,3 +2735,6 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 #siteHelpPopover.site-help-actual .site-help-heading>span:last-child{display:none}
 #siteHelpPopover.site-help-actual .site-help-note{gap:3px;padding-top:8px}
 #siteHelpPopover.site-help-actual .site-help-note>span:last-child{text-align:left}
+
+/* v149: leaders for displaced Fact labels, without increasing chart height. */
+.graph-with-actual .fact-boundary.boundary-linked::before{content:'';position:absolute;left:50%;top:0;width:var(--boundary-leader-length,0px);height:1px;background:currentColor;opacity:.65;transform-origin:0 0;transform:rotate(var(--boundary-leader-angle,0rad));pointer-events:none}
