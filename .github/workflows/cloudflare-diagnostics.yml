@@ -53,6 +53,25 @@ jobs:
               except Exception:
                   return 'network_or_format_error', None
 
+          # Daily account-wide KV operation counts; no keys, namespace IDs or values.
+          from datetime import datetime, timezone
+          today=datetime.now(timezone.utc).date().isoformat()
+          try:
+              query='query($accountTag:string!,$day:Date!){viewer{accounts(filter:{accountTag:$accountTag}){kvOperationsAdaptiveGroups(limit:100,filter:{date:$day}){dimensions{actionType}sum{requests}}}}}'
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4/graphql',data=json.dumps({'query':query,'variables':{'accountTag':account,'day':today}}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              with opener.open(req,timeout=15) as resp: obj=json.loads(resp.read(500000))
+              if obj.get('errors'): print('KV_USAGE unavailable_graphql')
+              else:
+                  totals={}
+                  for acc in obj.get('data',{}).get('viewer',{}).get('accounts',[]):
+                      for row in acc.get('kvOperationsAdaptiveGroups',[]):
+                          name=str(row.get('dimensions',{}).get('actionType','')).lower()
+                          n=row.get('sum',{}).get('requests')
+                          if name in ('read','write','delete','list') and type(n) in (int,float):
+                              totals[name]=totals.get(name,0)+n
+                  print('KV_USAGE date='+today+' totals='+json.dumps(totals,sort_keys=True))
+          except urllib.error.HTTPError as exc: print('KV_USAGE http='+str(exc.code))
+          except Exception: print('KV_USAGE unavailable')
           status, scripts = request('/workers/scripts')
           print('CF_DIAG workers_list=' + status)
           workers = [('nashe-svitlo-ecoflow', '* * * * *'),
