@@ -2685,3 +2685,17 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .change-publication-note{font-size:11px;color:#a9bed0;margin:5px 0 7px}
 #eco-tab-generator .eco-generator-cautions{justify-content:flex-start}
 @media(max-width:420px){#dayTabs{gap:4px}#dayTabs #viewMenuToggle{padding:5px 8px;font-size:12px;gap:6px}#dayTabs>button[data-tab]{min-width:0;padding-inline:10px}}
+
+/* Plan / Fact: identical geometry, color palette and duration labels.
+   Confidence/provenance remains in the status badge and information popover. */
+#scheduleLayout>.schedule-card #display .graph.graph-with-actual{height:172px}
+.graph-with-actual>.bar{height:28px;border-radius:7px;overflow:hidden}
+.graph-with-actual>.bar.actual-integrated{top:84px;background:#475569;z-index:1}
+.graph-with-actual>.bar.preliminary:after,.graph-with-actual>.bar.stale:after{content:none}
+.graph-with-actual .actual-plan-label{top:52px;line-height:28px}
+.graph-with-actual .actual-fact-label{top:84px;line-height:28px}
+.graph-with-actual .axis.start,.graph-with-actual .axis.end,.graph-with-actual .axis.down{top:118px}
+.graph-with-actual .marker i{height:77px}
+.graph-with-actual .inspector i{height:81px}
+.timeline-on,.timeline-generator{position:absolute;top:0;height:100%;background:var(--green)}
+.timeline-generator{background:#f59e0b}
