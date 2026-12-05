@@ -2709,3 +2709,13 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 @container (min-width:49px) and (max-width:75px){.outage-duration .duration-full{display:none}.outage-duration .duration-short{display:inline}}
 .timeline-gap{position:absolute;top:0;height:100%;background:repeating-linear-gradient(135deg,#cbd5e1b0 0 2px,#334155a8 2px 4px);z-index:2;pointer-events:none}
 .graph-with-actual .inspector em{max-width:min(85vw,340px);white-space:normal;min-width:130px;line-height:1.3;text-align:center}
+
+/* v138: one uninterrupted paint surface for Fact; labels only on segments. */
+.graph-with-actual>.bar.actual-integrated{background:var(--actual-colors,linear-gradient(transparent,transparent)),linear-gradient(to right,#475569 0%,#475569 var(--actual-now,0%),#253449 var(--actual-now,0%),#253449 100%)}
+.graph-with-actual>.bar.actual-integrated>i{background:transparent!important;border:0!important;box-shadow:none!important;outline:0}
+.graph .marker i{top:49px;height:36px}
+.graph.graph-with-actual .marker i{top:49px;height:66px}
+.actual-info-control{position:absolute;right:calc(100% + 7px);top:118px;z-index:5}
+.actual-info-control .actual-help{margin:0;width:22px;height:22px;min-width:22px;display:inline-flex;align-items:center;justify-content:center}
+.graph-with-actual .fact-boundary{font-variant-numeric:tabular-nums}
+@media(max-width:430px){.actual-info-control{right:calc(100% + 4px)}}
