@@ -496,7 +496,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-gen-auth{padding:12px;margin-top:10px;border:1px solid #53667e;border-radius:9px}
 .actual-gen-auth label{margin-top:8px}.actual-gen-auth p{font-size:11px}.actual-gen-auth[hidden]{display:none}
 @media(max-width:430px){.graph-with-actual{margin-left:32px}.actual-plan-label,.actual-fact-label{font-size:10px;right:calc(100% + 4px)}.actual-gen-dates{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=141">
+</style><link rel="stylesheet" href="./ecoflow.css?v=142">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
 </div></header>
@@ -683,24 +683,43 @@ function overnightContinuation(next,todayEntry,buildingPlan=false){
  if(status==='preliminary'&&end===null)return null;
  return {end:end??0,preliminary:status==='preliminary'};
 }
+// Differences in elapsed hours must not invalidate an independently agreed future.
+function agreedRemainingPlan(entry,minuteNow){
+ if(currentStatus(entry)!=='preliminary'||entry.address_conflict||entry.local_report||
+    !Array.isArray(entry.outages)||!entry.outages.length||!Array.isArray(entry.alternatives)||!entry.alternatives.length)return false;
+ const primary=new Set(entry.sources||[]);
+ if(!primary.size)return false;
+ const remaining=outages=>{
+  if(!Array.isArray(outages)||outages.some(x=>!Array.isArray(x)||x.length!==2||!Number.isFinite(minute(x[0]))||!Number.isFinite(minute(x[1]))||minute(x[0])<0||minute(x[1])>1440||minute(x[1])<=minute(x[0])))return null;
+  const merged=[];
+  for(const [a,b] of outages.map(([a,b])=>[Math.max(minute(a),minuteNow),minute(b)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0])){
+   const last=merged[merged.length-1];if(last&&a<=last[1])last[1]=Math.max(last[1],b);else merged.push([a,b]);
+  }
+  return JSON.stringify(merged);
+ };
+ const signature=remaining(entry.outages);
+ return signature!==null&&entry.alternatives.some(alt=>Array.isArray(alt.sources)&&alt.sources.some(src=>!primary.has(src)))&&entry.alternatives.every(alt=>remaining(alt.outages)===signature);
+}
 window.NasheSvitloOutageContext=function(key,n=now()){
  const loc=data?.locations?.[key]||(key==='dacha'?{days:data?.days||{}}:null);
  const today=loc?.days?.[n.iso],alert=loc?.emergency;
  const emergency=['active','partial'].includes(alert?.level);
- if(!today||today.address_conflict||currentStatus(today)!=='normal')return null;
+ if(!today||today.address_conflict)return null;
+ const nowMin=n.h*60+n.m+n.s/60;
+ const agreed=agreedRemainingPlan(today,nowMin);
+ if(currentStatus(today)!=='normal'&&!agreed)return null;
  const ranges=entry=>Array.isArray(entry?.outages)?entry.outages
   .map(x=>Array.isArray(x)&&x.length===2?[minute(x[0]),minute(x[1])]:null)
   .filter(x=>x&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&x[1]>x[0]&&x[1]<=1440)
   .sort((a,b)=>a[0]-b[0]):[];
- const nowMin=n.h*60+n.m+n.s/60;
  const startLabel=start=>String(Math.floor(start/60)).padStart(2,'0')+':'+String(start%60).padStart(2,'0');
  const age=Date.now()-Date.parse(data?.updated_at||'');
  const fresh=Number.isFinite(age)&&age>=-5*60000&&age<=75*60000;
  if(!fresh)return null;
  const next=loc?.days?.[tomorrow(n.iso)];
- const nextConfirmed=currentStatus(next)==='normal'&&!next.address_conflict&&Array.isArray(next.outages);
+ const nextConfirmed=!agreed&&currentStatus(next)==='normal'&&!next.address_conflict&&Array.isArray(next.outages);
  const todayRanges=ranges(today);
- const overnight=todayRanges.some(([,end])=>end===1440)?overnightContinuation(next,today):null;
+ const overnight=!agreed&&todayRanges.some(([,end])=>end===1440)?overnightContinuation(next,today):null;
  const preliminary=overnight?.preliminary===true;
  // For a preliminary tomorrow only join the contiguous overnight outage.
  // Later outages and charge deadlines still require independent confirmation.
@@ -714,7 +733,7 @@ window.NasheSvitloOutageContext=function(key,n=now()){
   if(nowMin>=end)continue;
   const current=nowMin>=start;
   const endKnown=end<1440||(end===1440&&nextConfirmed)|| (end>1440&&end<2880);
-  return {minutes:endKnown?end-Math.max(start,nowMin):null,current,emergency,preliminary:preliminary&&end>1440,...((!current||emergency)&&deadline?deadline:{nextStartMinutes:null,nextStartLabel:null})};
+  return {minutes:endKnown?end-Math.max(start,nowMin):null,current,emergency,preliminary:agreed||(preliminary&&end>1440),...((!current||emergency)&&deadline?deadline:{nextStartMinutes:null,nextStartLabel:null})};
  }
  return null;
 };function tomorrowFingerprintFor(key,n){n=n||now();const iso=tomorrow(n.iso),entry=data?.locations?.[key]?.days?.[iso];if(!entry||!['normal','preliminary'].includes(currentStatus(entry))||!Array.isArray(entry.outages))return null;return {iso,hash:JSON.stringify([entry.status,entry.outages])}}function tomorrowFingerprint(n){return tomorrowFingerprintFor(locationId,n)}function remembered(k){
@@ -1277,8 +1296,9 @@ function updateCurrentPower(n){
  const emergencyOn=Boolean(emergency&&['active','partial'].includes(emergency.level));
  const buildingPlan=currentStatus(selectedEntry)==='preliminary'&&Boolean(selectedEntry.local_report)&&selectedEntry.date===n.iso&&Array.isArray(outages)&&outages.length>0;
  const queuePlan=currentStatus(selectedEntry)==='normal'&&Boolean(selectedEntry.address_conflict);
- const canPredict=(currentStatus(selectedEntry)==='normal'||buildingPlan)&&Array.isArray(outages)&&isFresh;
  const minuteNow=n.h*60+n.m+n.s/60;
+ const agreed=agreedRemainingPlan(selectedEntry,minuteNow);
+ const canPredict=(currentStatus(selectedEntry)==='normal'||buildingPlan||agreed)&&Array.isArray(outages)&&isFresh;
  const outageEnd=canPredict?currentOutageEnd(outages,minuteNow):null;
  const isOut=outageEnd!==null;
  const state=!canPredict||emergencyOn?'power-unknown':isOut?'power-off':'power-on';
@@ -1288,15 +1308,15 @@ function updateCurrentPower(n){
   chip.dataset.powerState=state;
   chip.parentElement?.classList.toggle('status-has-power-off',state==='power-off');
  }
- const nextLabel=!canPredict?'Графік недоступний':isOut?'Без світла':'Зі світлом';
+ const nextLabel=!canPredict?(isFresh&&currentStatus(selectedEntry)==='preliminary'&&Array.isArray(outages)&&outages.length?'Години уточнюються':'Графік недоступний'):isOut?'Без світла':'Зі світлом';
  const powerLabel=$('powerNowLabel');if(powerLabel.textContent!==nextLabel)powerLabel.textContent=nextLabel;
  const remaining=$('powerRemaining');
  if(remaining){
   let boundary=canPredict?(isOut?outageEnd:nextOutageStart(outages,minuteNow)):null;
-  let horizon='',preliminary=false;
+  let horizon='',preliminary=agreed;
   if(canPredict&&isOut&&boundary===1440){
    const next=activeLocation()?.days?.[tomorrow(n.iso)];
-   const continuation=overnightContinuation(next,selectedEntry,buildingPlan);
+   const continuation=agreed?null:overnightContinuation(next,selectedEntry,buildingPlan);
    if(continuation){boundary=1440+continuation.end;preliminary=continuation.preliminary;if(boundary===2880)horizon='щонайменше до кінця завтра';}
    else horizon='щонайменше до кінця дня';
   }
@@ -1304,7 +1324,7 @@ function updateCurrentPower(n){
    const next=activeLocation()?.days?.[tomorrow(n.iso)];
    // A building-specific plan must not silently become a generic queue forecast.
    // For an unverified queue only continue the same explicitly labeled forecast.
-   const confirmedNext=!buildingPlan&&currentStatus(next)==='normal'&&
+   const confirmedNext=!agreed&&!buildingPlan&&currentStatus(next)==='normal'&&
     Boolean(next.address_conflict)===queuePlan&&Array.isArray(next.outages);
    const nextStart=confirmedNext?nextOutageStart(next.outages,-1):1440;
    if(confirmedNext&&nextStart<1440)boundary=1440+nextStart;
@@ -1717,4 +1737,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=141" defer></script><script src="./ecoflow.js?v=141" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=142" defer></script><script src="./ecoflow.js?v=142" defer></script></html>

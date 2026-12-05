@@ -649,3 +649,14 @@ test('Fact duration uses the same rounded endpoints as its boundary labels, with
  // Rounding each endpoint (rather than independently rounding the difference) matters.
  assert.match(segment('2',517,698,0,true),/<span class="duration-full">3 год 15 хв<\/span>/);
 });
+
+
+test('disagreement in elapsed outages does not hide independently agreed remaining forecast',async()=>{
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date]={status:'preliminary',date:p.today_date,sources:['Карта світла'],outages:[['00:00','01:00'],['09:00','13:00'],['18:30','22:00']],alternatives:[{sources:['GPV'],outages:[['00:00','01:00'],['08:30','12:00'],['18:30','22:00']]}]};});
+ await new Promise(setImmediate);
+ const n={iso:r.payload.today_date,h:13,m:46,s:0},tick=r.context.window.__testUpdateCurrentPower,ctx=r.context.window.NasheSvitloOutageContext;
+ tick(n);assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 4 год 44 хв');assert.equal(ctx('dacha',n).minutes,210);assert.equal(ctx('dacha',n).nextStartLabel,'18:30');assert.equal(ctx('dacha',n).preliminary,true);
+ tick({...n,h:12,m:30});assert.equal(r.node('powerNowLabel').textContent,'Години уточнюються');assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',{...n,h:12,m:30}),null);
+ const entry=r.payload.locations.dacha.days[r.payload.today_date];entry.alternatives[0].outages[2]=['19:00','22:00'];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
+ entry.alternatives=[];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
+});
