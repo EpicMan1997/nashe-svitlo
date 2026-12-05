@@ -177,7 +177,8 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("a.hidden=true;b.hidden=true", HTML)
         self.assertIn("getBoundingClientRect().width", HTML)
         self.assertIn(".axis.outage-boundary[hidden]{display:none!important}", HTML)
-        self.assertIn("Math.abs(first-currentMinute)<=30||Math.abs(last-currentMinute)<=30", HTML)
+        self.assertIn("label.classList.contains('fact-boundary')?[2,3]:[0,1]", HTML)
+        self.assertNotIn('id="markerLabel"', HTML)
 
     def test_mobile_time_labels_use_measured_nonoverlapping_lanes(self):
         self.assertIn("function updateBoundaryLanes(n){", HTML)

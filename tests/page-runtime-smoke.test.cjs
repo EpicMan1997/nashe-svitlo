@@ -528,12 +528,12 @@ test('actual observation overlay separates unknown, battery and generator time',
  const bins='0'.repeat(60)+'5'.repeat(60)+'3'.repeat(60)+'4'.repeat(60)+'0'.repeat(1200);
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days:{[utcDay]:bins}}}})};
  r.windowEvents['svitlo:actual-update']();
- const html=r.node('actualScheduleHost').innerHTML;
- assert.match(html,/Фактично:/);assert.match(html,/Без світла: 1 год/);assert.match(html,/Зі світлом: 1 год/);
- assert.match(html,/Генератор: 1 год/);assert.match(html,/Невідомо/);assert.match(html,/Відновлено за підтвердженням власника/);
+ const html=r.node('actualInfoDetail').textContent;
+ assert.match(html,/Фактичні спостереження/);assert.match(html,/Без світла: 1 год/);assert.match(html,/Зі світлом: 1 год/);
+ assert.match(html,/Генератор: 1 год/);assert.match(html,/Без даних/);assert.match(html,/Відновлено за підтвердженням власника/);
  const layer=r.node('actualGraphLayer').innerHTML;
  assert.match(layer,/class="off"/);assert.match(layer,/timeline-on/);assert.match(layer,/timeline-generator/);assert.doesNotMatch(layer,/actual-mark|actual-recovered/);
- assert.doesNotMatch(html,/actual-bar|actual-axis|<p class="muted">/);assert.match(html,/data-site-help=/);assert.match(r.node('display').innerHTML,/actual-integrated/);assert.match(r.node('display').innerHTML,/actual-plan-label">План/);assert.match(r.node('display').innerHTML,/actual-fact-label">Факт/);
+ assert.doesNotMatch(html,/actual-bar|actual-axis|<p class="muted">/);assert.match(r.node('display').innerHTML,/data-site-help-source="actualInfoDetail"/);assert.match(r.node('display').innerHTML,/actual-integrated/);assert.match(r.node('display').innerHTML,/actual-plan-label">План/);assert.match(r.node('display').innerHTML,/actual-fact-label">Факт/);
 });
 
 test('Plan and Fact use identical segment geometry and merge recovered and measured runs',async()=>{
@@ -576,10 +576,40 @@ test('Fact displays transition times and joins short missing spans without count
  r.windowEvents['svitlo:actual-update']();
  const layer=r.node('actualGraphLayer').innerHTML;
  assert.equal((layer.match(/class="off"/g)||[]).length,2);
- assert.match(layer,/2 год 50 хв\*/);assert.match(layer,/timeline-gap/);
+ assert.match(layer,/2 год 50 хв\*/);assert.doesNotMatch(layer,/timeline-gap/);
  const labels=r.node('actualBoundaryLayer').innerHTML;
  assert.match(labels,/>01:30</);assert.match(labels,/>08:30</);
  assert.doesNotMatch(labels,/>10:24<|>10:27<|>11:23</);
- assert.match(r.node('actualScheduleHost').innerHTML,/Без світла: 4 год 20 хв/);
- assert.match(r.node('actualScheduleHost').innerHTML,/3 хв/);
+ assert.match(r.node('actualInfoDetail').textContent,/Без світла: 4 год 20 хв/);
+ assert.match(r.node('actualInfoDetail').textContent,/3 хв/);
+});
+
+test('Fact rounds only labels, visually joins a brief transition gap and keeps raw totals in compact info',async()=>{
+ const r=runDashboard();await new Promise(setImmediate);
+ const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
+ const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const [h,m]=tz.format(new Date(midnight)).split(':').map(Number);
+ const start=midnight-(h*60+m)*60000,days={};
+ for(let i=0;i<1440;i++){
+  const d=new Date(start+i*60000),key=d.toISOString().slice(0,10),at=d.getUTCHours()*60+d.getUTCMinutes();
+  const bins=days[key]??Array(1440).fill('0');
+  bins[at]=i<90?'2':i<95?'0':i<500?'1':i<520?'0':i<650?'2':'0';days[key]=bins;
+ }
+ for(const k of Object.keys(days))days[k]=days[k].join('');
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ const labels=r.node('actualBoundaryLayer').innerHTML;
+ assert.match(labels,/data-boundary-minute="95"[^>]*title="За спостереженнями: 01:35">≈01:30</);
+ assert.doesNotMatch(labels,/data-boundary-minute="520"/);
+ const layer=r.node('actualGraphLayer').innerHTML;
+ assert.match(layer,/width:6\.597222222222222%/);
+ assert.doesNotMatch(layer,/timeline-gap/);
+ const info=r.node('actualInfoDetail').textContent;
+ assert.match(info,/Без світла: 3 год 40 хв/);
+ assert.match(info,/Зі світлом: 6 год 45 хв/);
+ assert.match(info,/5 хв; не зараховано/);
+ assert.match(info,/01:35/);
+ const markup=r.node('display').innerHTML;
+ assert.doesNotMatch(markup,/id="markerLabel"|class="actual-legend"/);
+ assert.match(markup,/data-site-help-source="actualInfoDetail"/);
 });
