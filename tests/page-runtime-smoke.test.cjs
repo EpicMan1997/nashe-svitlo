@@ -599,10 +599,10 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
  r.windowEvents['svitlo:actual-update']();
  const labels=r.node('actualBoundaryLayer').innerHTML;
- assert.match(labels,/data-boundary-minute="95"[^>]*title="За спостереженнями: 01:30">01:30</);
+ assert.match(labels,/data-boundary-minute="90" data-observed-minute="95"[^>]*title="За спостереженнями: 01:30">01:30</);
  assert.doesNotMatch(labels,/data-boundary-minute="520"/);
  const layer=r.node('actualGraphLayer').innerHTML;
- assert.match(layer,/width:6\.597222222222222%/);
+ assert.match(layer,/width:6\.25%/);
  assert.doesNotMatch(layer,/timeline-gap/);
  const info=r.node('actualInfoDetail').textContent;
  assert.match(info,/Без світла: 3 год 40 хв/);
@@ -775,4 +775,19 @@ test('Fact segments shorter than the rounded resolution do not claim zero durati
  const start=source.indexOf('function roundActualTime('),end=source.indexOf('function activeLocation()',start);
  const segment=vm.runInNewContext('function pct(x){return x*100/1440}\n'+source.slice(start,end)+';timelineSegment');
  assert.match(segment('2',1154,1156,0,true),/Менше 15 хв/);
+});
+
+
+test('Fact paint uses the same rounded time coordinates as Plan without collapsing brief intervals',()=>{
+ const code=source.slice(source.indexOf('function actualVisualGeometry('),source.indexOf('function groupActualBoundaries('));
+ const geometry=vm.runInNewContext('function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}\n'+code+';actualVisualGeometry');
+ const runs=[{a:0,b:1143,mode:'1'},{a:1143,b:1156,mode:'2'},{a:1156,b:1166,mode:'1'},{a:1166,b:1350,mode:'2'},{a:1350,b:1440,mode:'0'}];
+ const painted=geometry(runs);
+ assert.deepEqual(Array.from(painted,r=>r.visualB),[1140,1155,1170,1350,1440]);
+ assert.equal(painted[3].visualA,1170);
+ assert.equal(runs[3].a,1166);
+ const short=geometry([{a:0,b:1154,mode:'1'},{a:1154,b:1156,mode:'2'},{a:1156,b:1440,mode:'1'}]);
+ assert.equal(short[1].visualA,1154);assert.equal(short[1].visualB,1156);
+ const cutoff=geometry([{a:0,b:1166,mode:'1'},{a:1166,b:1169,mode:'2'},{a:1169,b:1440,mode:'0'}]);
+ assert.equal(cutoff[1].visualA,1166);assert.equal(cutoff[1].visualB,1169);
 });

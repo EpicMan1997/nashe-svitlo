@@ -2694,7 +2694,7 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .graph-with-actual>.bar.preliminary:after,.graph-with-actual>.bar.stale:after{content:none}
 .graph-with-actual .actual-plan-label{top:52px;line-height:28px}
 .graph-with-actual .actual-fact-label{top:84px;line-height:28px}
-.graph-with-actual .axis.start,.graph-with-actual .axis.end,.graph-with-actual .axis.down{top:118px}
+.graph-with-actual .axis.start,.graph-with-actual .axis.end,.graph-with-actual .axis.down{top:128px}
 .graph-with-actual .marker i{height:77px}
 .graph-with-actual .inspector i{height:81px}
 .timeline-on,.timeline-generator{position:absolute;top:0;height:100%;background:var(--green)}
@@ -2723,7 +2723,7 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .graph-with-actual>.bar.actual-integrated>i{background:transparent!important;border:0!important;box-shadow:none!important;outline:0}
 .graph .marker i{top:49px;height:36px}
 .graph.graph-with-actual .marker i{top:49px;height:66px}
-.actual-info-control{position:absolute;right:calc(100% + 7px);top:118px;z-index:5}
+.actual-info-control{position:absolute;right:calc(100% + 7px);top:128px;z-index:5}
 .actual-info-control .actual-help{margin:0;width:22px;height:22px;min-width:22px;display:inline-flex;align-items:center;justify-content:center}
 .graph-with-actual .fact-boundary{font-variant-numeric:tabular-nums}
 @media(max-width:430px){.actual-info-control{right:calc(100% + 4px)}}
@@ -2736,5 +2736,6 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 #siteHelpPopover.site-help-actual .site-help-note{gap:3px;padding-top:8px}
 #siteHelpPopover.site-help-actual .site-help-note>span:last-child{text-align:left}
 
-/* v149: leaders for displaced Fact labels, without increasing chart height. */
-.graph-with-actual .fact-boundary.boundary-linked::before{content:'';position:absolute;left:50%;top:0;width:var(--boundary-leader-length,0px);height:1px;background:currentColor;opacity:.65;transform-origin:0 0;transform:rotate(var(--boundary-leader-angle,0rad));pointer-events:none}
+/* v150: measured endpoints, with a vertical tick and a clean label gap. */
+.graph-with-actual .fact-boundary.boundary-linked::before{content:'';position:absolute;left:50%;top:-3px;width:var(--boundary-leader-length,0px);height:1px;background:currentColor;opacity:.7;transform-origin:0 0;transform:rotate(var(--boundary-leader-angle,0rad));pointer-events:none}
+.graph-with-actual .fact-boundary.boundary-linked::after{content:'';position:absolute;left:calc(50% + var(--boundary-leader-x,0px));top:calc(var(--boundary-tick-top,0px) - 6px);width:1px;height:3px;background:currentColor;opacity:.7;pointer-events:none}
