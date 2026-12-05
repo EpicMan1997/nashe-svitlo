@@ -826,8 +826,8 @@ function updateBoundaryLanes(n){
  const lanes=[
   {top:5,occupied:[]},
   {top:28,occupied:[]},
-  {top:94,occupied:[]},
-  {top:117,occupied:[]}
+  {top:graph.classList.contains('graph-with-actual')?118:94,occupied:[]},
+  {top:graph.classList.contains('graph-with-actual')?141:117,occupied:[]}
  ];
  // Bottom edge labels are fixed and must never be covered by a boundary time.
  graph.querySelectorAll('.axis.start,.axis.end').forEach(edge=>{
