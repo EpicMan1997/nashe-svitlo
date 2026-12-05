@@ -1,3 +1,4 @@
+import {TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -402,7 +403,26 @@ export async function sendTelegramResult(env,message,messageId=null){
 }
 export async function sendTelegram(env,message){return (await sendTelegramResult(env,message)).ok;}
 export class TelemetryGate {
-  constructor(state,env){this.state=state;this.env=env;this.inFlight=null;this.telegramInFlight=null;}
+  constructor(state,env){this.state=state;this.env=env;this.inFlight=null;this.telegramInFlight=null;this.actualQueue=Promise.resolve();}
+  actualTask(fn){
+    const pending=this.actualQueue.then(fn);
+    this.actualQueue=pending.catch(()=>{});
+    return pending;
+  }
+  async observeActual(s){
+    return this.actualTask(async()=>{
+      const readings={};
+      for(const key of Object.values(TRACKED)){
+        const chosen=s.frame?.devices?.[key];
+        const original=chosen?.source==='private-mqtt'?s.privateFrame?.devices?.[key]:s.officialFrame?.devices?.[key]??chosen;
+        if(chosen&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
+          readings[key]={...original,source:chosen.source};
+      }
+      const old=await this.state.storage.get('actual-v1')??emptyActual();
+      const next=updateActual(old,readings,Date.now());
+      if(next!==old)await this.state.storage.put('actual-v1',next);
+    });
+  }
   async refresh(){
     const prior=await this.state.storage.get('state')??{};
     if(Date.now()<(prior.nextAt??0)&&!(prior.problem==='network'&&!prior.transportVersion))return prior;
@@ -430,7 +450,7 @@ export class TelemetryGate {
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
       const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
-      await this.state.storage.put('state',next);return next;
+      await this.state.storage.put('state',next);try{await this.observeActual(next);}catch{console.warn('actual history unavailable');}return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
     await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:Date.now()+MIN_MS});
@@ -441,6 +461,7 @@ export class TelemetryGate {
     const classified=classifyDp3Frame(frame,prior.dp3Flow,Date.now());
     const next={frame:classified.frame,problem,delay,nextAt:Date.now()+delay,transportVersion:2,dp3Flow:classified.baseline};
     await this.state.storage.put('state',next);
+    try{await this.observeActual(next);}catch{console.warn('actual history unavailable');}
     return next;
   }
   current(){
@@ -495,7 +516,31 @@ export class TelemetryGate {
     return {status,reason:observation.reason,deliveryError,connectionLost:next.connectionLost===true,retryPending:status==='retry_backoff'||status==='send_failed',readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
   }
   async fetch(request){
-    if(new URL(request.url).pathname==='/telegram-tick'){
+    const path=new URL(request.url).pathname;
+    if(path==='/actual-tick'){
+      if(request.method!=='POST')return json({error:'method_not_allowed'},405);
+      await this.current();return json({status:'checked'});
+    }
+    if(path==='/actual'){
+      if(request.method!=='GET')return json({error:'method_not_allowed'},405);
+      return json(publicActual(await this.state.storage.get('actual-v1'),Date.now(),9));
+    }
+    if(path==='/actual-generator'){
+      if(request.method!=='POST')return json({error:'method_not_allowed'},405);
+      if(!authorizedActual(this.env.ACTUAL_ADMIN_TOKEN,request.headers.get('Authorization')))return json({error:'unauthorized'},401);
+      try{
+        const body=await request.text();
+        if(body.length>512)return json({error:'invalid_request'},400);
+        const action=JSON.parse(body);
+        return await this.actualTask(async()=>{
+          const old=await this.state.storage.get('actual-v1')??emptyActual();
+          let next;try{next=generatorAction(old,action,Date.now());}catch{return json({error:'invalid_period_or_action'},400);}
+          if(next!==old)await this.state.storage.put('actual-v1',next);
+          return json(publicActual(next,Date.now(),3));
+        });
+      }catch{return json({error:'invalid_request'},400);}
+    }
+    if(path==='/telegram-tick'){
       if(request.method!=='POST')return json({error:'method_not_allowed'},405);
       if(!this.telegramInFlight)this.telegramInFlight=this.telegramTick().finally(()=>{this.telegramInFlight=null;});
       const result=await this.telegramInFlight;
@@ -506,12 +551,17 @@ export class TelemetryGate {
       return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
     }
     if(!s.frame)return json({error:'telemetry_unavailable'},503);
-    return json(s.frame);
+    let actual=null;try{actual=publicActual(await this.state.storage.get('actual-v1'),Date.now(),3);}catch{}
+    return json({...s.frame,actual});
   }
 }
 export default {
   async scheduled(controller,env){
-    if(!telegramEnabled(env)){console.log('telegram cron: disabled (check runtime secrets)');return;}
+    if(!telegramEnabled(env)){
+      console.log('telegram cron: disabled (check runtime secrets)');
+      if(env.TELEMETRY){const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));await stub.fetch('https://internal/actual-tick',{method:'POST'});}
+      return;
+    }
     const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
     const response=await stub.fetch('https://internal/telegram-tick',{method:'POST'});
     const diagnostic=await response.json();
@@ -522,16 +572,29 @@ export default {
     const url=new URL(request.url);
     const origin=request.headers.get('Origin');
     const cors={'Access-Control-Allow-Origin':SITE_ORIGIN,'Vary':'Origin'};
-    if(request.method==='OPTIONS'&&url.pathname==='/snapshot'&&origin===SITE_ORIGIN)return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Max-Age':'600'}});
+    const protectedRead=['/snapshot','/actual'].includes(url.pathname),admin=url.pathname==='/actual-generator';
+    if(request.method==='OPTIONS'&&(protectedRead||admin)&&origin===SITE_ORIGIN)return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':admin?'POST, OPTIONS':'GET, OPTIONS','Access-Control-Allow-Headers':admin?'Authorization, Content-Type':'','Access-Control-Max-Age':'600'}});
+    if(admin){
+      if(origin!==SITE_ORIGIN||request.method!=='POST'||!authorizedActual(env.ACTUAL_ADMIN_TOKEN,request.headers.get('Authorization')))return json({error:'unauthorized'},401,origin===SITE_ORIGIN?cors:{});
+      if(Number(request.headers.get('Content-Length'))>512)return json({error:'invalid_request'},400,cors);
+      try{
+        const body=await request.text();
+        if(body.length>512)return json({error:'invalid_request'},400,cors);
+        const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
+        const response=await stub.fetch('https://internal/actual-generator',{method:'POST',headers:{Authorization:request.headers.get('Authorization'),'Content-Type':'application/json'},body});
+        const headers=new Headers(response.headers);for(const [k,v] of Object.entries(cors))headers.set(k,v);
+        return new Response(response.body,{status:response.status,headers});
+      }catch{return json({error:'gateway_unavailable'},503,cors);}
+    }
     if(request.method!=='GET')return json({error:'method_not_allowed'},405);
-    if(!['/snapshot','/health'].includes(url.pathname))return json({service:'nashe-svitlo-ecoflow',mode:'read-only',health:'/health'});
-    if(url.pathname==='/snapshot'&&origin!==SITE_ORIGIN)return json({error:'origin_not_allowed'},403);
+    if(!['/snapshot','/health','/actual'].includes(url.pathname))return json({service:'nashe-svitlo-ecoflow',mode:'read-only',health:'/health'});
+    if(protectedRead&&origin!==SITE_ORIGIN)return json({error:'origin_not_allowed'},403);
     try{
       const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
       const response=await stub.fetch('https://internal'+url.pathname);
       const headers=new Headers(response.headers);
-      if(url.pathname==='/snapshot')for(const [k,v] of Object.entries(cors))headers.set(k,v);
+      if(protectedRead)for(const [k,v] of Object.entries(cors))headers.set(k,v);
       return new Response(response.body,{status:response.status,headers});
-    }catch{return json({error:'gateway_unavailable'},503,url.pathname==='/snapshot'?cors:{});}
+    }catch{return json({error:'gateway_unavailable'},503,protectedRead?cors:{});}
   }
 };

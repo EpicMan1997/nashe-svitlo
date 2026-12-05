@@ -527,3 +527,52 @@ test('New post and requested sync display publication time, not the older sample
  const sync=telegramRequestedSync({...prior,stable:'charging'}, {state:{...prior,stable:'charging'},message:null},r,t,'dest','card-20261204-1030');
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
+
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual} from './actual.mjs';
+test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
+ const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
+ let p;
+ for(const m of [0,2,4])p=observeSupply(p,r(m,0,500),'dacha:dp3',t+m*60000);
+ assert.equal(p.confirmed,false);
+ assert.equal(observeSupply(p,r(4,0,500),'dacha:dp3',t+5*60000),p);
+ p=observeSupply(p,r(6,0,500),'dacha:dp3',t+6*60000);
+ assert.equal(p.confirmed,true);assert.equal(p.days['2026-12-05'].slice(480,486),'222222');
+ p=observeSupply(p,r(8,0,0),'dacha:dp3',t+8*60000);
+ p=observeSupply(p,r(10,500,0),'dacha:dp3',t+10*60000);
+ p=observeSupply(p,r(16,500,0),'dacha:dp3',t+16*60000);
+ assert.equal(p.confirmed,false);assert.equal(p.days['2026-12-05'].slice(486,496),'0000000000');
+});
+test('actual PowerOcean uses grid evidence rather than battery direction',()=>{
+ assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '1');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),null);
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:0}),'2');
+ assert.equal(inferSupply('home:po',{batteryW:-100}),null);
+ assert.equal(inferSupply('solovky:d2',{estimated:true,inputW:800,outputW:0}),null);
+});
+test('generator exclusion persists and overrides only Dacha, including retroactive corrections',()=>{
+ const t=Date.parse('2026-12-05T08:00:00Z'),key='2026-12-05',r=(m)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:800,outputW:0,source:'private-mqtt'});
+ let p=emptyActual();
+ for(const m of [0,2,4,6])p=updateActual(p,{'dacha:dp3':r(m),'solovky:d2':r(m)},t+m*60000);
+ assert.equal(p.locations.dacha.days[key].slice(480,486),'111111');
+ p=generatorAction(p,{action:'exclude',from:new Date(t+60000).toISOString(),to:new Date(t+3*60000).toISOString()},t+6*60000);
+ assert.equal(p.locations.dacha.days[key].slice(480,486),'133111');
+ assert.equal(p.locations.solovky.days[key].slice(480,486),'111111');
+ p=generatorAction(p,{action:'start'},t+7*60000);
+ for(const m of [8,10,12,14])p=updateActual(p,{'dacha:dp3':r(m)},t+m*60000);
+ assert.equal(publicActual(p,t+14*60000).locations.dacha.days[key].slice(487,494),'3333333');
+ p=generatorAction(p,{action:'stop'},t+15*60000);
+ assert.equal(p.generatorSince,null);assert.equal(p.locations.dacha.days[key].slice(487,495),'33333333');
+ assert.throws(()=>generatorAction(p,{action:'exclude',from:new Date(t-8*86400000).toISOString(),to:new Date(t).toISOString()},t));
+});
+test('generator accounting requires independent strong secret',async()=>{
+ const token='a'.repeat(64),origin='https://epicman1997.github.io';
+ assert.equal(authorizedActual(token,'Bearer '+token),true);assert.equal(authorizedActual(token,'Bearer '+'b'.repeat(64)),false);
+ assert.equal(authorizedActual('password','Bearer password'),false);
+ const map=new Map(),gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{ACTUAL_ADMIN_TOKEN:token});
+ const request=auth=>new Request('https://internal/actual-generator',{method:'POST',headers:{Authorization:auth},body:JSON.stringify({action:'start'})});
+ assert.equal((await gate.fetch(request('Bearer wrong'))).status,401);
+ assert.equal(map.has('actual-v1'),false);
+ const response=await gate.fetch(request('Bearer '+token));assert.equal(response.status,200);
+ assert.ok((await response.json()).generatorSince);
+ assert.equal((await worker.fetch(new Request('https://worker/actual-generator',{method:'POST',headers:{Origin:origin,Authorization:'Bearer wrong'}}),{ACTUAL_ADMIN_TOKEN:token})).status,401);
+});
