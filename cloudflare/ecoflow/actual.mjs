@@ -73,9 +73,11 @@ export function updateActual(prior,readings,now){
 // newly recovered or corrected minutes separately. No extension into the future.
 export function recoverDec5(prior,now){
  const p=prior??emptyActual(),end=Date.parse('2026-12-05T08:24:00Z');
- if(p.recoveredDec5||now<end||now-end>7*DAY)return p;
+ if(p.recoveredDec5Midnight||now<end||now-end>7*DAY)return p;
  const loc=p.locations.dacha??{},days={...loc.days};
- for(const [start,stop,mode] of [['2026-12-04T23:30:00Z','2026-12-05T06:30:00Z','4'],['2026-12-05T06:30:00Z','2026-12-05T08:24:00Z','5']]){
+ const periods=[['2026-12-04T22:00:00Z','2026-12-04T23:30:00Z','5']];
+ if(!p.recoveredDec5)periods.push(['2026-12-04T23:30:00Z','2026-12-05T06:30:00Z','4'],['2026-12-05T06:30:00Z','2026-12-05T08:24:00Z','5']);
+ for(const [start,stop,mode] of periods){
   for(let t=Date.parse(start);t<Date.parse(stop);t+=MIN){
    if(finite(p.generatorSince)&&t>=p.generatorSince)continue;
    const key=dateKey(t),i=Math.floor(t/DAY),m=Math.floor((t-i*DAY)/MIN),old=days[key]??zero;
@@ -83,7 +85,7 @@ export function recoverDec5(prior,now){
    days[key]=old.slice(0,m)+mode+old.slice(m+1);
   }
  }
- return {...p,recoveredDec5:true,locations:{...p.locations,dacha:{...loc,days}}};
+ return {...p,recoveredDec5:true,recoveredDec5Midnight:true,locations:{...p.locations,dacha:{...loc,days}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;
