@@ -23,6 +23,12 @@ class ActualHistoryTests(unittest.TestCase):
         self.assertEqual(r['off'],180)
         self.assertEqual(r['off_starts'],0)
         self.assertEqual(r['on_starts'],0)
+    def test_owner_confirmed_bins_are_counted_and_distinguished(self):
+        d=date(2026,12,5)
+        r=day_record({'2026-12-05':'4'*60+'5'*60+'0'*1320},d,{'outages':[['03:00','04:00']]})
+        self.assertEqual((r['on'],r['off'],r['recovered'],r['off_starts']),(60,60,120,1))
+        self.assertEqual(r['plan']['matched'],120)
+        self.assertEqual(summarize({str(d):r})['recovered'],120)
     def test_dst_days_and_missing_data(self):
         self.assertIsNone(day_record({},date(2026,12,5)))
         for d,n in [(date(2026,3,29),1380),(date(2026,10,25),1500)]:

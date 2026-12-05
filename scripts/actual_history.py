@@ -26,7 +26,7 @@ def valid_days(raw):
     result={}
     for k,v in raw.items():
         try:
-            if date.fromisoformat(k).isoformat()==k and isinstance(v,str) and len(v)==1440 and not set(v)-set('0123'):
+            if date.fromisoformat(k).isoformat()==k and isinstance(v,str) and len(v)==1440 and not set(v)-set('012345'):
                 result[k]=v
         except (ValueError,TypeError):pass
     return result
@@ -38,7 +38,8 @@ def get_minute(days,t):
 def day_record(days,day,plan=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
-    bins=[get_minute(days,start+i*MIN) for i in range(count)]
+    raw_bins=[get_minute(days,start+i*MIN) for i in range(count)]
+    bins=[{'4':'1','5':'2'}.get(v,v) for v in raw_bins]
     if not any(v!='0' for v in bins):return None
     runs=[]
     for i,mode in enumerate(bins):
@@ -51,6 +52,7 @@ def day_record(days,day,plan=None):
     prev=None;prev_index=-999;off_starts=0;on_starts=0
     for i in range(-4,count):
         mode=get_minute(days,start+i*MIN) if i<0 else bins[i]
+        mode={'4':'1','5':'2'}.get(mode,mode)
         if mode=='3':prev=None;prev_index=-999
         if mode not in ('1','2'):continue
         if i>=0 and prev is not None and mode!=prev and i-prev_index<=5:
@@ -59,7 +61,7 @@ def day_record(days,day,plan=None):
         prev=mode;prev_index=i
     on=bins.count('1');off=bins.count('2');generator=bins.count('3')
     record={'day_minutes':count,'on':on,'off':off,'generator':generator,
-            'unknown':count-on-off-generator,'off_starts':off_starts,
+            'unknown':count-on-off-generator,'off_starts':off_starts,'recovered':raw_bins.count('4')+raw_bins.count('5'),
             'on_starts':on_starts,'segments':runs,'plan':None}
     if isinstance(plan,dict) and isinstance(plan.get('outages'),list):
         try:
@@ -91,7 +93,7 @@ def summarize(records):
     matched=sum(r['plan']['matched'] for r in comparable)
     return {'days':len(rows),'observed':observed,'off':off,
             'on':sum(r['on'] for _,r in rows),'generator':sum(r['generator'] for _,r in rows),
-            'unknown':sum(r['unknown'] for _,r in rows),'off_starts':starts,
+            'unknown':sum(r['unknown'] for _,r in rows),'off_starts':starts,'recovered':sum(r.get('recovered',0) for _,r in rows),
             'off_per_24h':round(off*1440/observed) if observed else None,
             'starts_per_24h':round(starts*1440/observed,2) if observed else None,
             'compare_minutes':compare_minutes,

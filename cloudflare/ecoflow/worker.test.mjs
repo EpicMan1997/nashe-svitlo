@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -575,4 +575,23 @@ test('generator accounting requires independent strong secret',async()=>{
  const response=await gate.fetch(request('Bearer '+token));assert.equal(response.status,200);
  assert.ok((await response.json()).generatorSince);
  assert.equal((await worker.fetch(new Request('https://worker/actual-generator',{method:'POST',headers:{Origin:origin,Authorization:'Bearer wrong'}}),{ACTUAL_ADMIN_TOKEN:token})).status,401);
+});
+
+test('confirmed consecutive measurements with seconds do not leave a minute gap',()=>{
+ const t=Date.parse('2026-12-05T08:00:15Z'),reading=m=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:0,outputW:300,source:'private-mqtt'});
+ let p;for(const m of [0,2,4,6,8,10])p=observeSupply(p,reading(m),'dacha:dp3',t+m*60000);
+ assert.equal(p.days['2026-12-05'].slice(481,490),'222222222');
+});
+test('owner-confirmed Dec 5 intervals are bounded and idempotent and preserve generator/agreeing measurements',()=>{
+ const end=Date.parse('2026-12-05T08:24:00Z');
+ const days={'2026-12-05':'0'.repeat(390)+'3'+'2'+'0'.repeat(1048)};
+ const initial={...emptyActual(),locations:{dacha:{days}}};
+ assert.equal(recoverDec5(initial,end-1),initial);
+ const p=recoverDec5(initial,end);
+ assert.equal(p.locations.dacha.days['2026-12-04'].slice(1410),'4'.repeat(30));
+ const day=p.locations.dacha.days['2026-12-05'];
+ assert.equal(day.slice(0,390),'4'.repeat(390));
+ assert.equal(day.slice(390,504),'32'+'5'.repeat(112));
+ assert.equal(day[504],'0');assert.equal(recoverDec5(p,end+60000),p);
+ assert.equal(p.locations.home,undefined);
 });

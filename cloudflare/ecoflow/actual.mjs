@@ -1,5 +1,5 @@
 // Inferred supply history, not a voltage sensor. UTC minute bins: 0 unknown,
-// 1 supplied, 2 battery-backed outage, 3 manually excluded generator time.
+// 1 supplied, 2 battery-backed outage, 3 generator exclusion, 4/5 owner-confirmed supplied/outage.
 // No historical inference from cached repeats, neutral samples or data gaps.
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
@@ -53,7 +53,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  let days=prune(p.days,now);
  if(confirmed){
   const from=same&&p.confirmed?p.lastAt:runStart;
-  days=fill(days,Math.ceil(from/MIN)*MIN,Math.floor(at/MIN)*MIN,mode);
+  days=fill(days,(same&&p.confirmed?Math.floor(from/MIN):Math.ceil(from/MIN))*MIN,Math.floor(at/MIN)*MIN,mode);
  }
  return {...p,lastAt:at,mode,runStart,confirmed,days};
 }
@@ -67,6 +67,23 @@ export function updateActual(prior,readings,now){
   if(next!==previous&&next.lastAt){locations[location]=next;changed=true;}
  }
  return changed?{...p,locations}:p;
+}
+// One bounded migration of the owner's Telegram-based confirmation on 05 Dec.
+// Keep agreeing automatic measurements and generator exclusions; label all
+// newly recovered or corrected minutes separately. No extension into the future.
+export function recoverDec5(prior,now){
+ const p=prior??emptyActual(),end=Date.parse('2026-12-05T08:24:00Z');
+ if(p.recoveredDec5||now<end||now-end>7*DAY)return p;
+ const loc=p.locations.dacha??{},days={...loc.days};
+ for(const [start,stop,mode] of [['2026-12-04T23:30:00Z','2026-12-05T06:30:00Z','4'],['2026-12-05T06:30:00Z','2026-12-05T08:24:00Z','5']]){
+  for(let t=Date.parse(start);t<Date.parse(stop);t+=MIN){
+   if(finite(p.generatorSince)&&t>=p.generatorSince)continue;
+   const key=dateKey(t),i=Math.floor(t/DAY),m=Math.floor((t-i*DAY)/MIN),old=days[key]??zero;
+   if(old[m]==='3'||old[m]===(mode==='4'?'1':'2'))continue;
+   days[key]=old.slice(0,m)+mode+old.slice(m+1);
+  }
+ }
+ return {...p,recoveredDec5:true,locations:{...p.locations,dacha:{...loc,days}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

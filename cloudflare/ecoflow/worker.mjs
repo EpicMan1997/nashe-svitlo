@@ -1,4 +1,4 @@
-import {TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual} from './actual.mjs';
+import {TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -419,7 +419,7 @@ export class TelemetryGate {
           readings[key]={...original,source:chosen.source};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
-      const next=updateActual(old,readings,Date.now());
+      const now=Date.now();const next=recoverDec5(updateActual(old,readings,now),now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
     });
   }
