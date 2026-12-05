@@ -665,3 +665,15 @@ test('preliminary selected plan drives the status timer and tentative EcoFlow fo
  tick({...n,h:22,m:0});assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');
  entry.outages=[];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
 });
+
+
+test('owner confirmed full-charge gap on Dec 5 is green without overwriting measured or generator bins',()=>{
+ const code=source.slice(source.indexOf('function ownerFullChargeDays('),source.indexOf('function actualRuns('));
+ const apply=vm.runInNewContext('function actualKyivMidnight(iso){return Date.parse(iso+"T00:00:00+02:00")}\n'+code+';ownerFullChargeDays');
+ const date='2026-12-05',days={[date]:'1'.repeat(700)+'0235'+'0'.repeat(736)};
+ const result=apply(days,'dacha',date,{h:16,m:22},null);
+ assert.equal(result[date].slice(700,862),'4235'+'4'.repeat(158));
+ assert.equal(result[date][862],'0');
+ assert.equal(apply(days,'home',date,{h:16,m:22},null),days);
+ assert.equal(apply(days,'dacha',date,{h:13,m:39},null),days);
+});

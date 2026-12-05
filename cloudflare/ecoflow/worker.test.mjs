@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -620,4 +620,30 @@ test('actual supply treats measured low-power holding as charging but preserves 
  const t=Date.parse('2026-12-05T08:00:00Z');
  let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),inputW:12,outputW:12,source:'private-mqtt'},'solovky:d2',t+m*60000);
  assert.equal(p.days['2026-12-05'].slice(480,488),'11111111');
+});
+
+
+test('full portable battery holding at zero input counts as supplied without inventing missing data',()=>{
+ for(const key of ['dacha:dp3','solovky:d2']){
+  assert.equal(inferSupply(key,{socPercent:100,inputW:0,outputW:0}),'1');
+  assert.equal(inferSupply(key,{socPercent:98,inputW:0,outputW:0}),null);
+  assert.equal(inferSupply(key,{socPercent:100,inputW:0,outputW:200}),'2');
+  assert.equal(inferSupply(key,{socPercent:100,inputW:0}),null);
+  assert.equal(inferSupply(key,{socPercent:100,inputW:0,outputW:0,estimated:true}),null);
+ }
+ assert.equal(inferSupply('dacha:dp3',{socPercent:100,inputW:0,outputW:16,flowVersion:1,operation:'holding'}),'1');
+ assert.equal(inferSupply('dacha:dp3',{socPercent:100,inputW:0,outputW:16,flowVersion:1,operation:'discharging'}),null);
+ const t=Date.parse('2026-12-05T12:00:00Z');
+ let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),socPercent:100,inputW:0,outputW:0,source:'private-mqtt'},'dacha:dp3',t+m*60000);
+ assert.equal(p.days['2026-12-05'].slice(720,728),'11111111');
+});
+test('Dec 5 full-charge recovery fills only owner-confirmed unknown minutes',()=>{
+ const end=Date.parse('2026-12-05T14:22:00Z'),key='2026-12-05';
+ const old={...emptyActual(),locations:{dacha:{days:{[key]:'0'.repeat(700)+'1235'+'0'.repeat(736)}}}};
+ assert.equal(recoverFullDec5(old,end-1),old);
+ const p=recoverFullDec5(old,end);
+ assert.equal(p.locations.dacha.days[key].slice(700,862),'1235'+'4'.repeat(158));
+ assert.equal(p.locations.dacha.days[key][699],'0');
+ assert.equal(p.locations.dacha.days[key][862],'0');
+ assert.equal(recoverFullDec5(p,end+60000),p);
 });

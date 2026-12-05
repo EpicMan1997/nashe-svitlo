@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/cloudflare-diagnostics.yml']
+    paths: ['.github/workflows/cloudflare-diagnostics.yml', 'cloudflare/ecoflow/actual.mjs']
 permissions: {}
 concurrency:
   group: cloudflare-diagnostics

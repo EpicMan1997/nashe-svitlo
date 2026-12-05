@@ -1,8 +1,9 @@
 // Inferred supply history, not a voltage sensor. UTC minute bins: 0 unknown,
 // 1 supplied, 2 battery-backed outage, 3 generator exclusion, 4/5 owner-confirmed supplied/outage.
 // Holding and charging both imply supply when measured input supports that inference.
-// No historical inference from cached repeats, zero-flow samples or data gaps.
-export const SUPPLY_INFERENCE_VERSION=2;
+// A fresh full battery holding its charge is also an inferred supply state.
+// No historical inference from cached repeats or data gaps.
+export const SUPPLY_INFERENCE_VERSION=3;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -28,6 +29,10 @@ export function inferSupply(key,r){
  const holdingOrCharging=key==='dacha:dp3'&&r.flowVersion===1
    ?['holding','charging'].includes(r.operation):i-o>=-2;
  if(i>2&&holdingOrCharging)return '1';
+ // Full batteries can stop drawing charging power entirely. Apply the owner-approved
+ // holding heuristic only to fresh, genuine full-charge readings; never to a
+ // clearly discharging station or a missing/partial reading.
+ if(finite(r.socPercent)&&r.socPercent>=99.5&&r.socPercent<=100&&i<=2&&holdingOrCharging)return '1';
  return null;
 }
 function fill(days,start,end,mode,overwrite=false){
@@ -95,6 +100,16 @@ export function recoverDec5(prior,now){
   }
  }
  return {...p,recoveredDec5:true,recoveredDec5Midnight:true,locations:{...p.locations,dacha:{...loc,days}}};
+}
+// Owner confirmed the visible missing interval on 05 Dec. Fill only unknown
+// minutes; never replace contradictory measurements, generator or prior corrections.
+export function recoverFullDec5(prior,now){
+ const p=prior??emptyActual(),start=Date.parse('2026-12-05T11:40:00Z'),end=Date.parse('2026-12-05T14:22:00Z');
+ if(p.recoveredFullDec5||now<end||now-end>7*DAY)return p;
+ const loc=p.locations.dacha??{},days={...loc.days},key='2026-12-05',old=days[key]??zero;
+ const a=(start-Date.parse(key+'T00:00:00Z'))/MIN,b=(Math.min(end,finite(p.generatorSince)?p.generatorSince:end)-Date.parse(key+'T00:00:00Z'))/MIN;
+ if(b>a)days[key]=old.slice(0,a)+old.slice(a,Math.floor(b)).replace(/0/g,'4')+old.slice(Math.floor(b));
+ return {...p,recoveredFullDec5:true,locations:{...p.locations,dacha:{...loc,days}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;
