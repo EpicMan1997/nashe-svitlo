@@ -46,6 +46,8 @@ jobs:
           ECOFLOW_ACCESS_KEY: ${{ secrets.ECOFLOW_ACCESS_KEY }}
           ECOFLOW_SECRET_KEY: ${{ secrets.ECOFLOW_SECRET_KEY }}
         run: python scripts/ecoflow_publish.py
+      - name: Archive actual EcoFlow supply observations
+        run: python scripts/actual_history.py
       - id: build_validate
         run: python scripts/validate_build.py
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
@@ -85,7 +87,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/state.json state/season.json
+          git add state/state.json state/season.json state/actual_history.json
           if [ -f state/ecoflow_compatibility.json ]; then git add state/ecoflow_compatibility.json; fi
           if ! git diff --cached --quiet; then
             git commit -m "Update outage history"

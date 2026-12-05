@@ -1,0 +1,150 @@
+"""Archive inferred EcoFlow supply observations independently of schedule history."""
+import json
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import requests
+
+ROOT=Path(__file__).resolve().parents[1]
+ARCHIVE=ROOT/'state'/'actual_history.json'
+SEASON=ROOT/'site'/'season.json'
+URL='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/actual'
+ORIGIN='https://epicman1997.github.io'
+KYIV=ZoneInfo('Europe/Kyiv')
+TRACKED={'dacha':'Дача','home':'Дім','solovky':'Соловки'}
+MIN=timedelta(minutes=1)
+
+def read_json(path,default):
+    try:return json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError:return default
+
+def utc_minute(day):
+    return datetime.combine(day,datetime.min.time(),KYIV).astimezone(timezone.utc)
+
+def valid_days(raw):
+    if not isinstance(raw,dict):return {}
+    result={}
+    for k,v in raw.items():
+        try:
+            if date.fromisoformat(k).isoformat()==k and isinstance(v,str) and len(v)==1440 and not set(v)-set('0123'):
+                result[k]=v
+        except (ValueError,TypeError):pass
+    return result
+
+def get_minute(days,t):
+    value=days.get(t.date().isoformat())
+    return value[t.hour*60+t.minute] if value else '0'
+
+def day_record(days,day,plan=None):
+    start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
+    count=int((end-start).total_seconds()/60)
+    bins=[get_minute(days,start+i*MIN) for i in range(count)]
+    if not any(v!='0' for v in bins):return None
+    runs=[]
+    for i,mode in enumerate(bins):
+        if mode=='0':continue
+        if runs and runs[-1][2]==mode and runs[-1][1]==i:runs[-1][1]=i+1
+        else:runs.append([i,i+1,mode])
+    # Count transitions only when a preceding opposite observation is no more
+    # than four minutes away. Beginning observation during an outage is not a
+    # measured outage start. Generator/unknown gaps are not outage events.
+    prev=None;prev_index=-999;off_starts=0;on_starts=0
+    for i in range(-4,count):
+        mode=get_minute(days,start+i*MIN) if i<0 else bins[i]
+        if mode=='3':prev=None;prev_index=-999
+        if mode not in ('1','2'):continue
+        if i>=0 and prev is not None and mode!=prev and i-prev_index<=5:
+            if mode=='2':off_starts+=1
+            else:on_starts+=1
+        prev=mode;prev_index=i
+    on=bins.count('1');off=bins.count('2');generator=bins.count('3')
+    record={'day_minutes':count,'on':on,'off':off,'generator':generator,
+            'unknown':count-on-off-generator,'off_starts':off_starts,
+            'on_starts':on_starts,'segments':runs,'plan':None}
+    if isinstance(plan,dict) and isinstance(plan.get('outages'),list):
+        try:
+            intervals=[]
+            for a,b in plan['outages']:
+                aa=int(a[:2])*60+int(a[3:]);bb=int(b[:2])*60+int(b[3:])
+                if not 0<=aa<bb<=1440:raise ValueError('invalid interval')
+                intervals.append((aa,bb))
+            planned=planned_covered=matched=0
+            for i,mode in enumerate(bins):
+                local=(start+i*MIN).astimezone(KYIV)
+                m=local.hour*60+local.minute
+                scheduled=any(a<=m<b for a,b in intervals)
+                planned+=scheduled
+                if mode in ('1','2'):
+                    planned_covered+=scheduled
+                    matched+=scheduled==(mode=='2')
+            record['plan']={'total':planned,'covered_off':planned_covered,'matched':matched,'covered':on+off}
+        except (ValueError,TypeError,IndexError):pass
+    return record
+
+def summarize(records):
+    rows=sorted(records.items())
+    observed=sum(r['on']+r['off'] for _,r in rows)
+    off=sum(r['off'] for _,r in rows)
+    starts=sum(r['off_starts'] for _,r in rows)
+    comparable=[r for _,r in rows if r.get('plan') and r['plan']['covered']]
+    compare_minutes=sum(r['plan']['covered'] for r in comparable)
+    matched=sum(r['plan']['matched'] for r in comparable)
+    return {'days':len(rows),'observed':observed,'off':off,
+            'on':sum(r['on'] for _,r in rows),'generator':sum(r['generator'] for _,r in rows),
+            'unknown':sum(r['unknown'] for _,r in rows),'off_starts':starts,
+            'off_per_24h':round(off*1440/observed) if observed else None,
+            'starts_per_24h':round(starts*1440/observed,2) if observed else None,
+            'compare_minutes':compare_minutes,
+            'agreement':round(matched*100/compare_minutes,1) if compare_minutes else None,
+            'planned_covered_off':sum(r['plan']['covered_off'] for r in comparable),
+            'observed_comparable_off':sum(r['off'] for r in comparable),
+            'recent':[{'date':d,**{k:v for k,v in r.items() if k!='segments'}} for d,r in rows[-7:][::-1]]}
+
+def archive_frame(archive,frame,plans,season_archive,today):
+    if not isinstance(frame,dict) or frame.get('version')!=1 or not isinstance(frame.get('locations'),dict):
+        return archive
+    for key in TRACKED:
+        loc=frame['locations'].get(key,{})
+        if not isinstance(loc,dict):continue
+        days=valid_days(loc.get('days'))
+        records=archive.setdefault('locations',{}).setdefault(key,{})
+        for offset in range(1,8):
+            day=today-timedelta(days=offset);iso=day.isoformat()
+            local=plans.get('days',{}) if key=='dacha' else plans.get('locations',{}).get(key,{}).get('days',{})
+            plan=local.get(iso)
+            if not isinstance(plan,dict) or plan.get('status')!='normal':
+                plan=None
+                for season in season_archive.get('seasons',{}).values():
+                    candidate=season.get('locations',{}).get(key,{}).get(iso)
+                    if candidate:plan=candidate;break
+            record=day_record(days,day,plan)
+            if record:
+                old=records.get(iso)
+                # A truncated/failed source response must not erase older coverage.
+                if old and sum(record[k] for k in ('on','off','generator'))<sum(old[k] for k in ('on','off','generator')):
+                    continue
+                if old and not record.get('plan'):record['plan']=old.get('plan')
+                records[iso]=record
+    return archive
+
+def main():
+    today=datetime.now(KYIV).date()
+    archive=read_json(ARCHIVE,{'version':1,'locations':{}})
+    if archive.get('version')!=1 or not isinstance(archive.get('locations'),dict):raise ValueError('invalid actual history')
+    try:
+        r=requests.get(URL,headers={'Origin':ORIGIN},timeout=(4,12),allow_redirects=False)
+        if r.status_code!=200 or len(r.content)>100000:raise ValueError('actual unavailable')
+        frame=r.json()
+        archive_frame(archive,frame,read_json(ROOT/'state'/'state.json',{}),
+                      read_json(ROOT/'state'/'season.json',{}),today)
+    except (requests.RequestException,ValueError,TypeError):
+        print('Actual history: existing archive retained')
+    ARCHIVE.write_text(json.dumps(archive,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+    payload=read_json(SEASON,{})
+    start=payload.get('start','0000');end=payload.get('end','9999')
+    payload['actual']={'basis':'inferred_supply_not_grid_voltage','locations':{
+        key:summarize({d:r for d,r in archive['locations'].get(key,{}).items() if start<=d<=end})
+        for key in TRACKED}}
+    SEASON.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    print('Actual history: completed day counts', {k:v['days'] for k,v in payload['actual']['locations'].items()})
+if __name__=='__main__':main()

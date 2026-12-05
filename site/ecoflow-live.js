@@ -21,7 +21,7 @@
   let mqttEnabled=false, nextCollectionMs=null, nextCollectionEstimated=false, mqttCollectionMs=null, collectionChangedMs=null;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
-  let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null;
+  let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null, actualHistory=null,actualSignature='';
   const POWER_OCEAN_CACHE_KEY='nashe-svitlo-powerocean-history-v1';
   let powerOceanHistory=null, powerOceanHistoryLoaded=false;
   let workerAvailability = {}, fallbackAvailability = {}, workerSignature = '', fallbackSignature = '';
@@ -199,6 +199,7 @@
     const emitted=isoTime(raw.emittedAt), primary=source==='worker', maxAge=primary?WORKER_MAX_AGE_MS:PUBLISHED_MAX_AGE_MS;
     if(emitted===null||Date.now()-emitted>maxAge||emitted<(primary?workerFrameMs:fallbackFrameMs))return false;
     if(primary){
+      acceptActual(raw.actual);
       mqttEnabled=raw.mqttEnabled===true;
       const due=Date.parse(raw.nextCollectionAt??''), collection=isoTime(raw.mqttCollectionAt);
       if(mqttEnabled){
@@ -428,12 +429,31 @@
       cancelPoll();enabled = false; status = 'error'; lastError = 'configuration-error'; notify();
     }
   }
+  function acceptActual(raw){
+    if(!raw||raw.version!==1||!raw.locations||typeof raw.locations!=='object')return;
+    const locations={};
+    for(const key of ['dacha','home','solovky']){
+      const days=Object.fromEntries(Object.entries(raw.locations[key]?.days??{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&typeof v==='string'&&/^[0123]{1440}$/.test(v)).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3));
+      locations[key]={days,lastAt:number(raw.locations[key]?.lastAt,0,Date.now()+60000)};
+    }
+    const next={version:1,locations,generatorSince:number(raw.generatorSince,0,Date.now()+60000)};
+    const sig=JSON.stringify(next);
+    if(sig===actualSignature)return;
+    actualSignature=sig;actualHistory=next;
+    host.dispatchEvent?.(new CustomEvent('svitlo:actual-update'));
+  }
+  async function generatorAccounting(action,token){
+    if(!/^[a-f0-9]{64}$/i.test(token??''))throw Error('admin-key');
+    const response=await fetch(new URL('/actual-generator',WORKER_URL).href,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(action),cache:'no-store',redirect:'error'});
+    if(!response.ok)throw Error(response.status===401?'admin-key':'generator-accounting');
+    acceptActual(await response.json());
+  }
   function subscribe(fn) {
     subscribers.add(fn);
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, graceReading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean,
+    start, subscribe, reading, graceReading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean, actual:()=>actualHistory,generatorAccounting,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.

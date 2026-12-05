@@ -520,3 +520,15 @@ test('preliminary overnight blackout continues through midnight in the timer and
  next.status='preliminary';next.outages=[['00:00','24:00']];tick();
  assert.equal(r.node('powerRemaining').textContent,'Орієнтовно щонайменше до кінця завтра');assert.equal(ctx('dacha',n).minutes,null);
 });
+
+test('actual observation overlay separates unknown, battery and generator time',async()=>{
+ const r=runDashboard();await new Promise(setImmediate);
+ const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
+ const utcDay=new Date(midnight).toISOString().slice(0,10);
+ const bins='0'.repeat(60)+'2'.repeat(60)+'3'.repeat(60)+'1'.repeat(60)+'0'.repeat(1200);
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days:{[utcDay]:bins}}}})};
+ r.context.windowEvents['svitlo:actual-update']();
+ const html=r.node('actualScheduleHost').innerHTML;
+ assert.match(html,/Фактичні спостереження EcoFlow/);assert.match(html,/Без живлення: 1 год/);
+ assert.match(html,/Генератор: 1 год/);assert.match(html,/actual-mark actual-2/);assert.match(html,/Невідомо/);
+});
