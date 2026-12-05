@@ -1,4 +1,8 @@
 {
-  "locations": {},
+  "locations": {
+    "dacha": {},
+    "home": {},
+    "solovky": {}
+  },
   "version": 1
 }
