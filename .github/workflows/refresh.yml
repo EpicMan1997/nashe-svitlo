@@ -37,6 +37,7 @@ jobs:
       - run: node --test tests/ecoflow-live.test.cjs
       - run: node --test tests/site-runtime-smoke.test.cjs
       - run: node --test tests/page-runtime-smoke.test.cjs
+      - run: node --test cloudflare/ecoflow/worker.test.mjs
       - id: unit_tests
         run: python -m unittest discover -s tests -v
       - id: outage_refresh

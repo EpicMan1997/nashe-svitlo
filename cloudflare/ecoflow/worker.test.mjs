@@ -600,3 +600,24 @@ test('midnight correction applies once to an existing recovered history',()=>{
  const t=Date.parse('2026-12-05T08:24:00Z'),old={...emptyActual(),recoveredDec5:true,locations:{dacha:{days:{'2026-12-04':'0'.repeat(1320)+'3'+'0'.repeat(89)+'4'.repeat(30)}}}};
  const p=recoverDec5(old,t);assert.equal(p.locations.dacha.days['2026-12-04'].slice(1320),'3'+'5'.repeat(89)+'4'.repeat(30));assert.equal(recoverDec5(p,t+60000),p);
 });
+
+
+test('actual supply treats measured low-power holding as charging but preserves genuinely unknown and discharging states',()=>{
+ for(const key of ['dacha:dp3','solovky:d2']){
+  assert.equal(inferSupply(key,{inputW:12,outputW:12}),'1');
+  assert.equal(inferSupply(key,{inputW:4,outputW:6}),'1');
+  assert.equal(inferSupply(key,{inputW:5,outputW:0}),'1');
+  assert.equal(inferSupply(key,{inputW:0,outputW:0}),null);
+  assert.equal(inferSupply(key,{inputW:0,outputW:100}),'2');
+  assert.equal(inferSupply(key,{inputW:5,outputW:5,estimated:true}),null);
+ }
+ assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:35,flowVersion:1,operation:'holding'}),'1');
+ assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:70,flowVersion:1,operation:'holding'}),'2');
+ assert.equal(inferSupply('home:po',{gridW:8,batteryW:0}),'1');
+ assert.equal(inferSupply('home:po',{gridW:8,batteryW:5}),'1');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:0}),null);
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:200,solarW:300}),null);
+ const t=Date.parse('2026-12-05T08:00:00Z');
+ let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),inputW:12,outputW:12,source:'private-mqtt'},'solovky:d2',t+m*60000);
+ assert.equal(p.days['2026-12-05'].slice(480,488),'11111111');
+});

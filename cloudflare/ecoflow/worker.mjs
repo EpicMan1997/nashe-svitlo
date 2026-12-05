@@ -1,4 +1,4 @@
-import {TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -416,7 +416,8 @@ export class TelemetryGate {
         const chosen=s.frame?.devices?.[key];
         const original=chosen?.source==='private-mqtt'?s.privateFrame?.devices?.[key]:s.officialFrame?.devices?.[key]??chosen;
         if(chosen&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
-          readings[key]={...original,source:chosen.source};
+          readings[key]={...original,source:chosen.source,
+            ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
       const now=Date.now();const next=recoverDec5(updateActual(old,readings,now),now);
@@ -548,7 +549,7 @@ export class TelemetryGate {
     }
     const s=await this.current();
     if(new URL(request.url).pathname==='/health'){
-      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
+      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),actualSupplyVersion:SUPPLY_INFERENCE_VERSION,powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
     }
     if(!s.frame)return json({error:'telemetry_unavailable'},503);
     let actual=null;try{actual=publicActual(await this.state.storage.get('actual-v1'),Date.now(),3);}catch{}

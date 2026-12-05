@@ -1,6 +1,8 @@
 // Inferred supply history, not a voltage sensor. UTC minute bins: 0 unknown,
 // 1 supplied, 2 battery-backed outage, 3 generator exclusion, 4/5 owner-confirmed supplied/outage.
-// No historical inference from cached repeats, neutral samples or data gaps.
+// Holding and charging both imply supply when measured input supports that inference.
+// No historical inference from cached repeats, zero-flow samples or data gaps.
+export const SUPPLY_INFERENCE_VERSION=2;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -11,14 +13,21 @@ export function inferSupply(key,r){
  if(key==='home:po'){
   if(!finite(r.gridW))return null;
   if(Math.abs(r.gridW)>=25)return '1';
+  // A small real grid import still counts when the battery is holding or charging.
+  if(r.gridW>2&&finite(r.batteryW)&&r.batteryW>=-2)return '1';
   if(Math.abs(r.gridW)<=10&&finite(r.batteryW)&&r.batteryW<=-30&&
      finite(r.homeW)&&r.homeW>=30&&finite(r.solarW)&&r.solarW<=10)return '2';
   return null;
  }
  const i=r.inputW,o=r.outputW;
  if(!finite(i)||!finite(o)||i<0||o<0)return null;
- if(i>=30&&i-o>=-10)return '1';
  if(i<=10&&o-i>=50)return '2';
+ if(i>=30&&i-o>=-10)return '1';
+ // Count small positive inputs with a non-discharging balance as supplied.
+ // DP3 uses the same trusted, timestamp-matched hysteresis state as the card.
+ const holdingOrCharging=key==='dacha:dp3'&&r.flowVersion===1
+   ?['holding','charging'].includes(r.operation):i-o>=-2;
+ if(i>2&&holdingOrCharging)return '1';
  return null;
 }
 function fill(days,start,end,mode,overwrite=false){
