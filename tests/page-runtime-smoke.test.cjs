@@ -576,7 +576,7 @@ test('Fact displays transition times and joins short missing spans without count
  r.windowEvents['svitlo:actual-update']();
  const layer=r.node('actualGraphLayer').innerHTML;
  assert.equal((layer.match(/class="off"/g)||[]).length,2);
- assert.match(layer,/2 год 50 хв\*/);assert.doesNotMatch(layer,/timeline-gap/);
+ assert.match(layer,/<span class="duration-full">3 год<\/span>/);assert.doesNotMatch(layer,/<span class="duration-full">[^<]*\*/);assert.doesNotMatch(layer,/timeline-gap/);
  const labels=r.node('actualBoundaryLayer').innerHTML;
  assert.match(labels,/>01:30</);assert.match(labels,/>08:30</);
  assert.doesNotMatch(labels,/>10:24<|>10:27<|>11:23</);
@@ -630,4 +630,22 @@ test('Fact label packing keeps close times on one row without covering day edges
  const crowded=pack([{width:40,target:260},{width:40,target:265}],5,280,5);
  assert.ok(crowded[1]-crowded[0]>=45);
  assert.ok(crowded[1]+20<=280);
+});
+
+
+test('Fact duration uses the same rounded endpoints as its boundary labels, without asterisk',()=>{
+ const start=source.indexOf('function roundActualTime('),end=source.indexOf('function activeLocation()',start);
+ assert.ok(start>=0&&end>start);
+ const segment=vm.runInNewContext('function pct(x){return x*100/1440}\n'+source.slice(start,end)+';timelineSegment');
+ const fact=segment('2',510,704,0,true);
+ assert.match(fact,/<span class="duration-full">3 год 15 хв<\/span>/);
+ assert.match(fact,/<span class="duration-short">3:15<\/span>/);
+ const gap=segment('2',510,709,5,true);
+ assert.match(gap,/<span class="duration-full">3 год 15 хв<\/span>/);
+ assert.doesNotMatch(gap,/\*/);
+ assert.match(gap,/5 хв без даних/);
+ const plan=segment('2',510,704);
+ assert.match(plan,/<span class="duration-full">3 год 14 хв<\/span>/);
+ // Rounding each endpoint (rather than independently rounding the difference) matters.
+ assert.match(segment('2',517,698,0,true),/<span class="duration-full">3 год 15 хв<\/span>/);
 });
