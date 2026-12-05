@@ -2699,3 +2699,13 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .graph-with-actual .inspector i{height:81px}
 .timeline-on,.timeline-generator{position:absolute;top:0;height:100%;background:var(--green)}
 .timeline-generator{background:#f59e0b}
+
+/* v137: separate factual event labels and a meaningful time horizon. */
+.graph-with-actual>.bar.actual-integrated{background:linear-gradient(to right,#475569 0%,#475569 var(--actual-now,0%),#253449 var(--actual-now,0%),#253449 100%)}
+.actual-boundary-layer{display:contents}
+.graph-with-actual .fact-boundary{color:#a9c8e3}
+.bar>.off{container-type:inline-size}
+@container (max-width:48px){.outage-duration{display:none}}
+@container (min-width:49px) and (max-width:75px){.outage-duration .duration-full{display:none}.outage-duration .duration-short{display:inline}}
+.timeline-gap{position:absolute;top:0;height:100%;background:repeating-linear-gradient(135deg,#cbd5e1b0 0 2px,#334155a8 2px 4px);z-index:2;pointer-events:none}
+.graph-with-actual .inspector em{max-width:min(85vw,340px);white-space:normal;min-width:130px;line-height:1.3;text-align:center}

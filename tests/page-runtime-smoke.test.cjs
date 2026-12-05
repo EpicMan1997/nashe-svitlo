@@ -558,3 +558,28 @@ test('Plan and Fact use identical segment geometry and merge recovered and measu
  const css=fs.readFileSync('site/ecoflow.css','utf8');
  assert.match(css,/graph-with-actual>\.bar\{height:28px;border-radius:7px;overflow:hidden\}/);
 });
+
+test('Fact displays transition times and joins short missing spans without counting them as outage',async()=>{
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['00:00','01:00'],['09:00','13:00']];});
+ await new Promise(setImmediate);
+ const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
+ const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const [h,m]=tz.format(new Date(midnight)).split(':').map(Number);
+ const start=midnight-(h*60+m)*60000,days={};
+ for(let i=0;i<1440;i++){
+  const d=new Date(start+i*60000),key=d.toISOString().slice(0,10),at=d.getUTCHours()*60+d.getUTCMinutes();
+  const bins=days[key]??Array(1440).fill('0');
+  bins[at]=i<90?'5':i<510?'4':i<624?'5':i<627?'0':i<683?'2':'0';days[key]=bins;
+ }
+ for(const k of Object.keys(days))days[k]=days[k].join('');
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ const layer=r.node('actualGraphLayer').innerHTML;
+ assert.equal((layer.match(/class="off"/g)||[]).length,2);
+ assert.match(layer,/2 год 50 хв\*/);assert.match(layer,/timeline-gap/);
+ const labels=r.node('actualBoundaryLayer').innerHTML;
+ assert.match(labels,/>01:30</);assert.match(labels,/>08:30</);
+ assert.doesNotMatch(labels,/>10:24<|>10:27<|>11:23</);
+ assert.match(r.node('actualScheduleHost').innerHTML,/Без світла: 4 год 20 хв/);
+ assert.match(r.node('actualScheduleHost').innerHTML,/3 хв/);
+});
