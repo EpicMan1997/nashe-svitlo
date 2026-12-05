@@ -533,5 +533,5 @@ test('actual observation overlay separates unknown, battery and generator time',
  assert.match(html,/Генератор: 1 год/);assert.match(html,/Невідомо/);assert.match(html,/відновлено за підтвердженням власника/);
  const layer=r.node('actualGraphLayer').innerHTML;
  assert.match(layer,/actual-mark actual-2/);assert.match(layer,/actual-recovered/);
- assert.doesNotMatch(html,/actual-bar|actual-axis/);assert.match(r.node('display').innerHTML,/actual-integrated/);
+ assert.doesNotMatch(html,/actual-bar|actual-axis|<p class="muted">/);assert.match(html,/data-site-help=/);assert.match(r.node('display').innerHTML,/actual-integrated/);assert.match(r.node('display').innerHTML,/actual-plan-label">План/);assert.match(r.node('display').innerHTML,/actual-fact-label">Факт/);
 });

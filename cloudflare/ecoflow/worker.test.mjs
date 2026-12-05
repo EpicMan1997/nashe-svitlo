@@ -588,10 +588,15 @@ test('owner-confirmed Dec 5 intervals are bounded and idempotent and preserve ge
  const initial={...emptyActual(),locations:{dacha:{days}}};
  assert.equal(recoverDec5(initial,end-1),initial);
  const p=recoverDec5(initial,end);
- assert.equal(p.locations.dacha.days['2026-12-04'].slice(1410),'4'.repeat(30));
+ assert.equal(p.locations.dacha.days['2026-12-04'].slice(1320),'5'.repeat(90)+'4'.repeat(30));
  const day=p.locations.dacha.days['2026-12-05'];
  assert.equal(day.slice(0,390),'4'.repeat(390));
  assert.equal(day.slice(390,504),'32'+'5'.repeat(112));
  assert.equal(day[504],'0');assert.equal(recoverDec5(p,end+60000),p);
  assert.equal(p.locations.home,undefined);
+});
+
+test('midnight correction applies once to an existing recovered history',()=>{
+ const t=Date.parse('2026-12-05T08:24:00Z'),old={...emptyActual(),recoveredDec5:true,locations:{dacha:{days:{'2026-12-04':'0'.repeat(1320)+'3'+'0'.repeat(89)+'4'.repeat(30)}}}};
+ const p=recoverDec5(old,t);assert.equal(p.locations.dacha.days['2026-12-04'].slice(1320),'3'+'5'.repeat(89)+'4'.repeat(30));assert.equal(recoverDec5(p,t+60000),p);
 });
