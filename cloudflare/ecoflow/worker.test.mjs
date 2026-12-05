@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -659,4 +659,20 @@ test('canonical DP3 holding keeps a supplied run continuous across zero watts an
  assert.equal(observeSupply(p,reading(10,99,0,0,'holding'),'dacha:dp3',t+11*60000),p);
  const next=observeSupply(p,reading(20,99,0,0,'holding'),'dacha:dp3',t+20*60000);
  assert.equal(next.confirmed,false);assert.equal(next.days['2026-12-05'].slice(730,740),'0000000000');
+});
+
+
+test('owner confirmed remaining Dec 5 holding gap is recovered independently of first migration',()=>{
+ const end=Date.parse('2026-12-05T15:25:00Z'),key='2026-12-05';
+ const raw='4'.repeat(862)+'0'.repeat(45)+'1235'+'0'.repeat(10)+'1'.repeat(4)+'0'.repeat(515);
+ assert.equal(raw.length,1440);
+ const old={...emptyActual(),recoveredFullDec5:true,locations:{dacha:{days:{[key]:raw}},home:{days:{[key]:raw}}}};
+ assert.equal(recoverFullDec5Gap(old,end-1),old);
+ const p=recoverFullDec5Gap(old,end);
+ assert.equal(p.locations.dacha.days[key].slice(862,925),'4'.repeat(45)+'1235'+'4'.repeat(10)+'1'.repeat(4));
+ assert.equal(p.locations.dacha.days[key][925],'0');
+ assert.equal(p.locations.home,old.locations.home);
+ assert.equal(recoverFullDec5Gap(p,end+60000),p);
+ const generator=recoverFullDec5Gap({...old,generatorSince:Date.parse('2026-12-05T14:32:00Z')},end);
+ assert.equal(generator.locations.dacha.days[key].slice(862,882),'4'.repeat(10)+'0'.repeat(10));
 });

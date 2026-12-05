@@ -715,3 +715,17 @@ test('rendered Fact gradient reaches the clock when the card is holding and upda
  assert.doesNotMatch(r.node('actualInfoDetail').textContent,/Поточний зелений період/);
  assert.equal(typeof r.windowEvents['svitlo:actual-flow-update'],'function');
 });
+
+
+test('remaining owner-confirmed historical green gap is repaired before server migration',()=>{
+ const code=source.slice(source.indexOf('function ownerFullChargeDays('),source.indexOf('function actualRuns('));
+ const apply=vm.runInNewContext('function actualKyivMidnight(iso){return Date.parse(iso+"T00:00:00+02:00")}\n'+code+';ownerFullChargeDays');
+ const date='2026-12-05',raw='4'.repeat(862)+'0'.repeat(50)+'1'.repeat(13)+'0'.repeat(515),days={[date]:raw};
+ const result=apply(days,'dacha',date,{h:17,m:25},null);
+ assert.equal(result[date].slice(862,925),'4'.repeat(50)+'1'.repeat(13));
+ assert.equal(result[date][925],'0');
+ assert.equal(apply(days,'dacha',date,{h:17,m:18},null),days);
+ assert.equal(apply(days,'home',date,{h:17,m:25},null),days);
+ const mixed={[date]:raw.slice(0,880)+'235'+raw.slice(883)};
+ assert.equal(apply(mixed,'dacha',date,{h:17,m:25},null)[date].slice(880,883),'235');
+});

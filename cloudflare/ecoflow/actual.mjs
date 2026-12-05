@@ -114,6 +114,15 @@ export function recoverFullDec5(prior,now){
  if(b>a)days[key]=old.slice(0,a)+old.slice(a,Math.floor(b)).replace(/0/g,'4')+old.slice(Math.floor(b));
  return {...p,recoveredFullDec5:true,locations:{...p.locations,dacha:{...loc,days}}};
 }
+// Owner confirmed the remaining gap after the first Dec 5 repair.
+export function recoverFullDec5Gap(prior,now){
+ const p=prior??emptyActual(),start=Date.parse('2026-12-05T14:22:00Z'),end=Date.parse('2026-12-05T15:25:00Z');
+ if(p.recoveredFullDec5Gap||now<end||now-end>7*DAY)return p;
+ const loc=p.locations.dacha??{},days={...loc.days},key='2026-12-05',old=days[key]??zero;
+ const a=(start-Date.parse(key+'T00:00:00Z'))/MIN,b=Math.floor((Math.min(end,finite(p.generatorSince)?p.generatorSince:end)-Date.parse(key+'T00:00:00Z'))/MIN);
+ if(b>a)days[key]=old.slice(0,a)+old.slice(a,b).replace(/0/g,'4')+old.slice(b);
+ return {...p,recoveredFullDec5Gap:true,locations:{...p.locations,dacha:{...loc,days}}};
+}
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;
  if(action?.action==='start'){
