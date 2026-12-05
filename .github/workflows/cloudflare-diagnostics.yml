@@ -167,7 +167,7 @@ jobs:
           for worker in ('nashe-svitlo-ecoflow','nashe-svitlo-private'):
               url = 'https://' + worker + '.ssolovko.workers.dev/health'
               try:
-                  with opener.open(urllib.request.Request(url, headers={'Cache-Control':'no-cache'}), timeout=15) as resp:
+                  with opener.open(urllib.request.Request(url, headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}), timeout=15) as resp:
                       h = json.loads(resp.read(500000))
                   print('PO_HEALTH worker='+worker+' status='+str(h.get('status') if h.get('status') in ('ok','degraded','unavailable') else 'other')+
                         ' live='+str(h.get('powerOceanLive') is True)+' cached='+str(bool(h.get('powerOceanCachedAt'))))
@@ -189,7 +189,7 @@ jobs:
                   print('PO_HEALTH worker='+worker+' unavailable')
           try:
               url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot'
-              with opener.open(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=15) as resp:
+              with opener.open(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}),timeout=15) as resp:
                   frame=json.loads(resp.read(2000000))
               from datetime import datetime, timezone
               def age_of(v):
@@ -220,6 +220,45 @@ jobs:
                           for item in calc.get('aggregates') or []:
                               if isinstance(item,dict) and type(item.get('value')) in (int,float):vals.append(item['value'])
               print('PO_LOG '+label+' query='+st+' count='+str(round(sum(vals)) if vals else 'unknown'))
+          # Inspect only the shape and aggregate quality of PowerOcean diagnostics.
+          # Never print event bodies, actual readings, account identifiers or raw packets.
+          for label,needle in [('soc','powerocean soc diagnostics'),('fields','fieldCacheStatus')]:
+              st,obj=request('/workers/observability/telemetry/query', {
+                  'queryId':'nashe-svitlo-po-events-'+label,'dry':True,'view':'events','limit':100,
+                  'timeframe':{'from':end-3600000,'to':end},
+                  'parameters':{'datasets':['cloudflare-workers'],'filterCombination':'and','filters':[
+                      {'key':'$metadata.service','operation':'eq','type':'string','value':'nashe-svitlo-private'},
+                      {'key':'$metadata.message','operation':'includes','type':'string','value':needle}]}})
+              counts=Counter()
+              allowed_keys={'soc','socPercent','packReal','packCloud','push','reply','candidates','selected','selectedSoc','conflict','socConflict','gridW','homeW','inputW','outputW','batteryW','solarW','ageSeconds','cachedComplete','cachedUpdatedAt','fieldCacheStatus','stationStatus','home:po','pack','ems','packSoc','fresh','valid','accepted','resolved','reason','status','version','source','updatedAt','at','fields','packRealSoc','packCloudSoc','pushCandidates','replyCandidates','socCandidates','socSource','socReason','socAccepted','socResolved','socAgeSeconds','socAge','grid','home','battery','solar','socPct','packRealSocPercent','packCloudSocPercent','powerOcean','po','powerocean'}
+              def inspect(v,depth=0,inside=False):
+                  if depth>14:return
+                  if isinstance(v,dict):
+                      inside=inside or 'home:po' in v or any(k in v for k in ('socCandidates','selectedSoc','packReal','packCloud','socConflict','fieldCacheStatus'))
+                      for k,value in v.items():
+                          if k in allowed_keys:
+                              counts['key_'+k]+=1
+                              if value is None:counts['null_'+k]+=1
+                              elif type(value) is bool:counts[k+'_'+str(value)]+=1
+                              elif isinstance(value,list):counts[k+('_empty' if not value else '_nonempty')]+=1
+                              elif type(value) in (int,float):
+                                  counts['numeric_'+k]+=1
+                                  if inside and k in ('ageSeconds','socAgeSeconds','socAge'):
+                                      counts[k+('_over_240' if value>240 else '_le_240')]+=1
+                          inspect(value,depth+1,inside)
+                  elif isinstance(v,list):
+                      for value in v:inspect(value,depth+1,inside)
+                  elif isinstance(v,str) and len(v)<16000:
+                      start=v.find('{')
+                      if start>=0:
+                          try:inspect(json.loads(v[start:]),depth+1,inside)
+                          except (ValueError,TypeError):pass
+              events=obj.get('events') if isinstance(obj,dict) else None
+              inspect(events)
+              print('PO_EVENT '+label+' query='+st+' counts='+json.dumps(dict(counts),sort_keys=True))
+          # Test read-only source access, without printing source or binding contents.
+          st,_=request('/workers/scripts/nashe-svitlo-private/content')
+          print('PO_SOURCE_READ '+st)
           print('CF_DIAG metadata_checks=' + ('attention' if failed else 'passed'))
           raise SystemExit(1 if failed else 0)
           PY
