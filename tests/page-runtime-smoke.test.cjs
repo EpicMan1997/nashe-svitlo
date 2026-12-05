@@ -231,7 +231,7 @@ test('two-source confirmed zero outages still show full day without scheduled in
  assert.match(markup,/24 год/);
  assert.match(markup,/class="bar "/);
  assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
- assert.doesNotMatch(markup,/bar unknown/);
+ assert.doesNotMatch(markup,/<div class="bar unknown /);
 });
 
 test('preliminary nonzero outages remain visible as tentative hours',async()=>{
@@ -530,8 +530,31 @@ test('actual observation overlay separates unknown, battery and generator time',
  r.windowEvents['svitlo:actual-update']();
  const html=r.node('actualScheduleHost').innerHTML;
  assert.match(html,/Фактично:/);assert.match(html,/Без світла: 1 год/);assert.match(html,/Зі світлом: 1 год/);
- assert.match(html,/Генератор: 1 год/);assert.match(html,/Невідомо/);assert.match(html,/відновлено за підтвердженням власника/);
+ assert.match(html,/Генератор: 1 год/);assert.match(html,/Невідомо/);assert.match(html,/Відновлено за підтвердженням власника/);
  const layer=r.node('actualGraphLayer').innerHTML;
- assert.match(layer,/actual-mark actual-2/);assert.match(layer,/actual-recovered/);
+ assert.match(layer,/class="off"/);assert.match(layer,/timeline-on/);assert.match(layer,/timeline-generator/);assert.doesNotMatch(layer,/actual-mark|actual-recovered/);
  assert.doesNotMatch(html,/actual-bar|actual-axis|<p class="muted">/);assert.match(html,/data-site-help=/);assert.match(r.node('display').innerHTML,/actual-integrated/);assert.match(r.node('display').innerHTML,/actual-plan-label">План/);assert.match(r.node('display').innerHTML,/actual-fact-label">Факт/);
+});
+
+test('Plan and Fact use identical segment geometry and merge recovered and measured runs',async()=>{
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['08:00','12:00']];});
+ await new Promise(setImmediate);
+ const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
+ const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const [h,m]=tz.format(new Date(midnight)).split(':').map(Number);
+ const start=midnight-(h*60+m)*60000,days={};
+ for(let i=0;i<1440;i++){
+  const d=new Date(start+i*60000),key=d.toISOString().slice(0,10),at=d.getUTCHours()*60+d.getUTCMinutes();
+  const bins=days[key]??Array(1440).fill('0');
+  bins[at]=i<480?'1':i<600?'5':i<720?'2':'0';days[key]=bins;
+ }
+ for(const k of Object.keys(days))days[k]=days[k].join('');
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ const plan=r.node('display').innerHTML.match(/<i class="off"[^>]*>[\s\S]*?<\/i>/)[0];
+ const fact=r.node('actualGraphLayer').innerHTML.match(/<i class="off"[^>]*>[\s\S]*?<\/i>/g);
+ assert.deepEqual(fact,[plan]);
+ assert.match(r.node('display').innerHTML,/class="bar unknown actual-integrated"/);
+ const css=fs.readFileSync('site/ecoflow.css','utf8');
+ assert.match(css,/graph-with-actual>\.bar\{height:28px;border-radius:7px;overflow:hidden\}/);
 });
