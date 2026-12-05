@@ -527,7 +527,7 @@ test('actual observation overlay separates unknown, battery and generator time',
  const utcDay=new Date(midnight).toISOString().slice(0,10);
  const bins='0'.repeat(60)+'2'.repeat(60)+'3'.repeat(60)+'1'.repeat(60)+'0'.repeat(1200);
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days:{[utcDay]:bins}}}})};
- r.context.windowEvents['svitlo:actual-update']();
+ r.windowEvents['svitlo:actual-update']();
  const html=r.node('actualScheduleHost').innerHTML;
  assert.match(html,/Фактичні спостереження EcoFlow/);assert.match(html,/Без живлення: 1 год/);
  assert.match(html,/Генератор: 1 год/);assert.match(html,/actual-mark actual-2/);assert.match(html,/Невідомо/);
