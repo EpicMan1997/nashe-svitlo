@@ -265,6 +265,13 @@ jobs:
           # Test read-only source access, without printing source or binding contents.
           st,_=request('/workers/scripts/nashe-svitlo-private/content')
           print('PO_SOURCE_READ '+st)
+          # Verify the current published frontend, not only repository contents.
+          try:
+              req=urllib.request.Request('https://epicman1997.github.io/nashe-svitlo/?diagnostic='+str(int(time.time())),headers={'Cache-Control':'no-cache','User-Agent':'NasheSvitloDiagnostics/1.0'})
+              with opener.open(req,timeout=15) as resp: page=resp.read(2000000).decode('utf-8')
+              version=re.search(r'ecoflow\\.js\\?v=(\\d+)',page)
+              print('ACTUAL_SITE_VERSION='+str(version.group(1) if version else 'unknown'))
+          except Exception:print('ACTUAL_SITE_VERSION unavailable')
           # Verify the bounded owner-confirmed repair without logging raw history.
           try:
               req=urllib.request.Request('https://nashe-svitlo-ecoflow.ssolovko.workers.dev/actual',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})

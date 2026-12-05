@@ -160,6 +160,18 @@
     }
     return {state,inferred:false};
   }
+  // One shared UI state for both the EcoFlow card and the live Fact graph.
+  // The transport owns freshness; published fallback is only current within
+  // the normal official API window, not its longer historical display window.
+  window.NasheSvitloActualFlow = key => {
+    const value=live?.reading?.(key),status=live?.statusFor?.(key);
+    if(!value||value.estimated===true||!Number.isFinite(value.updatedMs)||!Number.isFinite(value.socPercent)||
+       !Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))return null;
+    const age=Date.now()-value.updatedMs;
+    if(age< -60000||age>(value.source==='private-mqtt'&&status==='live'?240000:150000)||!['live','published'].includes(status))return null;
+    const flow=operationFromReading(key,value);
+    return {state:flow.state,updatedMs:value.updatedMs};
+  };
   // Keep only timestamped actual readings, never a synthetic zero. Local storage
   // survives reloads; inferred depletion is not an API reading or an online device.
   const depletionHistory=new Map(), depletionKey=k=>'nashe-svitlo-last-reading-v1:'+k;
@@ -1272,6 +1284,7 @@
   updateLocation(restored);
   live?.subscribe(event => {
     updateLocation(activeEcoLocation,true,event?.kind==='poll'?event.checkId:null);
+    window.dispatchEvent?.(new CustomEvent('svitlo:actual-flow-update'));
   });
   live?.subscribePoll?.(renderPollIndicator);
   live?.start();

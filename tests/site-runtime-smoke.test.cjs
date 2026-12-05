@@ -69,7 +69,7 @@ function mount(live = null, outageContext = undefined) {
     NasheSvitloOutageContext: outageContext
   };
   vm.runInNewContext(eco, {window, document:doc, console});
-  return {get, events:windowEvents, root};
+  return {get, events:windowEvents, root, window};
 }
 
 test('legacy EcoFlow Admin controls are absent and generator is a static guide', () => {
@@ -1048,4 +1048,19 @@ test('DP3 renders the shared server mode even when local watt thresholds would d
  assert.match(html(),/eco-operation-holding/);
  readings['dacha:dp3']={socPercent:60,inputW:1500,outputW:0,operation:'unknown',flowVersion:1};refresh();
  assert.match(html(),/eco-operation-unknown/);
+});
+
+
+test('actual graph receives the same holding state as the rendered EcoFlow card, only while fresh',()=>{
+ const now=Date.now(),key='dacha:dp3';
+ const readings={[key]:{socPercent:99,inputW:0,outputW:0,operation:'holding',flowVersion:1,updatedMs:now,source:'private-mqtt'}};
+ let refresh;let status='live';
+ const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>readings[k]??null,statusFor:k=>k===key?status:'waiting',subscribe(fn){refresh=fn;},start(){}});
+ assert.match(m.get('eco-devices').innerHTML,/Підтримує заряд/);
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'holding');
+ readings[key]={...readings[key],inputW:0,outputW:100,operation:'discharging'};refresh();
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'discharging');
+ readings[key]={...readings[key],updatedMs:now-241000};assert.equal(m.window.NasheSvitloActualFlow(key),null);
+ readings[key]={...readings[key],updatedMs:now,estimated:true};assert.equal(m.window.NasheSvitloActualFlow(key),null);
+ status='stale';readings[key]={...readings[key],estimated:false};assert.equal(m.window.NasheSvitloActualFlow(key),null);
 });

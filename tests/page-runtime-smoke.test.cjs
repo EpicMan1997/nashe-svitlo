@@ -101,7 +101,7 @@ function runDashboard(customizePayload) {
       locations:Object.fromEntries(Object.keys(payload.locations).map(k=>[k,{name:k,recorded_days:0}]))
     }:payload})
   };
-  const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testUpdateCurrentPower=updateCurrentPower;window.__testHistoryChangeDetails=historyChangeDetails;window.__testChangeComparison=changeComparison;})();');
+  const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testRenderActualSchedule=renderActualSchedule;window.__testUpdateCurrentPower=updateCurrentPower;window.__testHistoryChangeDetails=historyChangeDetails;window.__testChangeComparison=changeComparison;})();');
   assert.notEqual(instrumented,source,'Expected dashboard closure for test hook');
   vm.runInNewContext(instrumented,context);
   return {node,tabs,siteViews,locations,payload,events,context,windowEvents,timers,document};
@@ -679,15 +679,39 @@ test('owner confirmed full-charge gap on Dec 5 is green without overwriting meas
 });
 
 
-test('fresh unchanged holding extends green to current minute, not future or measured gaps',()=>{
+test('shared card holding extends the green Fact run without a time cutoff',()=>{
  const code=source.slice(source.indexOf('function continueActualGreen('),source.indexOf('function actualRuns('));
  const apply=vm.runInNewContext(code+';continueActualGreen');
- const now=Date.parse('2026-12-05T15:09:00Z'),r={updatedMs:now-120000,socPercent:99,inputW:0,outputW:0,source:'private-mqtt',operation:'holding',flowVersion:1};
+ const flow={state:'holding',updatedMs:Date.now()};
  const make=()=>[...'1'.repeat(982)+'0'.repeat(458)];
- const wall=make();const tail=apply(wall,r,'live',1029,now,false);
+ const wall=make(),tail=apply(wall,flow,1029,false);
  assert.equal(tail.start,982);assert.equal(tail.end,1029);assert.equal(wall.slice(982,1029).join(''),'1'.repeat(47));assert.equal(wall[1029],'0');
- for(const [reading,status,running] of [[{...r,updatedMs:now-241000},'live',false],[{...r,operation:'discharging',outputW:300},'live',false],[r,'published',false],[r,'live',true]]){const w=make();assert.equal(apply(w,reading,status,1029,now,running),null);assert.equal(w[982],'0');}
- const red=make();red[1010]='2';assert.equal(apply(red,r,'live',1029,now,false),null);
- const gen=make();gen[1010]='3';assert.equal(apply(gen,r,'live',1029,now,false),null);
- assert.equal(apply(make(),r,'live',1200,now,false),null);
+ assert.equal(apply(make(),flow,1200,false).end,1200);
+ for(const [state,running] of [[null,false],[{state:'discharging'},false],[{state:'unknown'},false],[flow,true]]){const w=make();assert.equal(apply(w,state,1029,running),null);assert.equal(w[982],'0');}
+ const red=make();red[1010]='2';assert.equal(apply(red,flow,1029,false),null);
+ const gen=make();gen[1010]='3';assert.equal(apply(gen,flow,1029,false),null);
+});
+test('rendered Fact gradient reaches the clock when the card is holding and updates on telemetry',async()=>{
+ const r=runDashboard();await new Promise(setImmediate);
+ const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
+ const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const [hh,mm]=tz.format(new Date(midnight)).split(':').map(Number),start=midnight-(hh*60+mm)*60000,days={};
+ for(let i=0;i<1440;i++){
+  const date=new Date(start+i*60000),key=date.toISOString().slice(0,10),at=date.getUTCHours()*60+date.getUTCMinutes();
+  const bins=days[key]??Array(1440).fill('0');bins[at]=i<705?'2':i<982?'1':'0';days[key]=bins;
+ }
+ for(const key of Object.keys(days))days[key]=days[key].join('');
+ let state='holding';const layer=r.node('actualGraphLayer'),styles={};layer.style.setProperty=(k,v)=>{styles[k]=v;};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ r.context.window.NasheSvitloActualFlow=()=>({state,updatedMs:Date.now()});
+ const render=r.context.window.__testRenderActualSchedule,n={iso,h:17,m:18,s:0};
+ render(n);
+ const stop=String(1038/1440*100);
+ assert.ok(styles['--actual-colors'].includes('var(--green) '+stop+'%'),styles['--actual-colors']);
+ assert.match(r.node('actualInfoDetail').textContent,/Поточний зелений період/);
+ assert.match(r.node('actualInfoDetail').textContent,/Зі світлом: 4 год 37 хв/);
+ state='discharging';render(n);
+ assert.ok(!styles['--actual-colors'].includes('var(--green) '+stop+'%'));
+ assert.doesNotMatch(r.node('actualInfoDetail').textContent,/Поточний зелений період/);
+ assert.equal(typeof r.windowEvents['svitlo:actual-flow-update'],'function');
 });
