@@ -599,7 +599,7 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
  r.windowEvents['svitlo:actual-update']();
  const labels=r.node('actualBoundaryLayer').innerHTML;
- assert.match(labels,/data-boundary-minute="95"[^>]*title="За спостереженнями: 01:35">≈01:30</);
+ assert.match(labels,/data-boundary-minute="95"[^>]*title="За спостереженнями: 01:30">01:30</);
  assert.doesNotMatch(labels,/data-boundary-minute="520"/);
  const layer=r.node('actualGraphLayer').innerHTML;
  assert.match(layer,/width:6\.597222222222222%/);
@@ -608,8 +608,26 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  assert.match(info,/Без світла: 3 год 40 хв/);
  assert.match(info,/Зі світлом: 6 год 45 хв/);
  assert.match(info,/5 хв; не зараховано/);
- assert.match(info,/01:35/);
+ assert.match(info,/Зі світлом з: 01:30/);
+ assert.doesNotMatch(labels,/≈/);
+ assert.doesNotMatch(info,/01:35/);
  const markup=r.node('display').innerHTML;
  assert.doesNotMatch(markup,/id="markerLabel"|class="actual-legend"/);
  assert.match(markup,/data-site-help-source="actualInfoDetail"/);
+});
+
+
+test('Fact label packing keeps close times on one row without covering day edges',()=>{
+ const code=source.slice(source.indexOf('function packBoundaryRow('),source.indexOf('function updateBoundaryLanes('));
+ const pack=vm.runInNewContext(code+';packBoundaryRow');
+ const items=[{width:34,target:18},{width:34,target:106},{width:34,target:270}];
+ const centers=pack(items,40,280,5);
+ assert.ok(centers);
+ assert.ok(centers[0]-17>=40);
+ assert.ok(centers[2]+17<=280);
+ for(let i=1;i<centers.length;i++)assert.ok(centers[i]-centers[i-1]>=39);
+ assert.equal(pack(items,40,100,5),null);
+ const crowded=pack([{width:40,target:260},{width:40,target:265}],5,280,5);
+ assert.ok(crowded[1]-crowded[0]>=45);
+ assert.ok(crowded[1]+20<=280);
 });
