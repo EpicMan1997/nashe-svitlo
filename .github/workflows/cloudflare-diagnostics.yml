@@ -163,6 +163,63 @@ jobs:
                       except (ValueError,TypeError):pass
           if isinstance(obj,dict):walk(obj.get('events'))
           print('CF_TELEGRAM query='+st+' counts='+json.dumps({k:dict(v) for k,v in counts.items()},sort_keys=True)+' ages='+json.dumps(dict(ages),sort_keys=True))
+          # Read-only production probes. Report only ages, field availability and status.
+          for worker in ('nashe-svitlo-ecoflow','nashe-svitlo-private'):
+              url = 'https://' + worker + '.ssolovko.workers.dev/health'
+              try:
+                  with opener.open(urllib.request.Request(url, headers={'Cache-Control':'no-cache'}), timeout=15) as resp:
+                      h = json.loads(resp.read(500000))
+                  print('PO_HEALTH worker='+worker+' status='+str(h.get('status') if h.get('status') in ('ok','degraded','unavailable') else 'other')+
+                        ' live='+str(h.get('powerOceanLive') is True)+' cached='+str(bool(h.get('powerOceanCachedAt'))))
+                  for name in ('emittedAt','powerOceanCachedAt'):
+                      from datetime import datetime, timezone
+                      try:
+                          age=round((datetime.now(timezone.utc)-datetime.fromisoformat(h[name].replace('Z','+00:00'))).total_seconds())
+                          print('PO_HEALTH '+worker+' '+name+'_age_s='+str(age))
+                      except (ValueError, TypeError, KeyError): pass
+                  for name in ('fieldCacheStatus','stationStatus'):
+                      val=h.get(name)
+                      row=val.get('home:po') if isinstance(val,dict) else None
+                      if isinstance(row,dict):
+                          safe={k:v for k,v in row.items() if k in ('socPercent','inputW','outputW','batteryW','gridW','homeW','solarW','soc','grid','home','battery','cachedComplete','ageSeconds','socAgeSeconds','inputAgeSeconds','outputAgeSeconds') and type(v) in (int,float,bool)}
+                          print('PO_PRIVATE '+name+' '+json.dumps(safe,sort_keys=True))
+              except urllib.error.HTTPError as exc:
+                  print('PO_HEALTH worker='+worker+' http='+str(exc.code))
+              except Exception:
+                  print('PO_HEALTH worker='+worker+' unavailable')
+          try:
+              url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot'
+              with opener.open(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=15) as resp:
+                  frame=json.loads(resp.read(2000000))
+              from datetime import datetime, timezone
+              def age_of(v):
+                  try:return round((datetime.now(timezone.utc)-datetime.fromisoformat(v.replace('Z','+00:00'))).total_seconds())
+                  except (ValueError,TypeError,AttributeError):return None
+              devices=frame.get('devices') or {}
+              for k in ('home:po','dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','solovky:d2','solovky:r2','naumenky:d2'):
+                  reading=devices.get(k) or {}
+                  print('PO_SNAPSHOT station='+k+' age_s='+str(age_of(reading.get('updatedAt')))+' fields='+','.join(x for x in ('socPercent','inputW','outputW','batteryW','solarW') if type(reading.get(x)) in (int,float))+' source='+str(reading.get('source') if reading.get('source') in ('private-mqtt','official-api') else 'none'))
+              print('PO_SNAPSHOT collection_age_s='+str(age_of(frame.get('mqttCollectionAt')))+' cached_po_age_s='+str(age_of((frame.get('cachedPowerOcean') or {}).get('updatedAt'))))
+          except urllib.error.HTTPError as exc:
+              print('PO_SNAPSHOT http='+str(exc.code))
+          except Exception:
+              print('PO_SNAPSHOT unavailable')
+          # Confirm private collector deployments and inspect only counts of known diagnostic categories.
+          for label, needle in [('soc','powerocean soc diagnostics'),('timeout','mqtt_timeout'),('collector_error','collection failed'),('field_cache','fieldCacheStatus')]:
+              st,obj=request('/workers/observability/telemetry/query', {
+                  'queryId':'nashe-svitlo-po-'+label,'dry':True,'view':'calculations','chart':False,
+                  'timeframe':{'from':end-3600000,'to':end},
+                  'parameters':{'datasets':['cloudflare-workers'],'filterCombination':'and','filters':[
+                      {'key':'$metadata.service','operation':'eq','type':'string','value':'nashe-svitlo-private'},
+                      {'key':'$metadata.message','operation':'includes','type':'string','value':needle}],
+                      'calculations':[{'operator':'count','alias':'events'}]}})
+              vals=[]
+              if isinstance(obj,dict):
+                  for calc in obj.get('calculations') or []:
+                      if isinstance(calc,dict):
+                          for item in calc.get('aggregates') or []:
+                              if isinstance(item,dict) and type(item.get('value')) in (int,float):vals.append(item['value'])
+              print('PO_LOG '+label+' query='+st+' count='+str(round(sum(vals)) if vals else 'unknown'))
           print('CF_DIAG metadata_checks=' + ('attention' if failed else 'passed'))
           raise SystemExit(1 if failed else 0)
           PY
