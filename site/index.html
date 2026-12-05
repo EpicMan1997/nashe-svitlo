@@ -1426,7 +1426,7 @@ function ownerFullChargeDays(days,location,iso,n,generatorSince){
  const key='2026-12-05',old=days[key];if(typeof old!=='string'||old.length!==1440)return days;
  const base=Date.parse(key+'T00:00:00Z'),a=700,end=Math.min(862,Math.floor((actualKyivMidnight(iso)+(n.h*60+n.m)*60000-base)/60000),Number.isFinite(generatorSince)?Math.floor((generatorSince-base)/60000):1440);
  // Only fill an existing observed timeline; never replace measured or excluded minutes.
- if(end<=a||!/[14]/.test(old.slice(0,a)))return days;
+ if(end<=a||!/[14]/.test(old.slice(a-15,a)))return days;
  return {...days,[key]:old.slice(0,a)+old.slice(a,end).replace(/0/g,'4')+old.slice(end)};
 }
 function actualRuns(days,iso){
