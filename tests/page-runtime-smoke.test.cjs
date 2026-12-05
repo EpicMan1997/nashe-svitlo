@@ -651,12 +651,17 @@ test('Fact duration uses the same rounded endpoints as its boundary labels, with
 });
 
 
-test('disagreement in elapsed outages does not hide independently agreed remaining forecast',async()=>{
- const r=runDashboard(p=>{p.locations.dacha.days[p.today_date]={status:'preliminary',date:p.today_date,sources:['Карта світла'],outages:[['00:00','01:00'],['09:00','13:00'],['18:30','22:00']],alternatives:[{sources:['GPV'],outages:[['00:00','01:00'],['08:30','12:00'],['18:30','22:00']]}]};});
+test('preliminary selected plan drives the status timer and tentative EcoFlow forecast even if sources disagree',async()=>{
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date]={status:'preliminary',date:p.today_date,sources:['Карта світла'],outages:[['00:00','01:00'],['09:00','13:00'],['18:30','22:00']],alternatives:[{sources:['GPV'],outages:[['00:00','01:00'],['08:30','12:00'],['19:30','22:30']]}]};});
  await new Promise(setImmediate);
  const n={iso:r.payload.today_date,h:13,m:46,s:0},tick=r.context.window.__testUpdateCurrentPower,ctx=r.context.window.NasheSvitloOutageContext;
- tick(n);assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 4 год 44 хв');assert.equal(ctx('dacha',n).minutes,210);assert.equal(ctx('dacha',n).nextStartLabel,'18:30');assert.equal(ctx('dacha',n).preliminary,true);
- tick({...n,h:12,m:30});assert.equal(r.node('powerNowLabel').textContent,'Години уточнюються');assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',{...n,h:12,m:30}),null);
- const entry=r.payload.locations.dacha.days[r.payload.today_date];entry.alternatives[0].outages[2]=['19:00','22:00'];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
- entry.alternatives=[];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
+ assert.match(r.node('display').innerHTML,/За графіком/);
+ assert.doesNotMatch(r.node('display').innerHTML,/Попередній графік/);
+ assert.match(r.node('scheduleDetailsHost').innerHTML,/Попередні дані/);
+ tick(n);assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');assert.equal(r.node('powerRemaining').textContent,'Ще 4 год 44 хв');assert.equal(ctx('dacha',n).minutes,210);assert.equal(ctx('dacha',n).nextStartLabel,'18:30');assert.equal(ctx('dacha',n).preliminary,true);
+ tick({...n,h:12,m:30});assert.equal(r.node('powerNowLabel').textContent,'Без світла');assert.equal(r.node('powerRemaining').textContent,'Ще 30 хв');assert.equal(ctx('dacha',{...n,h:12,m:30}).minutes,30);
+ const entry=r.payload.locations.dacha.days[r.payload.today_date];entry.alternatives=[];tick(n);assert.equal(r.node('powerRemaining').hidden,false);assert.equal(ctx('dacha',n).preliminary,true);
+ tick({...n,h:18,m:30});assert.equal(r.node('powerNowLabel').textContent,'Без світла');assert.equal(r.node('powerRemaining').textContent,'Ще 3 год 30 хв');
+ tick({...n,h:22,m:0});assert.equal(r.node('powerNowLabel').textContent,'Зі світлом');
+ entry.outages=[];tick(n);assert.equal(r.node('powerRemaining').hidden,true);assert.equal(ctx('dacha',n),null);
 });
