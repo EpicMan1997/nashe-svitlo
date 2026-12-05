@@ -171,6 +171,8 @@ jobs:
                       h = json.loads(resp.read(500000))
                   print('PO_HEALTH worker='+worker+' status='+str(h.get('status') if h.get('status') in ('ok','degraded','unavailable') else 'other')+
                         ' live='+str(h.get('powerOceanLive') is True)+' cached='+str(bool(h.get('powerOceanCachedAt'))))
+                  if worker=='nashe-svitlo-ecoflow':
+                      print('ACTUAL_SUPPLY_VERSION='+str(h.get('actualSupplyVersion') if type(h.get('actualSupplyVersion')) is int else 'not_reported'))
                   for name in ('emittedAt','powerOceanCachedAt'):
                       from datetime import datetime, timezone
                       try:
