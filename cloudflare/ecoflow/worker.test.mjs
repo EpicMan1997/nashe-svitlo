@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -675,4 +675,19 @@ test('owner confirmed remaining Dec 5 holding gap is recovered independently of 
  assert.equal(recoverFullDec5Gap(p,end+60000),p);
  const generator=recoverFullDec5Gap({...old,generatorSince:Date.parse('2026-12-05T14:32:00Z')},end);
  assert.equal(generator.locations.dacha.days[key].slice(862,882),'4'.repeat(10)+'0'.repeat(10));
+});
+
+
+test('owner confirmed evening outage restores only the bounded unknown run',()=>{
+ const now=Date.parse('2026-12-05T18:14:00Z'),key='2026-12-05';
+ const raw='1'.repeat(1023)+'0'.repeat(15)+'1'.repeat(12)+'2'.repeat(44)+'0'.repeat(346);
+ const old={...emptyActual(),locations:{dacha:{days:{[key]:raw}},home:{days:{[key]:raw}}}};
+ const fixed=recoverDec5Evening(old,now);
+ assert.equal(fixed.locations.dacha.days[key],raw.slice(0,1023)+'5'.repeat(15)+raw.slice(1038));
+ assert.equal(fixed.locations.home,old.locations.home);
+ assert.equal(recoverDec5Evening(fixed,now),fixed);
+ assert.equal(recoverDec5Evening({...old,generatorSince:Date.parse('2026-12-05T17:10:00Z')},now).locations.dacha.days[key],raw);
+ const long='1'.repeat(1000)+'0'.repeat(45)+'1'.repeat(395);
+ const uncertain={...old,locations:{dacha:{days:{[key]:long}}}};
+ assert.equal(recoverDec5Evening(uncertain,now),uncertain);
 });

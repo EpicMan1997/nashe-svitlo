@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=4;
+export const SUPPLY_INFERENCE_VERSION=5;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -122,6 +122,27 @@ export function recoverFullDec5Gap(prior,now){
  const a=(start-Date.parse(key+'T00:00:00Z'))/MIN,b=Math.floor((Math.min(end,finite(p.generatorSince)?p.generatorSince:end)-Date.parse(key+'T00:00:00Z'))/MIN);
  if(b>a)days[key]=old.slice(0,a)+old.slice(a,b).replace(/0/g,'4')+old.slice(b);
  return {...p,recoveredFullDec5Gap:true,locations:{...p.locations,dacha:{...loc,days}}};
+}
+// Owner-confirmed brief outage visible around 19:10 Kyiv on Dec 5.
+// Restore only the bounded unknown run, not the surrounding measured green.
+function repairDec5EveningBins(raw,limit=1440){
+ if(typeof raw!=='string'||raw.length!==1440)return raw;
+ const lo=1020,hi=1045,anchor=1030;
+ if(raw[anchor]!=='0')return raw;
+ let a=anchor,b=anchor+1;
+ while(a>0&&raw[a-1]==='0')a--;
+ while(b<1440&&raw[b]==='0')b++;
+ if(a<lo||b>hi||b>limit||!/[14]/.test(raw[a-1]||'')||!/[14]/.test(raw[b]||''))return raw;
+ return raw.slice(0,a)+'5'.repeat(b-a)+raw.slice(b);
+}
+export function recoverDec5Evening(prior,now){
+ const p=prior??emptyActual(),end=Date.parse('2026-12-05T17:25:00Z');
+ if(now<end||now-end>7*DAY)return p;
+ const key='2026-12-05',loc=p.locations.dacha,raw=loc?.days?.[key];
+ const limit=finite(p.generatorSince)?Math.floor((p.generatorSince-Date.parse(key+'T00:00:00Z'))/MIN):1440;
+ const fixed=repairDec5EveningBins(raw,limit);
+ if(fixed===raw)return p;
+ return {...p,locations:{...p.locations,dacha:{...loc,days:{...loc.days,[key]:fixed}}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

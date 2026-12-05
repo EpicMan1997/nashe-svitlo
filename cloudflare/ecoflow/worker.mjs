@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -420,7 +420,7 @@ export class TelemetryGate {
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
-      const now=Date.now();const next=recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now);
+      const now=Date.now();const next=recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
     });
   }

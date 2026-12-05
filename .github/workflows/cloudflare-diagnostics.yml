@@ -285,6 +285,8 @@ jobs:
                   past=raw[:current_min]
                   last=max((idx for idx,val in enumerate(past) if val!='0'),default=-1)
                   print('ACTUAL_TAIL last_state='+str(past[last] if last>=0 else 'none')+' unknown_minutes='+str(current_min-last-1))
+                  evening=raw[1020:1045]
+                  print('ACTUAL_EVENING_REPAIR unknown='+str(evening.count('0'))+' recovered_off='+str(evening.count('5'))+' measured_off='+str(evening.count('2')))
                   section=raw[700:925]
                   print('ACTUAL_DEC5_REPAIR unknown='+str(section.count('0'))+' supplied='+str(section.count('1')+section.count('4'))+' excluded='+str(section.count('3'))+' outage='+str(section.count('2')+section.count('5')))
               else:print('ACTUAL_DEC5_REPAIR unavailable')

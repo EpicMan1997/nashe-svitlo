@@ -668,7 +668,7 @@ test('preliminary selected plan drives the status timer and tentative EcoFlow fo
 
 
 test('owner confirmed full-charge gap on Dec 5 is green without overwriting measured or generator bins',()=>{
- const code=source.slice(source.indexOf('function ownerFullChargeDays('),source.indexOf('function actualRuns('));
+ const code=source.slice(source.indexOf('function repairDec5EveningBins('),source.indexOf('function actualRuns('));
  const apply=vm.runInNewContext('function actualKyivMidnight(iso){return Date.parse(iso+"T00:00:00+02:00")}\n'+code+';ownerFullChargeDays');
  const date='2026-12-05',days={[date]:'1'.repeat(700)+'0235'+'0'.repeat(736)};
  const result=apply(days,'dacha',date,{h:16,m:22},null);
@@ -718,7 +718,7 @@ test('rendered Fact gradient reaches the clock when the card is holding and upda
 
 
 test('remaining owner-confirmed historical green gap is repaired before server migration',()=>{
- const code=source.slice(source.indexOf('function ownerFullChargeDays('),source.indexOf('function actualRuns('));
+ const code=source.slice(source.indexOf('function repairDec5EveningBins('),source.indexOf('function actualRuns('));
  const apply=vm.runInNewContext('function actualKyivMidnight(iso){return Date.parse(iso+"T00:00:00+02:00")}\n'+code+';ownerFullChargeDays');
  const date='2026-12-05',raw='4'.repeat(862)+'0'.repeat(50)+'1'.repeat(13)+'0'.repeat(515),days={[date]:raw};
  const result=apply(days,'dacha',date,{h:17,m:25},null);
@@ -728,4 +728,26 @@ test('remaining owner-confirmed historical green gap is repaired before server m
  assert.equal(apply(days,'home',date,{h:17,m:25},null),days);
  const mixed={[date]:raw.slice(0,880)+'235'+raw.slice(883)};
  assert.equal(apply(mixed,'dacha',date,{h:17,m:25},null)[date].slice(880,883),'235');
+});
+
+
+test('owner confirmed evening outage appears red in the UI without altering neighboring green',()=>{
+ const code=source.slice(source.indexOf('function repairDec5EveningBins('),source.indexOf('function actualRuns('));
+ const apply=vm.runInNewContext('function actualKyivMidnight(iso){return Date.parse(iso+"T00:00:00+02:00")}\n'+code+';ownerFullChargeDays');
+ const date='2026-12-05',raw='1'.repeat(1023)+'0'.repeat(15)+'1'.repeat(12)+'2'.repeat(44)+'0'.repeat(346);
+ const days={[date]:raw};
+ const fixed=apply(days,'dacha',date,{h:20,m:14},null);
+ assert.equal(fixed[date],raw.slice(0,1023)+'5'.repeat(15)+raw.slice(1038));
+ assert.equal(apply(days,'home',date,{h:20,m:14},null),days);
+ assert.equal(apply(days,'dacha',date,{h:19,m:10},null),days);
+});
+test('short unknown transition visually favors red without changing raw data',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function renderActualSchedule('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'1111100022222'];
+ const r=apply(wall);
+ assert.equal(r.display[1].mode,'2');assert.equal(r.display[1].a,5);assert.equal(r.display[1].b,13);assert.equal(r.display[1].gaps,3);
+ assert.equal(wall.join(''),'1111100022222');
+ assert.equal(apply([...'11111000000022222']).display[1].mode,'0');
+ assert.equal(apply([...'1111100033333']).display[1].mode,'0');
 });
