@@ -332,7 +332,8 @@ class EcoFlowPreviewContract(unittest.TestCase):
     def test_long_outages_have_responsive_duration_labels(self):
         self.assertIn("function outageDurationText(minutes)", HTML)
         self.assertIn("function outageDurationCompact(minutes)", HTML)
-        self.assertIn("observed>=60?", HTML)
+        self.assertIn("shown>=60?", HTML)
+        self.assertIn("roundActualTime(b)-roundActualTime(a)", HTML)
         self.assertIn('class="outage-duration"', HTML)
         self.assertIn('duration-full', HTML)
         self.assertIn('duration-short', HTML)
