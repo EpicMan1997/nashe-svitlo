@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=5;
+export const SUPPLY_INFERENCE_VERSION=6;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -57,7 +57,7 @@ function prune(days,now){
  const first=dateKey(now-KEEP);
  return Object.fromEntries(Object.entries(days??{}).filter(([k])=>k>=first));
 }
-function reset(p,now){return {...p,lastAt:Math.max(p?.lastAt??0,now),mode:null,runStart:null,confirmed:false};}
+function reset(p,now){return {...p,lastAt:Math.max(p?.lastAt??0,now),mode:null,runStart:null,confirmed:false,coverageAt:null};}
 export function observeSupply(p,raw,key,now,excluded=false){
  p=p??{};
  const at=Date.parse(raw?.updatedAt??'');
@@ -71,6 +71,17 @@ export function observeSupply(p,raw,key,now,excluded=false){
  if(confirmed){
   const from=same&&p.confirmed?p.lastAt:runStart;
   days=fill(days,(same&&p.confirmed?Math.floor(from/MIN):Math.ceil(from/MIN))*MIN,Math.floor(at/MIN)*MIN,mode);
+ }
+ // Track continuous real telemetry independently of the five-minute supply
+ // confirmation. A neutral/inconclusive measurement is still a measurement.
+ // Coverage is not a supply observation and never changes historical totals.
+ if(key==='dacha:dp3'){
+  const valid=!excluded&&raw?.estimated!==true&&finite(raw.inputW)&&raw.inputW>=0&&finite(raw.outputW)&&raw.outputW>=0;
+  let coverage=prune(p.coverage,now);
+  if(valid&&finite(p.coverageAt)&&at>p.coverageAt&&at-p.coverageAt<=GAP){
+   coverage=fill(coverage,Math.ceil(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
+  }
+  return {...p,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null};
  }
  return {...p,lastAt:at,mode,runStart,confirmed,days};
 }
@@ -169,7 +180,7 @@ export function publicActual(prior,now,days=3){
   if(location==='dacha'&&finite(p.generatorSince)){
    values=fill(values,Math.max(Math.floor(p.generatorSince/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(now/MIN)*MIN,'3',true);
   }
-  locations[location]={days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null};
+  locations[location]={days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  return {version:1,generatorSince:p.generatorSince??null,locations};
 }

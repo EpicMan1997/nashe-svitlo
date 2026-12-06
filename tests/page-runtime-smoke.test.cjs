@@ -791,3 +791,32 @@ test('Fact paint uses the same rounded time coordinates as Plan without collapsi
  const cutoff=geometry([{a:0,b:1166,mode:'1'},{a:1166,b:1169,mode:'2'},{a:1169,b:1440,mode:'0'}]);
  assert.equal(cutoff[1].visualA,1166);assert.equal(cutoff[1].visualB,1169);
 });
+
+
+test('AVR gaps with continuous telemetry or bounded owner confirmation get estimated colors only',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'11111'+'0'.repeat(20)+'22222'+'0'.repeat(12)+'11111'+'0'.repeat(15)+'11111'+'0'.repeat(10)];
+ const coverage=Array(wall.length).fill('1');
+ let r=apply(wall,{coverage});
+ assert.equal(r.gaps.length,3);assert.equal(r.gaps[0].mode,'2');assert.equal(r.gaps[1].mode,'2');assert.equal(r.gaps[2].mode,'1');assert.equal(r.display.at(-1).mode,'0');
+ assert.equal(wall[6],'0');
+ coverage[7]='0';r=apply(wall,{coverage});
+ assert.equal(r.display[1].mode,'0');
+ assert.equal(apply(wall,{ownerUntil:30}).gaps.length,1);
+ assert.equal(apply(wall).gaps.length,0);
+ assert.equal(apply([...'11111'+'0'.repeat(46)+'22222'],{ownerUntil:100}).gaps.length,0);
+ assert.equal(apply([...'11111'+'0'.repeat(20)+'33333'],{ownerUntil:100}).gaps.length,0);
+});
+test('dense AVR labels retain long outage endpoints and hide short switches',()=>{
+ const code=source.slice(source.indexOf('function groupActualBoundaries('),source.indexOf('function renderActualSchedule('));
+ const select=vm.runInNewContext(code+';selectFactBoundaryGroups');
+ const mins=[270,285,315,330,360,375,465,480,555,570,585,660];
+ const groups=mins.map(minute=>({minute,rounded:minute,members:[{minute}]}));
+ const result=select(groups,[{mode:'2',a:585,b:660}]);
+ assert.ok(result.length<=4);
+ assert.ok(result.some(g=>g.minute===585));assert.ok(result.some(g=>g.minute===660));
+ assert.ok(result.some(g=>g.minute===270));assert.equal(groups.length,12);
+ const simple=groups.slice(0,3);
+ assert.equal(select(simple,[]).length,3);
+});

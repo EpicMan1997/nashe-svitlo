@@ -691,3 +691,22 @@ test('owner confirmed evening outage restores only the bounded unknown run',()=>
  const uncertain={...old,locations:{dacha:{days:{[key]:long}}}};
  assert.equal(recoverDec5Evening(uncertain,now),uncertain);
 });
+
+
+test('AVR telemetry coverage tracks neutral and changing readings without claiming supply',()=>{
+ const t=Date.parse('2026-12-06T08:00:00Z'),key='2026-12-06';
+ const r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
+ let p;
+ for(const [m,i,o] of [[0,200,0],[2,0,200],[4,0,0],[6,200,0]])p=observeSupply(p,r(m,i,o),'dacha:dp3',t+m*60000);
+ assert.equal(p.coverage[key].slice(480,486),'111111');
+ assert.equal(p.days[key],undefined);
+ p=observeSupply(p,r(12,0,200),'dacha:dp3',t+12*60000);
+ assert.equal(p.coverage[key].slice(486,492),'000000');
+ p=observeSupply(p,r(14,0,200),'dacha:dp3',t+14*60000);
+ assert.equal(p.coverage[key].slice(492,494),'11');
+ p=observeSupply(p,r(16,0,200),'dacha:dp3',t+16*60000,true);
+ p=observeSupply(p,r(18,200,0),'dacha:dp3',t+18*60000);
+ assert.equal(p.coverage[key].slice(494,498),'0000');
+ const published=publicActual({...emptyActual(),locations:{dacha:p}},t+18*60000);
+ assert.equal(published.locations.dacha.coverage[key],p.coverage[key]);
+});
