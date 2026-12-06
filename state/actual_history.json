@@ -104,12 +104,12 @@
         "generator": 0,
         "off": 324,
         "off_starts": 4,
-        "on": 816,
+        "on": 818,
         "on_starts": 4,
         "plan": {
-          "covered": 1140,
+          "covered": 1142,
           "covered_off": 222,
-          "matched": 964,
+          "matched": 966,
           "total": 270
         },
         "recovered": 0,
@@ -336,11 +336,11 @@
           ],
           [
             1405,
-            1438,
+            1440,
             "1"
           ]
         ],
-        "unknown": 300
+        "unknown": 298
       }
     },
     "home": {
