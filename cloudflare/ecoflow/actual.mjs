@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=8;
+export const SUPPLY_INFERENCE_VERSION=9;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -182,7 +182,7 @@ export function publicActual(prior,now,days=3){
   if(location==='dacha'&&finite(p.generatorSince)){
    values=fill(values,Math.max(Math.floor(p.generatorSince/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(now/MIN)*MIN,'3',true);
   }
-  locations[location]={days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
+  locations[location]={days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  return {version:1,generatorSince:p.generatorSince??null,locations};
 }

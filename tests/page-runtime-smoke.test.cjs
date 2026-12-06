@@ -891,3 +891,35 @@ test('Dacha sampling seams between green observations or covered and live tail d
  const generator=apply([...'11111000033333'],{coverage:Array(14).fill('0'),coverageFrom:0,pastUntil:14,bridgeSampling:true});
  assert.equal(generator.gaps.length,0);
 });
+
+
+test('Dacha online continuity handles red tail, delayed polls, cursor-aligned readings and actual offline',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const {apply,online}=vm.runInNewContext(code+';({apply:actualDisplayRuns,online:actualOnlineFrom})');
+ const wall=[...'1'.repeat(960)+'2'.repeat(165)+'0'.repeat(315)];
+ const coverage=Array(1440).fill('0');
+ coverage.fill('1',960,1125);
+ const current=1143;
+ // Latest sample at the exact cursor: there is no positive-width live
+ // piece on its right, but the last 13 minutes are still enclosed evidence.
+ coverage.fill('1',1125,1130);
+ let from=online(wall,coverage,current,[1143]);
+ let r=apply(wall,{coverage,pastUntil:current,onlineFrom:from,liveFrom:1143,tailMode:'2',bridgeSampling:true});
+ assert.equal(r.display.at(-2).mode,'2');assert.equal(r.display.at(-2).b,current);
+ assert.equal(r.display.at(-1).a,current);
+ // The same result while a new poll is overdue, based on recent coverage.
+ from=online(wall,coverage,current);
+ assert.equal(from,1130);
+ r=apply(wall,{coverage,pastUntil:current,onlineFrom:from,bridgeSampling:true});
+ assert.equal(r.display.at(-2).mode,'2');assert.equal(r.display.at(-2).b,current);
+ // After 15 minutes without any response the unsupported tail stays gray.
+ from=online(wall,coverage,1150);
+ assert.equal(from,null);
+ r=apply(wall,{coverage,pastUntil:1150,onlineFrom:from,bridgeSampling:true});
+ assert.equal(r.display.at(-1).a,1130);
+ // Internal missed polls are joined; sustained historical loss is not.
+ const internal=[...'11111'+'0'.repeat(12)+'11111'+'0'.repeat(16)+'11111'];
+ r=apply(internal,{coverage:Array(internal.length).fill('0'),coverageFrom:0,bridgeSampling:true});
+ assert.equal(r.display[0].b,22);assert.equal(r.display[1].mode,'0');assert.equal(r.display[1].b-r.display[1].a,16);
+ assert.equal(wall[1125],'0'); // raw observations stay untouched
+});

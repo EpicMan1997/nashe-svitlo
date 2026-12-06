@@ -308,7 +308,9 @@ jobs:
                   first=sample.find('1')
                   last=sample.rfind('1')
                   sizes=[len(g) for g in re.findall(r'0+',sample[first:last+1])] if first>=0 else []
-                  print('ACTUAL_CURRENT_COVERAGE holes='+str(len(sizes))+' short='+str(sum(n<=6 for n in sizes))+' max_gap='+str(max(sizes,default=0))+' tail='+str(current_min-last-1)+' unknown_covered='+str(sum(a=='1' and b=='0' for a,b in zip(sample,known))))
+                  print('ACTUAL_CURRENT_COVERAGE holes='+str(len(sizes))+' short='+str(sum(n<=6 for n in sizes))+' within_grace='+str(sum(n<=15 for n in sizes))+' max_gap='+str(max(sizes,default=0))+' tail='+str(current_min-last-1)+' unknown_covered='+str(sum(a=='1' and b=='0' for a,b in zip(sample,known))))
+                  stamp=loc.get('coverageAt')
+                  print('ACTUAL_COVERAGE_AGE_S='+str(round(current.timestamp()-stamp/1000) if type(stamp) in (int,float) else 'not_reported'))
               else:print('ACTUAL_CURRENT_COVERAGE unavailable')
               raw=obj.get('locations',{}).get('dacha',{}).get('days',{}).get('2026-12-05','')
               if isinstance(raw,str) and len(raw)==1440 and not set(raw)-set('012345'):

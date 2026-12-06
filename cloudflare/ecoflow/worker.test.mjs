@@ -730,3 +730,16 @@ test('fresh partial DP3 readings count as online coverage without inventing grid
  p=observeSupply(p,{updatedAt:new Date(t+8*60000).toISOString(),socPercent:100,source:'private-mqtt'},'dacha:dp3',t+8*60000);
  assert.equal(p.coverage[key].slice(484,488),'0000');
 });
+
+
+test('public actual includes last valid telemetry timestamp even for partial readings',()=>{
+ const t=Date.parse('2026-12-06T17:00:00Z'),key='2026-12-06';
+ const r=m=>({updatedAt:new Date(t+m*60000).toISOString(),socPercent:99,source:'private-mqtt'});
+ let p=observeSupply(undefined,r(0),'dacha:dp3',t);
+ p=observeSupply(p,r(2),'dacha:dp3',t+120000);
+ const published=publicActual({...emptyActual(),locations:{dacha:p}},t+120000);
+ assert.equal(published.locations.dacha.coverageAt,t+120000);
+ assert.equal(published.locations.dacha.days[key],undefined);
+ p=observeSupply(p,{updatedAt:new Date(t+240000).toISOString(),source:'private-mqtt'},'dacha:dp3',t+240000);
+ assert.equal(publicActual({...emptyActual(),locations:{dacha:p}},t+240000).locations.dacha.coverageAt,null);
+});
