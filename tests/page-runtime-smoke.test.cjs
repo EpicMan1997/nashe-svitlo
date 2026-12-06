@@ -799,13 +799,13 @@ test('AVR gaps with continuous telemetry or bounded owner confirmation get estim
  const wall=[...'11111'+'0'.repeat(20)+'22222'+'0'.repeat(12)+'11111'+'0'.repeat(15)+'11111'+'0'.repeat(10)];
  const coverage=Array(wall.length).fill('1');
  let r=apply(wall,{coverage});
- assert.equal(r.gaps.length,3);assert.equal(r.gaps[0].mode,'2');assert.equal(r.gaps[1].mode,'2');assert.equal(r.gaps[2].mode,'1');assert.equal(r.display.at(-1).mode,'0');
+ assert.equal(r.gaps.length,4);assert.equal(r.gaps[0].mode,'2');assert.equal(r.gaps[1].mode,'2');assert.equal(r.gaps[2].mode,'1');assert.equal(r.display.at(-1).mode,'1');
  assert.equal(wall[6],'0');
  coverage[7]='0';r=apply(wall,{coverage});
- assert.equal(r.display[1].mode,'0');
+ assert.equal(r.display.some(x=>x.mode==='0'&&x.a===7&&x.b===8),true);
  assert.equal(apply(wall,{ownerUntil:30}).gaps.length,1);
  assert.equal(apply(wall).gaps.length,0);
- assert.equal(apply([...'11111'+'0'.repeat(46)+'22222'],{ownerUntil:100}).gaps.length,0);
+ assert.equal(apply([...'11111'+'0'.repeat(46)+'22222'],{ownerUntil:100}).gaps[0].mode,'2');
  assert.equal(apply([...'11111'+'0'.repeat(20)+'33333'],{ownerUntil:100}).gaps.length,0);
 });
 test('dense AVR labels retain long outage endpoints and hide short switches',()=>{
@@ -837,4 +837,22 @@ test('legacy Dacha AVR bridge works after the morning cutoff and respects known 
  assert.equal(apply([...'11111'+'0'.repeat(31)+'11111'],{legacyUntil:100}).gaps.length,0);
  assert.equal(apply([...'11111'+'0'.repeat(16)+'22222'],{legacyUntil:100}).gaps[0].mode,'2');
  assert.equal(apply([...'11111'+'0'.repeat(16)+'33333'],{legacyUntil:100}).gaps.length,0);
+});
+
+
+test('continuous AVR telemetry has no duration cap; only missing coverage is gray and future stays dark',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'1'.repeat(100)+'0'.repeat(100)+'2'.repeat(20)+'0'.repeat(100)+'1'.repeat(20)+'0'.repeat(1100)];
+ const coverage=Array(1440).fill('0');coverage.fill('1',100,200);coverage.fill('1',220,320);coverage[260]='0';coverage.fill('1',340,400);
+ const r=apply(wall,{coverage,pastUntil:400,tailMode:'1'});
+ assert.equal(r.display.some(x=>x.mode==='0'&&x.a===260&&x.b===261),true);
+ assert.equal(r.gaps[0].b-r.gaps[0].a,100);
+ assert.equal(r.display.at(-1).mode,'0');assert.equal(r.display.at(-1).a,400);
+ assert.equal(wall[100],'0');
+ const owner=apply(wall,{ownerUntil:820,pastUntil:820,tailMode:'1'});
+ assert.equal(owner.display.filter(x=>x.mode==='0'&&x.a<820).length,0);
+ assert.equal(owner.display.at(-1).a,820);
+ const offline=apply([...'1111100011111'],{coverage:Array(13).fill('0'),coverageFrom:0,pastUntil:13});
+ assert.equal(offline.gaps.length,0);
 });

@@ -710,3 +710,12 @@ test('AVR telemetry coverage tracks neutral and changing readings without claimi
  const published=publicActual({...emptyActual(),locations:{dacha:p}},t+18*60000);
  assert.equal(published.locations.dacha.coverage[key],p.coverage[key]);
 });
+
+
+test('continuous telemetry coverage has no minute seams between fractional timestamps',()=>{
+ const t=Date.parse('2026-12-06T08:00:15Z'),key='2026-12-06';let p;
+ for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),inputW:0,outputW:0,source:'private-mqtt'},'dacha:dp3',t+m*60000);
+ assert.equal(p.coverage[key].slice(480,488),'11111111');
+ p=observeSupply(p,{updatedAt:new Date(t+14*60000).toISOString(),inputW:0,outputW:0,source:'private-mqtt'},'dacha:dp3',t+14*60000);
+ assert.equal(p.coverage[key].slice(488,494),'000000');
+});

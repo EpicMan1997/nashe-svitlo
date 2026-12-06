@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=6;
+export const SUPPLY_INFERENCE_VERSION=7;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -79,7 +79,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
   const valid=!excluded&&raw?.estimated!==true&&finite(raw.inputW)&&raw.inputW>=0&&finite(raw.outputW)&&raw.outputW>=0;
   let coverage=prune(p.coverage,now);
   if(valid&&finite(p.coverageAt)&&at>p.coverageAt&&at-p.coverageAt<=GAP){
-   coverage=fill(coverage,Math.ceil(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
+   coverage=fill(coverage,Math.floor(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
   }
   return {...p,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null};
  }
