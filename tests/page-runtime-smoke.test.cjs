@@ -49,7 +49,8 @@ function makePayload(today) {
   return {updated_at:new Date().toISOString(),today_date:todayIso,tomorrow_date:tomorrow,
     days:locations.dacha.days,logs:[],locations,source_health:{issues:[]}};
 }
-function runDashboard(customizePayload) {
+function runDashboard(customizePayload,fixedDate) {
+  const Clock=fixedDate?class extends Date{constructor(...args){super(...(args.length?args:[fixedDate]));}static now(){return Date.parse(fixedDate);}}:Date;
   const nodes=new Map(),docEvents={},windowEvents={},storage=new Map(),tabs=[],siteViews=[],locations=[],timers=[];
   const node=id=>{if(!nodes.has(id))nodes.set(id,new NodeStub(id));return nodes.get(id);};
   ['today','tomorrow'].forEach(tab=>{const e=new NodeStub('tab-'+tab);e.dataset.tab=tab;tabs.push(e);});
@@ -80,7 +81,7 @@ function runDashboard(customizePayload) {
     },
     createElement:()=>new NodeStub('created'),cookie:''
   };
-  const dateParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const dateParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Clock());
   const f=Object.fromEntries(dateParts.map(x=>[x.type,x.value]));
   const current=`${f.year}-${f.month}-${f.day}`;
   const payload=makePayload(current);
@@ -92,7 +93,7 @@ function runDashboard(customizePayload) {
     dispatchEvent:ev=>{events.push(ev);windowEvents[ev.type]?.(ev);}
   };
   const context={window,document,location:window.location,
-    navigator:{},console,URL,Date,Intl,
+    navigator:{},console,URL,Date:Clock,Intl,
     setInterval(fn,ms){timers.push({fn,ms});return timers.length;},clearInterval(){},setTimeout(){return 1;},clearTimeout(){},
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v))},
     CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},
@@ -522,7 +523,7 @@ test('preliminary overnight blackout continues through midnight in the timer and
 });
 
 test('actual observation overlay separates unknown, battery and generator time',async()=>{
- const r=runDashboard();await new Promise(setImmediate);
+ const r=runDashboard(undefined,'2026-12-07T12:00:00Z');await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const utcDay=new Date(midnight).toISOString().slice(0,10);
  const bins='0'.repeat(60)+'5'.repeat(60)+'3'.repeat(60)+'4'.repeat(60)+'0'.repeat(1200);
@@ -537,7 +538,7 @@ test('actual observation overlay separates unknown, battery and generator time',
 });
 
 test('Plan and Fact use identical segment geometry and merge recovered and measured runs',async()=>{
- const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['08:00','12:00']];});
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['08:00','12:00']];},'2026-12-07T12:00:00Z');
  await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -560,7 +561,7 @@ test('Plan and Fact use identical segment geometry and merge recovered and measu
 });
 
 test('Fact displays transition times and joins short missing spans without counting them as outage',async()=>{
- const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['00:00','01:00'],['09:00','13:00']];});
+ const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['00:00','01:00'],['09:00','13:00']];},'2026-12-07T12:00:00Z');
  await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -585,7 +586,7 @@ test('Fact displays transition times and joins short missing spans without count
 });
 
 test('Fact rounds only labels, visually joins a brief transition gap and keeps raw totals in compact info',async()=>{
- const r=runDashboard();await new Promise(setImmediate);
+ const r=runDashboard(undefined,'2026-12-07T12:00:00Z');await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const [h,m]=tz.format(new Date(midnight)).split(':').map(Number);
@@ -855,4 +856,16 @@ test('continuous AVR telemetry has no duration cap; only missing coverage is gra
  assert.equal(owner.display.at(-1).a,820);
  const offline=apply([...'1111100011111'],{coverage:Array(13).fill('0'),coverageFrom:0,pastUntil:13});
  assert.equal(offline.gaps.length,0);
+});
+
+
+test('owner confirmation overrides incomplete rollout coverage and fresh tail never fills future',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'1111100000222220000000000'],coverage=Array(wall.length).fill('0');coverage[5]='1';
+ const r=apply(wall,{coverage,ownerUntil:20,pastUntil:23,tailMode:'1',liveFrom:21});
+ assert.equal(r.display.some(x=>x.mode==='0'&&x.a<20),false);
+ assert.equal(r.display.some(x=>x.mode==='0'&&x.a===20&&x.b===21),true);
+ assert.equal(r.display.some(x=>x.mode==='1'&&x.a===21&&x.b===23),true);
+ assert.equal(r.display.at(-1).a,23);
 });

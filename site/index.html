@@ -1526,7 +1526,8 @@ function actualDisplayRuns(wall,evidence={}){
   const reasonAt=m=>{
    if(m>=pastUntil||generator)return null;
    if(coverage[m]==='1')return 'coverage';
-   if(m<coverageFrom&&m<ownerUntil)return 'owner';
+   if(m<ownerUntil)return 'owner';
+   if(tail&&known(evidence.tailMode)&&m>=(evidence.liveFrom??pastUntil))return 'live';
    // Older collectors cannot separate offline from unconfirmed supply.
    // Keep their existing bounded heuristic, clearly marked as an estimate.
    if(m<coverageFrom&&bounded&&r.b-r.a<=ACTUAL_VISUAL_GAP)return 'short';
@@ -1536,8 +1537,9 @@ function actualDisplayRuns(wall,evidence={}){
   for(let x=r.a;x<r.b;){
    const reason=reasonAt(x);let y=x+1;while(y<r.b&&reasonAt(y)===reason)y++;
    if(reason){
-    gaps.push({a:x,b:y,mode:color,reason,avr:reason!=='short'});
-    push(color,x,y,y-x);
+    const estimated=reason==='live'?evidence.tailMode:color;
+    gaps.push({a:x,b:y,mode:estimated,reason,avr:reason!=='short'});
+    push(estimated,x,y,y-x);
    }else push('0',x,y);
    x=y;
   }
@@ -1637,7 +1639,9 @@ function renderActualSchedule(n=now()){
  // Preserve legacy live-card continuation only until real coverage exists.
  // With coverage, do not paint known missing samples, even on a short gap.
  const liveTail=deviceKey&&!hasCoverage?continueActualGreen(wall,flow,n.h*60+n.m,locationId==='dacha'&&running):null;
- const {display,gaps}=actualDisplayRuns(wall,{coverage,coverageFrom,ownerUntil,legacyUntil,pastUntil:n.h*60+n.m,tailMode:locationId==='dacha'&&running?null:tailMode});
+ const minuteNow=n.h*60+n.m,sampleMinute=Math.floor((flow?.updatedMs-start)/60000);
+ const liveFrom=count===1440&&tailMode&&sampleMinute>=Math.max(0,minuteNow-4)&&sampleMinute<=minuteNow?sampleMinute:minuteNow;
+ const {display,gaps}=actualDisplayRuns(wall,{coverage,coverageFrom,ownerUntil,legacyUntil,pastUntil:minuteNow,liveFrom,tailMode:locationId==='dacha'&&running?null:tailMode});
  actualWallState={location:locationId,iso:n.iso,wall,liveTail,gaps};
  const visual=actualVisualGeometry(display);
  const colors={'1':'var(--green)','2':'var(--red)','3':'#f59e0b'};
