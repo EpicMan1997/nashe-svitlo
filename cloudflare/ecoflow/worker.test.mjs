@@ -719,3 +719,14 @@ test('continuous telemetry coverage has no minute seams between fractional times
  p=observeSupply(p,{updatedAt:new Date(t+14*60000).toISOString(),inputW:0,outputW:0,source:'private-mqtt'},'dacha:dp3',t+14*60000);
  assert.equal(p.coverage[key].slice(488,494),'000000');
 });
+
+
+test('fresh partial DP3 readings count as online coverage without inventing grid state',()=>{
+ const t=Date.parse('2026-12-06T08:00:00Z'),key='2026-12-06';let p;
+ for(const m of [0,2,4])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),socPercent:100,source:'private-mqtt'},'dacha:dp3',t+m*60000);
+ assert.equal(p.coverage[key].slice(480,484),'1111');
+ assert.equal(p.days[key],undefined);
+ p=observeSupply(p,{updatedAt:new Date(t+6*60000).toISOString(),source:'private-mqtt'},'dacha:dp3',t+6*60000);
+ p=observeSupply(p,{updatedAt:new Date(t+8*60000).toISOString(),socPercent:100,source:'private-mqtt'},'dacha:dp3',t+8*60000);
+ assert.equal(p.coverage[key].slice(484,488),'0000');
+});

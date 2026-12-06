@@ -869,3 +869,25 @@ test('owner confirmation overrides incomplete rollout coverage and fresh tail ne
  assert.equal(r.display.some(x=>x.mode==='1'&&x.a===21&&x.b===23),true);
  assert.equal(r.display.at(-1).a,23);
 });
+
+
+test('Dacha sampling seams between green observations or covered and live tail do not create gray stripes',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'1'.repeat(800)+'0'.repeat(4)+'1'.repeat(20)+'0'.repeat(616)];
+ const coverage=Array(1440).fill('0');coverage.fill('1',780,800);coverage.fill('1',804,824);
+ const r=apply(wall,{coverage,pastUntil:824,bridgeSampling:true});
+ assert.equal(r.display[0].mode,'1');assert.equal(r.display[0].b,824);
+ assert.equal(r.gaps[0].reason,'sampling');assert.equal(wall[800],'0');
+ const tail=[...'1'.repeat(800)+'0'.repeat(640)],c=Array(1440).fill('0');c.fill('1',800,810);
+ const live=apply(tail,{coverage:c,pastUntil:816,tailMode:'1',liveFrom:814,bridgeSampling:true});
+ assert.equal(live.display[0].b,816);assert.equal(live.display.at(-1).a,816);
+ assert.equal(live.gaps.some(g=>g.reason==='sampling'&&g.a===810&&g.b===814),true);
+ const offline=apply(tail,{coverage:c,pastUntil:830,tailMode:'1',liveFrom:828,bridgeSampling:true});
+ assert.ok(offline.display.some(r=>r.mode==='0'&&r.a===810&&r.b===828));
+ assert.ok(apply(tail,{coverage:c,pastUntil:816,bridgeSampling:true}).display.some(r=>r.mode==='0'&&r.a===810));
+ const red=apply([...'11111000022222'],{coverage:Array(14).fill('0'),coverageFrom:0,pastUntil:14,bridgeSampling:true});
+ assert.equal(red.gaps[0].mode,'2');
+ const generator=apply([...'11111000033333'],{coverage:Array(14).fill('0'),coverageFrom:0,pastUntil:14,bridgeSampling:true});
+ assert.equal(generator.gaps.length,0);
+});

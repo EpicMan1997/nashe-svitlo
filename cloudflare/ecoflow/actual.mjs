@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=7;
+export const SUPPLY_INFERENCE_VERSION=8;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -76,7 +76,9 @@ export function observeSupply(p,raw,key,now,excluded=false){
  // confirmation. A neutral/inconclusive measurement is still a measurement.
  // Coverage is not a supply observation and never changes historical totals.
  if(key==='dacha:dp3'){
-  const valid=!excluded&&raw?.estimated!==true&&finite(raw.inputW)&&raw.inputW>=0&&finite(raw.outputW)&&raw.outputW>=0;
+  // Partial fresh telemetry proves the device is responding, even when
+  // the supply classifier lacks one of the power fields.
+  const valid=!excluded&&raw?.estimated!==true&&((finite(raw.inputW)&&raw.inputW>=0)||(finite(raw.outputW)&&raw.outputW>=0)||(finite(raw.socPercent)&&raw.socPercent>=0&&raw.socPercent<=100));
   let coverage=prune(p.coverage,now);
   if(valid&&finite(p.coverageAt)&&at>p.coverageAt&&at-p.coverageAt<=GAP){
    coverage=fill(coverage,Math.floor(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
