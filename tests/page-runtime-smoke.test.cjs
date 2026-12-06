@@ -820,3 +820,21 @@ test('dense AVR labels retain long outage endpoints and hide short switches',()=
  const simple=groups.slice(0,3);
  assert.equal(select(simple,[]).length,3);
 });
+
+
+test('legacy Dacha AVR bridge works after the morning cutoff and respects known coverage gaps',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function actualVisualGeometry('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...'1'.repeat(748)+'0'.repeat(16)+'1'.repeat(30)+'0'.repeat(646)];
+ let result=apply(wall,{legacyUntil:804,ownerUntil:709});
+ assert.equal(result.gaps.length,1);assert.equal(result.gaps[0].mode,'1');
+ assert.equal(result.gaps[0].reason,'legacy');assert.equal(result.display[0].b,794);
+ assert.equal(result.display.at(-1).mode,'0');assert.equal(wall[748],'0');
+ result=apply(wall,{legacyUntil:740,coverage:Array(1440).fill('0')});
+ assert.equal(result.gaps.length,0);
+ const coverage=Array(1440).fill('0');coverage.fill('1',748,764);
+ assert.equal(apply(wall,{coverage}).gaps[0].reason,'coverage');
+ assert.equal(apply([...'11111'+'0'.repeat(31)+'11111'],{legacyUntil:100}).gaps.length,0);
+ assert.equal(apply([...'11111'+'0'.repeat(16)+'22222'],{legacyUntil:100}).gaps[0].mode,'2');
+ assert.equal(apply([...'11111'+'0'.repeat(16)+'33333'],{legacyUntil:100}).gaps.length,0);
+});

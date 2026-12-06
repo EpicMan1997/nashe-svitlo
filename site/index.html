@@ -496,7 +496,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-gen-auth{padding:12px;margin-top:10px;border:1px solid #53667e;border-radius:9px}
 .actual-gen-auth label{margin-top:8px}.actual-gen-auth p{font-size:11px}.actual-gen-auth[hidden]{display:none}
 @media(max-width:430px){.graph-with-actual{margin-left:32px}.actual-plan-label,.actual-fact-label{font-size:10px;right:calc(100% + 4px)}.actual-gen-dates{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=151">
+</style><link rel="stylesheet" href="./ecoflow.css?v=152">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
 </div></header>
@@ -1496,12 +1496,20 @@ function actualRuns(days,iso){
 let actualWallState=null;
 // Join brief telemetry/confirmation gaps visually only. The raw wall and
 // counters remain untouched; never bridge a generator or a long data outage.
-const ACTUAL_VISUAL_GAP=6,ACTUAL_AVR_GAP=45;
+const ACTUAL_VISUAL_GAP=6,ACTUAL_AVR_GAP=45,ACTUAL_LEGACY_GAP=30;
 function actualDisplayRuns(wall,evidence={}){
- const coverage=evidence.coverage??[],ownerUntil=evidence.ownerUntil??0;
- const canBridge=r=>r.b-r.a<=ACTUAL_VISUAL_GAP||
-  (r.b-r.a<=ACTUAL_AVR_GAP&&(r.b<=ownerUntil||
-    (coverage.length===wall.length&&coverage.slice(r.a,r.b).every(x=>x==='1'))));
+ const coverage=evidence.coverage??[],ownerUntil=evidence.ownerUntil??0,legacyUntil=evidence.legacyUntil??0;
+ // Legacy servers do not distinguish missing confirmation from missing
+ // telemetry. Permit a bounded, explicitly estimated bridge until coverage
+ // becomes available, never claim that telemetry was actually uninterrupted.
+ const bridgeReason=r=>{
+  const length=r.b-r.a;
+  if(length<=ACTUAL_VISUAL_GAP)return 'short';
+  if(length<=ACTUAL_AVR_GAP&&r.b<=ownerUntil)return 'owner';
+  if(length<=ACTUAL_AVR_GAP&&coverage.length===wall.length&&coverage.slice(r.a,r.b).every(x=>x==='1'))return 'coverage';
+  if(length<=ACTUAL_LEGACY_GAP&&r.b<=legacyUntil)return 'legacy';
+  return null;
+ };
  const runs=[],gaps=[];
  for(let a=0;a<wall.length;){
   const mode=wall[a];let b=a+1;while(b<wall.length&&wall[b]===mode)b++;
@@ -1510,11 +1518,12 @@ function actualDisplayRuns(wall,evidence={}){
  const display=[];
  for(let i=0;i<runs.length;i++){
   const r=runs[i],prev=display[display.length-1],next=runs[i+1];
-  if(r.mode==='0'&&canBridge(r)&&prev&&prev.b===r.a&&['1','2'].includes(prev.mode)&&['1','2'].includes(next?.mode)){
+  const reason=r.mode==='0'?bridgeReason(r):null;
+  if(reason&&prev&&prev.b===r.a&&['1','2'].includes(prev.mode)&&['1','2'].includes(next?.mode)){
    // On a brief uncertain transition, prefer showing the outage rather than
    // overstating supply. This is visual only, never added to raw totals.
    const mode=prev.mode==='2'||next.mode==='2'?'2':'1';
-   gaps.push({...r,mode,avr:r.b-r.a>ACTUAL_VISUAL_GAP});
+   gaps.push({...r,mode,reason,avr:r.b-r.a>ACTUAL_VISUAL_GAP});
    if(mode===prev.mode){prev.b=r.b;prev.gaps+=r.b-r.a;if(next.mode===mode){prev.b=next.b;i++;}}
    else{display.push({mode,a:r.a,b:next.b,gaps:r.b-r.a});i++;}
    continue;
@@ -1606,7 +1615,13 @@ function renderActualSchedule(n=now()){
  const coverage=Array(1440).fill('0');
  const coverageDays=live.locations?.[locationId]?.coverage;
  if(count===1440&&coverageDays)for(let i=0;i<1440;i++)coverage[i]=actualBin(coverageDays,start+i*60000);
- const {display,gaps}=actualDisplayRuns(wall,{coverage,ownerUntil});
+ // Until the new Worker is deployed, use the same bounded visual estimate
+ // throughout the day, not only during the previously confirmed morning.
+ // After coverage starts, its actual gaps take precedence over the heuristic.
+ const firstCovered=coverage.indexOf('1');
+ const legacyUntil=locationId==='dacha'&&!running&&count===1440
+  ?Math.min(n.h*60+n.m,firstCovered>=0?firstCovered:Object.keys(coverageDays??{}).length===0?1440:0):0;
+ const {display,gaps}=actualDisplayRuns(wall,{coverage,ownerUntil,legacyUntil});
  actualWallState={location:locationId,iso:n.iso,wall,liveTail,gaps};
  const visual=actualVisualGeometry(display);
  const colors={'1':'var(--green)','2':'var(--red)','3':'#f59e0b'};
@@ -1646,7 +1661,7 @@ function renderActualSchedule(n=now()){
  const avrGaps=gaps.filter(g=>g.avr);
  if(avrGaps.length){
   rows.push(['Перехідні інтервали AVR (оцінка)',actualMinutes(avrGaps.reduce((sum,r)=>sum+r.b-r.a,0))+'; не зараховано до фактичних підсумків']);
-  for(const g of avrGaps)rows.push([timeLabel(roundActualTime(g.a))+'–'+timeLabel(roundActualTime(g.b)),(g.mode==='2'?'Без світла':'Зі світлом')+' (оцінка, '+actualMinutes(g.b-g.a)+')']);
+  for(const g of avrGaps)rows.push([timeLabel(roundActualTime(g.a))+'–'+timeLabel(roundActualTime(g.b)),(g.mode==='2'?'Без світла':'Зі світлом')+' (оцінка, '+actualMinutes(g.b-g.a)+(g.reason==='legacy'?'; покриття телеметрії не зафіксоване':'')+')']);
  }
  const hiddenCount=boundaryGroups.filter(g=>g.rounded>0&&g.rounded<1440).length-visibleGroups.length;
  if(hiddenCount)rows.push(['Приховано міток на шкалі',String(hiddenCount)+'; усі переходи нижче']);
@@ -1654,7 +1669,7 @@ function renderActualSchedule(n=now()){
   if(t.members.length>1)rows.push(['Перемикання о '+timeLabel(t.rounded),t.members.map(x=>x.mode==='1'?'зі світлом':x.mode==='2'?'без світла':'генератор').join(' → ')]);
   else{const x=t.members[0];rows.push([x.mode==='1'?'Зі світлом з':x.mode==='2'?'Без світла з':'Генератор з',timeLabel(x.rounded)+(gaps.some(g=>g.b===x.minute)?' (після прогалини)':'')]);}
  }
- rows.push(['Актуальність',known?observed:'Накопичуємо дані'],['Позначки часу','Округлено до 15 хв, включно з межами кольорів, якщо це не приховує короткий інтервал. Близькі перемикання з однаковим часом об’єднано в одну позначку. Точні виміри збережено.'],['Шкала','Темне: майбутнє. Сіре: невідомий стан. Короткі перехідні інтервали можуть бути оцінені за сусідніми станами. EcoFlow не вимірює напругу ДТЕК напряму.']);
+ rows.push(['Актуальність',known?observed:'Накопичуємо дані'],['Позначки часу','Округлено до 15 хв, включно з межами кольорів, якщо це не приховує короткий інтервал. Близькі перемикання з однаковим часом об’єднано в одну позначку. Точні виміри збережено.'],['Шкала','Темне: майбутнє. Сіре: невідомий стан. Короткі перехідні інтервали можуть бути оцінені за сусідніми станами; без обліку покриття телеметрії це лише припущення. EcoFlow не вимірює напругу ДТЕК напряму.']);
  if(info){info.textContent=rows.map(r=>r.join(': ')).join(' · ');info.dataset.helpRows=JSON.stringify(rows);}
 
 }
@@ -1870,4 +1885,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=151" defer></script><script src="./ecoflow.js?v=151" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=152" defer></script><script src="./ecoflow.js?v=152" defer></script></html>
