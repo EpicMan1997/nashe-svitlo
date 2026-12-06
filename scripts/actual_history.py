@@ -147,6 +147,12 @@ def main():
     payload['actual']={'basis':'inferred_supply_not_grid_voltage','locations':{
         key:summarize({d:r for d,r in archive['locations'].get(key,{}).items() if start<=d<=end})
         for key in TRACKED}}
+    # Publish the full archive for date selection, independently of the season totals.
+    history = payload.setdefault('history', {})
+    for key in TRACKED:
+        for iso, record in archive['locations'].get(key, {}).items():
+            if iso < today.isoformat():
+                history.setdefault(key, {}).setdefault(iso, {})['actual'] = record
     SEASON.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('Actual history: completed day counts', {k:v['days'] for k,v in payload['actual']['locations'].items()})
 if __name__=='__main__':main()

@@ -621,7 +621,25 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
     </article>
   </div>
 </section>
+<style>
+.daily-history{margin:0 0 18px;padding:14px;border:1px solid #395573;border-radius:13px;background:#172438}
+.daily-history h3{margin:0 0 10px;font-size:17px}.daily-history-controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.daily-history-controls label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#b9c9dd;flex:1;min-width:125px}
+.daily-history-controls select{font:inherit;color:#f8fafc;background:#223852;border:1px solid #4b647f;border-radius:8px;padding:9px;min-width:0;width:100%}
+.daily-history-row{display:grid;grid-template-columns:39px minmax(0,1fr);align-items:center;gap:5px;margin:8px 0}
+.daily-history-row>strong{font-size:11px;color:#b9c9dd}
+.daily-history-bar{position:relative;height:26px;border-radius:6px;overflow:hidden;background:#344155}
+.daily-history-bar i{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;font-size:11px;font-weight:750;color:white;white-space:nowrap}
+.daily-history-bar .h1{background:#16a34a}.daily-history-bar .h2{background:#dc2626}.daily-history-bar .h3{background:#b77916}
+.daily-history-axis{margin-left:44px;display:flex;justify-content:space-between;font-size:11px;color:#b9c9dd}
+.daily-history-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.daily-history-metrics div{padding:9px;border-radius:8px;background:#223852;font-size:11px;color:#b9c9dd}
+.daily-history-metrics b{display:block;color:#f8fafc;font-size:16px;margin-top:4px}
+.daily-history details{margin-top:10px}.daily-history details p{font-size:12px;margin:6px 0;overflow-wrap:anywhere}
+.daily-history .history-off{color:#fda4af}.daily-history .history-on{color:#86efac}
+</style>
 <section id="seasonPanel" class="season-panel" role="region" aria-label="Статистика відключень за сезон" hidden>
+  <section class="daily-history" aria-labelledby="dailyHistoryTitle"><h3 id="dailyHistoryTitle">Історія графіків</h3><div class="daily-history-controls"><label>Локація<select id="historyLocation"></select></label><label>Дата<select id="historyDate"></select></label></div><div id="historyGraph" aria-live="polite"><p class="muted">Завантаження архіву…</p></div></section>
   <div id="seasonContent" aria-live="polite"><p class="muted">Завантаження статистики…</p></div>
   <div id="seasonHelpPopover" class="season-help-popover" role="tooltip" hidden></div>
 </section>
@@ -1800,8 +1818,76 @@ function seasonHelpButton(key,title){
  return '<button type="button" class="season-help-button" data-season-help="'+key+
   '" aria-expanded="false" aria-controls="seasonHelpPopover" aria-label="Пояснення: '+esc(title)+'">i</button>';
 }
+let dailyHistoryReport=null;
+function renderDailyHistory(report){
+ dailyHistoryReport=report?.history||{};
+ const loc=$('historyLocation'),dates=$('historyDate');
+ if(!loc||!dates)return;
+ const selected=Object.prototype.hasOwnProperty.call(seasonLabels,loc.value)?loc.value:locationId;
+ loc.innerHTML=Object.entries(seasonLabels).map(([key,label])=>'<option value="'+key+'">'+esc(label)+'</option>').join('');
+ loc.value=selected;
+ updateHistoryDates();
+}
+function updateHistoryDates(){
+ const loc=$('historyLocation'),dates=$('historyDate');
+ const saved=dates.value,rows=dailyHistoryReport?.[loc.value]||{};
+ const keys=Object.keys(rows).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
+ dates.innerHTML=keys.map(d=>'<option value="'+d+'">'+esc(d.split('-').reverse().join('.'))+'</option>').join('');
+ dates.disabled=!keys.length;dates.value=keys.includes(saved)?saved:(keys[0]||'');
+ renderHistoryGraph();
+}
+function renderHistoryGraph(){
+ const host=$('historyGraph'),key=$('historyLocation').value,iso=$('historyDate').value;
+ const row=dailyHistoryReport?.[key]?.[iso];
+ if(!row){host.innerHTML='<p class="muted">За цією локацією архівних даних поки немає.</p>';return}
+ const plan=row.plan,actual=row.actual,changes=row.changes;
+ const ranges=(plan?.outages||[]).map(([a,b])=>[minute(a),minute(b)]);
+ const size=actual?.day_minutes||1440;
+ const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ const segment=(a,b,mode,total)=>{
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>total||!['1','2','3'].includes(String(mode)))return '';
+  const label=clock(a)+' – '+clock(b)+' · '+seasonMinutes(b-a);
+  return '<i class="h'+mode+'" style="left:'+a*100/total+'%;width:'+(b-a)*100/total+'%" title="'+esc(label)+'">'+((b-a)/total>=.11&&String(mode)==='2'?esc(outageDurationCompact(b-a)):'')+'</i>';
+ };
+ const planBar=plan?segment(0,1440,'1',1440)+ranges.map(([a,b])=>segment(a,b,'2',1440)).join(''):'';
+ const actualBar=(actual?.segments||[]).map(([a,b,m])=>segment(a,b,m,size)).join('');
+ const metric=(label,v,cls='')=>'<div>'+esc(label)+'<b class="'+cls+'">'+esc(v)+'</b></div>';
+ const duration=n=>Number.isFinite(n)?seasonMinutes(n):'Немає даних';
+ let agreement=null;
+ if(plan&&actual&&size===1440){
+  let known=0,matched=0;
+  for(const [a,b,m] of actual.segments||[]){
+   if(m!=='1'&&m!=='2')continue;
+   const overlap=ranges.reduce((n,[x,y])=>n+Math.max(0,Math.min(b,y)-Math.max(a,x)),0);
+   known+=b-a;matched+=m==='2'?overlap:b-a-overlap;
+  }
+  if(known)agreement=Math.round(1000*matched/known)/10;
+ }
+ const timeline=(name,bar)=>'<div class="daily-history-row"><strong>'+name+'</strong><div class="daily-history-bar" role="img" aria-label="'+name+' за добу">'+bar+'</div></div>';
+ const planText=plan?(plan.status==='preliminary'?'Попередній графік':plan.origin==='historical_publications'?'Історичні публікації':'Підтверджений графік'):'План не збережено';
+ const planList=plan?(plan.outages.length?plan.outages.map(p=>esc(p.join(' – '))).join(' · '):'Без планових відключень'):'Немає даних';
+ const actualList=actual?(actual.segments||[]).map(([a,b,m])=>'<p>'+esc(clock(a)+' – '+clock(b))+' · '+esc({'1':'Зі світлом','2':'Без світла','3':'Генератор'}[m]||'Невідомо')+'</p>').join(''):'<p>Немає даних</p>';
+ host.innerHTML='<p class="muted">'+esc(planText)+'</p>'+timeline('План',planBar)+timeline('Факт',actualBar)+
+ '<div class="daily-history-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>'+
+ '<div class="actual-legend"><span><i class="actual-1"></i>Зі світлом</span><span><i class="actual-2"></i>Без світла</span><span><i class="actual-3"></i>Генератор</span><span><i class="actual-0"></i>Немає даних</span></div>'+
+ '<div class="daily-history-metrics">'+metric('План: без світла',duration(plan?.total_minutes),'history-off')+metric('Факт: без світла',duration(actual?.off),'history-off')+
+ metric('Факт: зі світлом',duration(actual?.on),'history-on')+metric('Генератор',duration(actual?.generator))+
+ metric('Без даних',duration(actual?.unknown))+metric('Початків відключень',actual?String(actual.off_starts):'Немає даних')+
+ metric('Змін графіка',Array.isArray(changes)?String(changes.length):'Немає даних')+metric('Збіг плану і факту',agreement===null?'Немає даних':seasonCount(agreement)+' %')+'</div>'+
+ (size!==1440?'<p class="muted">Доба зі зміною часу: факт показано за тривалістю доби, не за місцевим годинником; порівняння вимкнено.</p>':'')+
+ '<p class="muted">Факт визначено за EcoFlow, а не прямим вимірюванням напруги. Збіг рахується лише за відомими хвилинами без генератора.</p>'+
+ '<details><summary>Інтервали та джерела</summary><p><b>План:</b> '+planList+'</p>'+
+ (plan?.sources?.length?'<p>Джерела: '+esc(plan.sources.join(', '))+'</p>':'')+
+ (plan?.source_urls?.length?'<p>Історичні джерела: '+esc(plan.source_urls.join(', '))+'</p>':'')+
+ '<p><b>Факт'+(size!==1440?' (час від початку доби)':'')+':</b></p>'+actualList+'</details>'+
+ '<details><summary>Зміни графіка'+(Array.isArray(changes)?' · '+changes.length:'')+'</summary>'+
+ (Array.isArray(changes)?(changes.length?changes.map(e=>'<p>'+esc(formatChecked(e.at))+' · '+esc(e.message)+'</p>').join(''):'<p>Змін не зафіксовано.</p>'):'<p>Історію змін не збережено.</p>')+'</details>';
+}
+$('historyLocation').addEventListener('change',updateHistoryDates);
+$('historyDate').addEventListener('change',renderHistoryGraph);
 function renderSeasonStats(report){
  const host=$('seasonContent');if(!host)return;
+ renderDailyHistory(report);
  if(!report||!report.locations){host.textContent='Статистика поки недоступна';return}
  closeSeasonHelp();
  const cards=Object.keys(seasonLabels).map(key=>{

@@ -84,8 +84,6 @@ def archive_changes(archive, old_state, today):
             if target > today:
                 continue
             season_id, start, end = season_for(target)
-            if not start <= target <= end:
-                continue
             kind = event.get('kind')
             message = event.get('message', '')
             changed = kind == 'changed' or (
@@ -221,6 +219,58 @@ def location_summary(records, change_history=None, season_start=None, through=No
                     'detected_changes': counted.get(d)} for d in days}
     }
 
+def archive_daily(archive, state, today):
+    """Keep completed displayed plans year-round, separate from confirmed season KPIs."""
+    plans = archive.setdefault('daily_plans', {})
+    for key in LOCATIONS:
+        loc = state if key == 'dacha' else state.get('locations', {}).get(key, {})
+        for iso, entry in loc.get('days', {}).items():
+            try:
+                if date.fromisoformat(iso) >= today or not isinstance(entry, dict):
+                    continue
+            except (ValueError, TypeError):
+                continue
+            record = confirmed_record(iso, entry)
+            status = entry.get('status')
+            if record is None and status == 'preliminary' and entry.get('outages'):
+                # Reuse interval validation, without promoting the source confidence.
+                record = confirmed_record(iso, {**entry, 'status': 'normal',
+                                                'sources': ['validation-a', 'validation-b']})
+            if record is None:
+                continue
+            record['status'] = status
+            record['sources'] = entry.get('sources', [])
+            plans.setdefault(key, {})[iso] = record
+    return archive
+
+
+def history_payload(archive, today):
+    """Publish saved daily interval geometry, including existing historical backfill."""
+    locations = {key: {} for key in LOCATIONS}
+    for season in archive.get('seasons', {}).values():
+        for key in LOCATIONS:
+            rows = locations[key]
+            for iso, plan in season.get('locations', {}).get(key, {}).items():
+                if iso < today.isoformat():
+                    rows.setdefault(iso, {})['plan'] = {'status': 'normal', **plan}
+            for iso, changes in season.get('change_history', {}).get(key, {}).items():
+                if iso < today.isoformat() and changes.get('observed'):
+                    events = []
+                    for item in changes.get('events', []):
+                        try:
+                            at, before, after, message = json.loads(item)
+                            events.append({'at': at, 'message': message})
+                        except (ValueError, TypeError):
+                            continue
+                    rows.setdefault(iso, {})['changes'] = sorted(
+                        events, key=lambda event: str(event['at']), reverse=True)
+    for key in LOCATIONS:
+        for iso, plan in archive.get('daily_plans', {}).get(key, {}).items():
+            if iso < today.isoformat():
+                locations[key].setdefault(iso, {})['plan'] = plan
+    return locations
+
+
 def season_payload(archive, today):
     season_id, start, end = season_for(today)
     season = archive.get('seasons', {}).get(season_id, {})
@@ -229,6 +279,7 @@ def season_payload(archive, today):
         'season': season_id, 'start': start.isoformat(), 'end': end.isoformat(),
         'through': min(today - timedelta(days=1), end).isoformat(),
         'basis': 'confirmed_schedules_not_actual_outages',
+        'history': history_payload(archive, today),
         'locations': {key: {'name': label, **location_summary(
             stored.get(key, {}), season.get('change_history', {}).get(key, {}),
             start, min(today - timedelta(days=1), end))}
@@ -248,6 +299,7 @@ def update_season(old_state, today):
     if HISTORIC_PATH.exists():
         archive_external(archive, json.loads(HISTORIC_PATH.read_text(encoding='utf-8')), today)
     archive_completed(archive, old_state, today)
+    archive_daily(archive, old_state, today)
     content = json.dumps(archive, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
     STATE_PATH.parent.mkdir(exist_ok=True, parents=True)
     if not STATE_PATH.exists() or STATE_PATH.read_text(encoding='utf-8') != content:

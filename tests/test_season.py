@@ -147,5 +147,27 @@ class SeasonTests(unittest.TestCase):
         archive_completed(archive,state,date(2026,10,28))
         self.assertEqual(season_payload(archive,date(2026,10,28))['locations']['dacha']['total_minutes'],300)
 
+    def test_daily_history_preserves_intervals_and_confidence_year_round(self):
+        from season import archive_daily, history_payload
+        iso='2027-06-12'
+        archive={'seasons':{}}
+        state={'days':{iso:day(iso,[['08:00','12:00']], sources=('GPV',), status='preliminary')}}
+        archive_daily(archive,state,date(2027,6,13))
+        record=history_payload(archive,date(2027,6,13))['dacha'][iso]['plan']
+        self.assertEqual(record['status'],'preliminary')
+        self.assertEqual(record['outages'],[['08:00','12:00']])
+        self.assertEqual(record['total_minutes'],240)
+        self.assertEqual(record['sources'],['GPV'])
+        self.assertNotIn(iso, history_payload(archive,date(2027,6,12))['dacha'])
+        self.assertEqual(season_payload(archive,date(2027,6,13))['locations']['dacha']['recorded_days'],0)
+
+    def test_daily_history_reuses_existing_season_archive(self):
+        from season import history_payload
+        iso='2026-12-05'
+        archive=archive_completed({'seasons':{}},{'days':{iso:day(iso,[['12:00','16:00']])}},date(2026,12,6))
+        record=history_payload(archive,date(2026,12,6))['dacha'][iso]['plan']
+        self.assertEqual(record['outages'],[['12:00','16:00']])
+        self.assertEqual(record['status'],'normal')
+
 if __name__=='__main__':
     unittest.main()
