@@ -320,9 +320,9 @@ test('power countdown retains the last same-day plan with an explicit stale warn
  await r.timers.find(x=>x.ms===15000).fn();
  r.context.window.__testUpdateCurrentPower(tickAt);
  assert.equal(r.node('powerNowLabel').textContent,'Зі світлом (старий план)');
- assert.equal(r.node('powerNow').dataset.powerState,'power-unknown');
+ assert.equal(r.node('powerNow').dataset.powerState,'power-on');
  assert.equal(r.node('powerRemaining').hidden,false);
- assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 1 год 27 хв');
+ assert.equal(r.node('powerRemaining').textContent,'≈ 1 год 27 хв');
 });
 
 test('building plan has a clean main graph, planned timer and full source caveats in details',async()=>{
@@ -508,19 +508,19 @@ test('preliminary overnight blackout continues through midnight in the timer and
  await new Promise(setImmediate);
  const n={iso:r.payload.today_date,h:23,m:0,s:0},ctx=r.context.window.NasheSvitloOutageContext;
  const tick=()=>r.context.window.__testUpdateCurrentPower(n);
- tick();assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 2 год 30 хв');
+ tick();assert.equal(r.node('powerRemaining').textContent,'≈ 2 год 30 хв');
  assert.equal(ctx('dacha',n).minutes,150);assert.equal(ctx('dacha',n).preliminary,true);
  assert.equal(ctx('dacha',n).nextStartMinutes,null);
  const next=r.payload.locations.dacha.days[r.payload.tomorrow_date];
- next.status='normal';tick();assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 2 год 30 хв');
+ next.status='normal';tick();assert.equal(r.node('powerRemaining').textContent,'≈ 2 год 30 хв');
  assert.equal(ctx('dacha',n).preliminary,false);
  next.status='preliminary';next.outages=[['08:00','12:00']];tick();
- assert.equal(r.node('powerRemaining').textContent,'Орієнтовно щонайменше до кінця дня');assert.equal(ctx('dacha',n).minutes,null);
+ assert.equal(r.node('powerRemaining').textContent,'≈ щонайменше до кінця дня');assert.equal(ctx('dacha',n).minutes,null);
  next.outages=[];tick();assert.equal(ctx('dacha',n).minutes,null);
  next.outages=[['00:00','01:30']];next.address_conflict=true;tick();assert.equal(ctx('dacha',n).minutes,null);
  next.address_conflict=false;next.status='stale';tick();assert.equal(ctx('dacha',n).minutes,null);
  next.status='preliminary';next.outages=[['00:00','24:00']];tick();
- assert.equal(r.node('powerRemaining').textContent,'Орієнтовно щонайменше до кінця завтра');assert.equal(ctx('dacha',n).minutes,null);
+ assert.equal(r.node('powerRemaining').textContent,'≈ щонайменше до кінця завтра');assert.equal(ctx('dacha',n).minutes,null);
 });
 
 test('actual observation overlay separates unknown, battery and generator time',async()=>{
@@ -958,7 +958,7 @@ test('Dacha stale same-day published plan retains countdown but unknown and wron
  const tick=r.context.window.__testUpdateCurrentPower,n={iso:r.payload.today_date,h:18,m:16,s:0};
  tick(n);
  assert.equal(r.node('powerNowLabel').textContent,'Зі світлом (старий план)');
- assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 3 год 44 хв');
+ assert.equal(r.node('powerRemaining').textContent,'≈ 3 год 44 хв');
  const entry=r.payload.locations.dacha.days[n.iso];
  entry.status='stale';tick(n);
  assert.equal(r.node('powerRemaining').hidden,false);
@@ -980,4 +980,23 @@ test('independent emergency feed overrides stale schedule without requiring a Pa
  r.context.fetch=async()=>{throw Error('network');};
  await timer.fn();
  assert.match(r.node('display').innerHTML,/Екстрені відключення/);
+});
+
+test('emergency planned countdown stays color coded and compact without implying actual supply',async()=>{
+ const r=runDashboard(p=>{
+  p.locations.dacha.emergency={level:'partial',source_checked:true};
+  p.locations.dacha.days[p.today_date]={date:p.today_date,status:'normal',outages:[['02:00','03:00'],['11:00','17:30'],['21:00','24:00']]};
+ });
+ await new Promise(setImmediate);
+ const tick=r.context.window.__testUpdateCurrentPower,n={iso:r.payload.today_date,h:18,m:42,s:0};
+ tick(n);
+ assert.equal(r.node('powerNow').dataset.powerState,'power-on');
+ assert.equal(r.node('powerRemaining').textContent,'≈ 2 год 18 хв');
+ assert.match(r.node('display').innerHTML,/Екстрені відключення/);
+ tick({...n,h:12,m:0});
+ assert.equal(r.node('powerNow').dataset.powerState,'power-off');
+ assert.equal(r.node('powerRemaining').textContent,'≈ 5 год 30 хв');
+ r.payload.locations.dacha.days[n.iso].status='unknown';tick(n);
+ assert.equal(r.node('powerNow').dataset.powerState,'power-unknown');
+ assert.equal(r.node('powerRemaining').hidden,true);
 });
