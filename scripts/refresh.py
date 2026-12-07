@@ -615,14 +615,14 @@ def regional_emergency_fallback(pages, now):
     if signals.get('Київщина.info') == 'other':
         return None
     sources = [name for name, signal in signals.items() if signal in ('district', 'regional')]
-    if len(sources) < 2:
-        return None
     district = signals.get('Київщина.info') == 'district'
+    if len(sources) < 2 and not district:
+        return None
     urls = {'Київщина.info': KYIVSHCHYNA, 'GPV': GPV_REGION, 'Карта світла': MAP_REGION}
     preferred = 'Київщина.info' if district else 'Карта світла' if 'Карта світла' in sources else sources[0]
     return {
         'level': 'partial', 'source': preferred, 'sources': sources,
-        'source_checked': True, 'source_type': 'regional_pages',
+        'source_checked': len(sources) >= 2, 'source_type': 'regional_pages',
         'url': urls[preferred], 'published_at': now.isoformat(timespec='minutes'),
         'text': 'Екстрені відключення у Вишгородському районі' if district else 'Екстрені відключення в області; адреса не підтверджена',
         'district_affected': district,
@@ -640,7 +640,7 @@ def select_regional_emergency(parsed, previous, now, fetched, pages):
     if fallback:
         return fallback
     # Don't retain a superseded website banner when the relevant pages are readable.
-    if official and official.get('source_type') == 'regional_pages' and sum(bool(html) for html in pages.values()) >= 2:
+    if official and official.get('source_type') == 'regional_pages' and sum(bool(html) for html in pages.values()) >= 2 and pages.get('Київщина.info') and pages.get('Карта світла'):
         return None
     return official
 

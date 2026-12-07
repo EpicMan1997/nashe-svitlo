@@ -78,7 +78,7 @@ class VisualStatusContract(unittest.TestCase):
         self.assertNotIn("'До кінця доби за графіком'", HTML)
         self.assertIn('if(remaining.hidden===showRemaining)remaining.hidden=!showRemaining;', HTML)
         self.assertIn("currentStatus(selectedEntry)==='normal'", HTML)
-        self.assertIn('&&isFresh;', HTML)
+        self.assertIn('const stalePlan=canPredict&&(!isFresh||savedPlan);', HTML)
         self.assertIn("if(!chip||tab!=='today')return;", HTML)
         self.assertIn('setInterval(tick,1000)', HTML)
         self.assertIn("updateCurrentPower(n);if(n.s===0)window.dispatchEvent(new CustomEvent('svitlo:outage-update'))}", HTML)
@@ -210,7 +210,7 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("@media(max-width:380px)", css)
 
     def test_emergency_warning_is_compact_and_keeps_schedule(self):
-        self.assertIn("const emergency=tab==='today'?data?.locations?.[locationId]?.emergency:null;", HTML)
+        self.assertIn("const emergency=tab==='today'?effectiveEmergency(locationId):null;", HTML)
         self.assertIn("class=\"emergency-banner", HTML)
         self.assertIn("role=\"alert", HTML)
         self.assertIn("Екстрені відключення в регіоні", HTML)

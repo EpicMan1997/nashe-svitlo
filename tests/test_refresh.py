@@ -75,6 +75,9 @@ class DtekEmergencyTests(unittest.TestCase):
   self.assertFalse(regional_emergency_fallback(pages,self.setup_now())['district_affected'])
   pages['GPV']='Що робити, якщо діють аварійні відключення?'
   self.assertIsNone(regional_emergency_fallback(pages,self.setup_now()))
+  single=regional_emergency_fallback({'Київщина.info':'Діють екстрені відключення: Бориспільський, Броварський, Бучанський, Вишгородський та Фастівський райони. Там графік зараз не діє.'},self.setup_now())
+  self.assertTrue(single['district_affected'])
+  self.assertFalse(single['source_checked'])
 
 class Tests(unittest.TestCase):
  def test_bez(self):self.assertIn(E,parse_bez(B,D)['candidates'])
