@@ -156,8 +156,12 @@
     return isFresh(value) ? { ...value } : null;
   }
   function graceReading(key) {
-    // PowerOcean has a separate explicitly historical 24-hour view.
-    if(!enabled||mode!=='worker'||key==='home:po'||!WORKER_KEYS.includes(key)||reading(key))return null;
+    if(!enabled||mode!=='worker'||!WORKER_KEYS.includes(key)||reading(key))return null;
+    if(key==='home:po'){
+      const r=cachedPowerOcean();
+      return r&&Date.now()-r.updatedMs<=480000&&Number.isFinite(r.socPercent)&&
+        (Number.isFinite(r.batteryW)||(Number.isFinite(r.inputW)&&Number.isFinite(r.outputW)))?r:null;
+    }
     const now=Date.now();
     const candidates=[
       [workerReadings.get(key),readingAge(workerReadings.get(key))],

@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -419,22 +419,41 @@ export class TelemetryGate {
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
-      const now=Date.now();const next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now),now),now),now);
-      if(next!==old)await this.state.storage.put('actual-v1',next);
-      // Save distinct raw measurements by UTC day for future retrospective replay.
-      const po=readings['home:po'],at=Date.parse(po?.updatedAt??'');
-      if(Number.isFinite(at)&&at<=now&&now-at<=240000&&at>(old.locations?.home?.lastAt??0)){
-        try{
+      const now=Date.now();
+      let next=updateActual(old,readings,now);
+      // A real late MQTT reading is useful for history, not live UI. Keep its
+      // original timestamp and never relabel a cached repeat as a new sample.
+      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],s.cachedPowerOcean]
+        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000&&powerOceanFlow(r).state!=='unknown')
+        .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+      const po=candidates[0],at=Date.parse(po?.updatedAt??'');
+      try{
+        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==14;
+        if(Number.isFinite(at)){
           const day=new Date(at).toISOString().slice(0,10),key='po-raw-v1:'+day;
-          const samples=await this.state.storage.get(key)??[];
+          samples=await this.state.storage.get(key)??[];
           const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
           if(!samples.length||samples.at(-1)[0]<at){
             samples.push([at,num(po.gridW??po.inputW),num(po.homeW??po.outputW),num(po.solarW),num(po.batteryW),num(po.socPercent)]);
-            await this.state.storage.put(key,samples.slice(-1440));
+            samples=samples.slice(-1440);await this.state.storage.put(key,samples);
             if(samples.length===1&&typeof this.state.storage.delete==='function')await this.state.storage.delete('po-raw-v1:'+new Date(at-9*86400000).toISOString().slice(0,10));
+            replayNeeded=true;
           }
-        }catch{console.warn('PowerOcean raw history unavailable');}
-      }
+          // The most recent point becomes a completed minute on a later tick.
+          if(samples.length&&Math.floor(samples.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
+        }
+        if(old.locations?.home?.rawReplayVersion!==14){
+          const seen=new Set(samples.map(r=>r[0]));
+          for(let i=0;i<=8;i++){
+            const day=new Date(now-i*86400000).toISOString().slice(0,10);
+            for(const row of await this.state.storage.get('po-raw-v1:'+day)??[])
+              if(!seen.has(row[0])){seen.add(row[0]);samples.push(row);}
+          }
+        }
+        if(replayNeeded)next=replayPowerOcean(next,samples,now);
+      }catch{console.warn('PowerOcean raw history unavailable');}
+      next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(next,now),now),now),now),now),now),now);
+      if(next!==old)await this.state.storage.put('actual-v1',next);
     });
   }
   async refresh(){

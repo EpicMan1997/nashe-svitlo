@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -803,4 +803,13 @@ test('PowerOcean screenshot anchors repair legacy disagreement without extrapola
  const result=recoverHomeDec7Points(old,now),bins=result.locations.home.days[key];
  assert.equal(bins[565],'4');assert.equal(bins[579],'2');assert.equal(bins[611],'2');assert.equal(bins[639],'4');assert.equal(bins[654],'4');assert.equal(bins[655],'2');
  assert.equal(recoverHomeDec7Points(result,now),result);
+});
+
+test('PowerOcean replays raw data, corrects old automatic direction and preserves genuine missing intervals',()=>{
+ const day='2026-12-07',t=Date.parse(day+'T09:00:00Z');
+ const old={...emptyActual(),locations:{home:{days:{[day]:'0'.repeat(540)+'2'+'0'.repeat(899)}}}};
+ const samples=[[t,686,209,0,-477,82],[t+120000,686,209,0,-477,82],[t+1200000,0,331,0,331,81]];
+ const p=replayPowerOcean(old,samples,t+1260000),bins=p.locations.home.days[day];
+ assert.equal(bins.slice(540,543),'111');assert.equal(bins.slice(543,560),'0'.repeat(17));assert.equal(bins[560],'2');
+ assert.equal(replayPowerOcean(p,samples,t+1260000),p);
 });

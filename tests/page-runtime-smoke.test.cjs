@@ -932,3 +932,15 @@ test('Home charging before planned restoration still uses next queue outage',asy
  assert.equal(charge.queuePlan,true);assert.equal(charge.current,false);assert.equal(charge.nextStartMinutes,216);assert.equal(charge.nextStartLabel,'16:30');
  assert.equal(ctx('home',n).current,true);
 });
+
+test('PowerOcean short current gaps retain last known state and do not color long outages',()=>{
+ const code=source.slice(source.indexOf('function homeTailEstimates('),source.indexOf('function actualDisplayRuns('));
+ const {tail,merge}=vm.runInNewContext(code+';({tail:homeTailEstimates,merge:mergeHomeEstimates})');
+ const wall=[...'1'.repeat(10)+'0'.repeat(20)];
+ const result=tail(wall,{state:'charging',updatedMs:12*60000},16,0);
+ assert.equal(JSON.stringify(result),JSON.stringify([[10,12,'1'],[12,16,'1']]));
+ assert.equal(tail(wall,{state:'charging',updatedMs:12*60000},22,0).length,0);
+ const runs=merge([{mode:'1',a:0,b:10,gaps:0},{mode:'0',a:10,b:30,gaps:0}],result);
+ assert.equal(runs.at(-1).a,16);assert.equal(runs.at(-1).mode,'0');
+ assert.equal(wall[10],'0');
+});

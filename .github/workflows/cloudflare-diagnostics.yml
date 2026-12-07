@@ -305,6 +305,7 @@ jobs:
               home=obj.get('locations',{}).get('home',{}).get('days',{}).get('2026-12-07','')
               if isinstance(home,str) and len(home)==1440 and not set(home)-set('012345'):
                   print('PO_RECOVERY Dec7 points='+''.join(home[m] for m in (565,579,611,639,654)))
+                  print('PO_HISTORY known='+str(sum(c in '1245' for c in home))+' unknown='+str(home.count('0')))
               loc=obj.get('locations',{}).get('dacha',{})
               current=datetime.now(timezone.utc)
               current_day=current.date().isoformat()

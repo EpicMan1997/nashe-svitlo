@@ -185,6 +185,15 @@ function powerOceanFlow(r){
     const flow=operationFromReading(key,value);
     return {state:flow.state,updatedMs:value.updatedMs};
   };
+  // Bounded presentation estimate only; never counted as a fresh observation.
+  window.NasheSvitloHomeGraphFlow=()=>{
+    const current=window.NasheSvitloActualFlow('home:po');
+    if(current)return current;
+    const last=live?.graceReading?.('home:po')??live?.cachedPowerOcean?.();
+    if(!last||last.estimated===true||!Number.isFinite(last.updatedMs)||Date.now()-last.updatedMs>480000||Date.now()<last.updatedMs)return null;
+    const flow=powerOceanFlow(last);
+    return {state:flow.state,updatedMs:last.updatedMs,estimated:true};
+  };
   // Keep only timestamped actual readings, never a synthetic zero. Local storage
   // survives reloads; inferred depletion is not an API reading or an online device.
   const depletionHistory=new Map(), depletionKey=k=>'nashe-svitlo-last-reading-v1:'+k;
@@ -223,7 +232,7 @@ function powerOceanFlow(r){
         return {
           ...device,
           graceReading:grace,
-          cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty?live?.cachedPowerOcean?.()??null:null,
+          cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty&&!grace?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
           lastDepletedSoc: empty?.soc ?? null,
           pct: empty ? 0 : value?.socPercent ?? (device.type === 'system' &&
@@ -425,7 +434,7 @@ function powerOceanFlow(r){
     return '<button type="button" class="site-help-button" data-site-help="'+textEscape(message)+'" aria-label="'+textEscape(label)+'" aria-expanded="false" aria-controls="siteHelpPopover">i</button>';
   }
   function operationBadge(device) {
-    if(device.graceDisplay)return '<span class="eco-operation eco-operation-updating"><span class="eco-operation-icon" aria-hidden="true">•</span>Оновлюється'+helpButton('Очікуємо нові дані. Показано останнє вимірювання: '+cachedPowerOceanTime(device.graceReading.updatedMs)+' (Київ). До 2 хв після межі свіжості; прогноз тимчасово не розраховується.','Свіжість показників '+device.name)+'</span>';
+    if(device.graceDisplay)return '<span class="eco-operation eco-operation-updating"><span class="eco-operation-icon" aria-hidden="true">•</span>Оновлюється'+helpButton('Очікуємо нові дані. Показано останнє вимірювання: '+cachedPowerOceanTime(device.graceReading.updatedMs)+' (Київ). Під час короткої затримки опитування; прогноз тимчасово не розраховується.','Свіжість показників '+device.name)+'</span>';
     const status = (device.lowLoad||device.zeroFlow) ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : (device.lowLoad||device.houseTrickle)
@@ -960,7 +969,7 @@ function powerOceanFlow(r){
         // totals, depletion evidence, current flow, or forecast calculations.
         const old=d.graceReading;
         const display=old?{...d,graceDisplay:true,pct:old.socPercent,inputW:old.inputW,outputW:old.outputW,
-          operation:'unknown',runtimeMinutes:null,chargeMinutes:null,batteryW:null,solarW:null}:d;
+          operation:d.id==='po'?powerOceanFlow(old).state:'unknown',runtimeMinutes:null,chargeMinutes:null,batteryW:null,solarW:null}:d;
         const markup=addon?systemView(display,addon):d.type==='system'?powerOceanView(display):deviceView(display);
         const wasWide=old&&Number.isFinite(old.outputW)&&Number.isFinite(old.inputW)&&old.outputW-old.inputW>2;
         active.push({id:d.id,markup,secondary:isDachaSecondary(d),wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')||Boolean(wasWide)});
