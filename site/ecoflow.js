@@ -118,11 +118,10 @@
     const soc=value.socPercent;
     if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
     if(key==='home:po'){
-      // Signed battery power is independent of grid and household consumption.
       if(Number.isFinite(value.batteryW))return {state:value.batteryW>2?'charging':value.batteryW< -2?'discharging':'holding',inferred:false};
-      if(value.inputW===0&&value.solarW===0&&Number.isFinite(value.outputW)&&value.outputW>2)
-        return {state:'discharging',inferred:true};
-      return {state,inferred:false};
+      if(value.inputW===0&&value.solarW===0&&Number.isFinite(value.outputW)&&value.outputW>2)return {state:'discharging',inferred:true};
+      if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)&&value.inputW>2&&value.inputW>=value.outputW-2)return {state:value.inputW-value.outputW>2?'charging':'holding',inferred:true};
+      return {state:'unknown',inferred:false};
     }
     if(key==='dacha:dp3'&&value.estimated!==true){
       // Live DP3 mode is computed by the same gateway used by Telegram.
@@ -166,7 +165,7 @@
   window.NasheSvitloActualFlow = key => {
     const value=live?.reading?.(key),status=live?.statusFor?.(key);
     if(!value||value.estimated===true||!Number.isFinite(value.updatedMs)||!Number.isFinite(value.socPercent)||
-       !Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))return null;
+       (!(key==='home:po'&&Number.isFinite(value.batteryW))&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))))return null;
     const age=Date.now()-value.updatedMs;
     if(age< -60000||age>(value.source==='private-mqtt'&&status==='live'?240000:150000)||!['live','published'].includes(status))return null;
     const flow=operationFromReading(key,value);

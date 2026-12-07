@@ -542,11 +542,11 @@ test('actual history requires five minutes of distinct coherent samples and pres
  p=observeSupply(p,r(16,500,0),'dacha:dp3',t+16*60000);
  assert.equal(p.confirmed,false);assert.equal(p.days['2026-12-05'].slice(486,496),'0000000000');
 });
-test('actual PowerOcean uses grid evidence rather than battery direction',()=>{
- assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '1');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),null);
+test('actual PowerOcean uses signed battery direction',()=>{
+ assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '2');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),'2');
  assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:0}),'2');
- assert.equal(inferSupply('home:po',{batteryW:-100}),null);
+ assert.equal(inferSupply('home:po',{batteryW:-100}),'2');
  assert.equal(inferSupply('solovky:d2',{estimated:true,inputW:800,outputW:0}),null);
 });
 test('generator exclusion persists and overrides only Dacha, including retroactive corrections',()=>{
@@ -615,8 +615,8 @@ test('actual supply treats measured low-power holding as charging but preserves 
  assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:70,flowVersion:1,operation:'holding'}),'2');
  assert.equal(inferSupply('home:po',{gridW:8,batteryW:0}),'1');
  assert.equal(inferSupply('home:po',{gridW:8,batteryW:5}),'1');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:0}),null);
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:200,solarW:300}),null);
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:0}),'1');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:200,solarW:300}),'1');
  const t=Date.parse('2026-12-05T08:00:00Z');
  let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),inputW:12,outputW:12,source:'private-mqtt'},'solovky:d2',t+m*60000);
  assert.equal(p.days['2026-12-05'].slice(480,488),'11111111');
@@ -742,4 +742,25 @@ test('public actual includes last valid telemetry timestamp even for partial rea
  assert.equal(published.locations.dacha.days[key],undefined);
  p=observeSupply(p,{updatedAt:new Date(t+240000).toISOString(),source:'private-mqtt'},'dacha:dp3',t+240000);
  assert.equal(publicActual({...emptyActual(),locations:{dacha:p}},t+240000).locations.dacha.coverageAt,null);
+});
+
+test('PowerOcean confirms two real samples, never stale repeats or gaps',()=>{
+ const t=Date.parse('2026-12-07T09:00:00Z'),r=(m,w)=>({updatedAt:new Date(t+m*60000).toISOString(),batteryW:w,source:'private-mqtt'});
+ assert.equal(inferSupply('home:po',{batteryW:-331}),'2');
+ assert.equal(inferSupply('home:po',{batteryW:0}),'1');
+ assert.equal(inferSupply('home:po',{inputW:0,outputW:331,solarW:0}),'2');
+ assert.equal(inferSupply('home:po',{inputW:0,outputW:331}),null);
+ assert.equal(inferSupply('home:po',{batteryW:-331,estimated:true}),null);
+ let p=observeSupply(null,r(0,-331),'home:po',t);
+ assert.equal(p.confirmed,false);
+ assert.equal(observeSupply(p,r(0,-331),'home:po',t+60000),p);
+ p=observeSupply(p,r(2,-300),'home:po',t+120000);
+ assert.equal(p.days['2026-12-07'].slice(540,542),'22');
+ p=observeSupply(p,r(4,0),'home:po',t+240000);
+ p=observeSupply(p,r(6,0),'home:po',t+360000);
+ assert.equal(p.days['2026-12-07'].slice(542,546),'0011');
+ assert.equal(observeSupply(p,r(8,-300),'home:po',t+20*60000),p);
+ p=observeSupply(p,r(20,-300),'home:po',t+20*60000);
+ assert.equal(p.confirmed,false);
+ assert.equal(p.days['2026-12-07'].slice(546,560),'0'.repeat(14));
 });

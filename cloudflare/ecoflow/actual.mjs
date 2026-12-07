@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=9;
+export const SUPPLY_INFERENCE_VERSION=10;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -12,12 +12,13 @@ const dateKey=t=>new Date(t).toISOString().slice(0,10);
 export function inferSupply(key,r){
  if(!r||r.estimated===true)return null;
  if(key==='home:po'){
-  if(!finite(r.gridW))return null;
-  if(Math.abs(r.gridW)>=25)return '1';
-  // A small real grid import still counts when the battery is holding or charging.
-  if(r.gridW>2&&finite(r.batteryW)&&r.batteryW>=-2)return '1';
-  if(Math.abs(r.gridW)<=10&&finite(r.batteryW)&&r.batteryW<=-30&&
-     finite(r.homeW)&&r.homeW>=30&&finite(r.solarW)&&r.solarW<=10)return '2';
+  // PowerOcean graph follows measured battery direction, not grid voltage.
+  if(finite(r.batteryW)&&Math.abs(r.batteryW)<=30000)return r.batteryW< -2?'2':'1';
+  const input=finite(r.gridW)?Math.max(0,r.gridW):r.inputW;
+  const output=finite(r.homeW)?r.homeW:r.outputW;
+  if(!finite(input)||!finite(output)||input<0||output<0)return null;
+  if(input===0&&r.solarW===0&&output>2)return '2';
+  if(input>2&&input>=output-2)return '1';
   return null;
  }
  const i=r.inputW,o=r.outputW;
@@ -66,7 +67,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  const mode=excluded?null:inferSupply(key,raw);
  const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart);
  const runStart=mode===null?null:same?p.runStart:at;
- const confirmed=mode!==null&&at-runStart>=CONFIRM;
+ const confirmed=mode!==null&&at-runStart>=(key==='home:po'?MIN:CONFIRM);
  let days=prune(p.days,now);
  if(confirmed){
   const from=same&&p.confirmed?p.lastAt:runStart;

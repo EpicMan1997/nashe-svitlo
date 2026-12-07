@@ -154,6 +154,10 @@ function safeReading(raw,source,now,key,maxAge=null){
      r.batteryW=raw.batteryW;r.operation=raw.batteryW>2?'charging':raw.batteryW< -2?'discharging':'holding';
    }else r.operation='unknown';
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
+    if(!Number.isFinite(r.batteryW)){
+      if(i===0&&r.solarW===0&&Number.isFinite(o)&&o>2)r.operation='discharging';
+      else if(Number.isFinite(i)&&Number.isFinite(o)&&i>2&&i>=o-2)r.operation=i-o>2?'charging':'holding';
+    }
  }
  return r;
 }

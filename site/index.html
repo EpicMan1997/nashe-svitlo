@@ -496,7 +496,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-gen-auth{padding:12px;margin-top:10px;border:1px solid #53667e;border-radius:9px}
 .actual-gen-auth label{margin-top:8px}.actual-gen-auth p{font-size:11px}.actual-gen-auth[hidden]{display:none}
 @media(max-width:430px){.graph-with-actual{margin-left:32px}.actual-plan-label,.actual-fact-label{font-size:10px;right:calc(100% + 4px)}.actual-gen-dates{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=155">
+</style><link rel="stylesheet" href="./ecoflow.css?v=156">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
 </div></header>
@@ -1658,7 +1658,7 @@ function renderActualSchedule(n=now()){
    wall[m]=wall[m]===null?mode:wall[m]===mode?mode:'0';
   }
  }
- const deviceKey=locationId==='dacha'?'dacha:dp3':locationId==='solovky'?'solovky:d2':null;
+ const deviceKey=locationId==='dacha'?'dacha:dp3':locationId==='solovky'?'solovky:d2':locationId==='home'?'home:po':null;
  const flow=deviceKey?window.NasheSvitloActualFlow?.(deviceKey):null;
  const tailMode=flow?.state==='discharging'?'2':['holding','charging'].includes(flow?.state)?'1':null;
  // Owner confirms continuous telemetry for all elapsed minutes on Dec 6
@@ -1675,7 +1675,7 @@ function renderActualSchedule(n=now()){
  const legacyUntil=locationId==='dacha'&&!running&&count===1440?Math.min(n.h*60+n.m,coverageFrom):0;
  // Preserve legacy live-card continuation only until real coverage exists.
  // With coverage, do not paint known missing samples, even on a short gap.
- const liveTail=deviceKey&&!hasCoverage?continueActualGreen(wall,flow,n.h*60+n.m,locationId==='dacha'&&running):null;
+ const liveTail=deviceKey&&locationId!=='home'&&!hasCoverage?continueActualGreen(wall,flow,n.h*60+n.m,locationId==='dacha'&&running):null;
  const minuteNow=n.h*60+n.m,sampleMinute=Math.floor((flow?.updatedMs-start)/60000);
  const liveFrom=count===1440&&tailMode&&sampleMinute>=Math.max(0,minuteNow-4)&&sampleMinute<=minuteNow?sampleMinute:minuteNow;
  const coverageMinute=Math.floor((live.locations?.[locationId]?.coverageAt-start)/60000);
@@ -1875,7 +1875,7 @@ function renderHistoryGraph(){
  metric('Без даних',duration(actual?.unknown))+metric('Початків відключень',actual?String(actual.off_starts):'Немає даних')+
  metric('Змін графіка',Array.isArray(changes)?String(changes.length):'Немає даних')+metric('Збіг плану і факту',agreement===null?'Немає даних':seasonCount(agreement)+' %')+'</div>'+
  (size!==1440?'<p class="muted">Доба зі зміною часу: факт показано за тривалістю доби, не за місцевим годинником; порівняння вимкнено.</p>':'')+
- '<p class="muted">Факт визначено за EcoFlow, а не прямим вимірюванням напруги. Збіг рахується лише за відомими хвилинами без генератора.</p>'+
+ '<p class="muted">Факт визначено за EcoFlow, а не прямим вимірюванням напруги. Для Дому нові дані: червоний - розряджання PowerOcean, зелений - заряджання або підтримка. Збіг рахується лише за відомими хвилинами без генератора.</p>'+
  '<details><summary>Інтервали та джерела</summary><p><b>План:</b> '+planList+'</p>'+
  (plan?.sources?.length?'<p>Джерела: '+esc(plan.sources.join(', '))+'</p>':'')+
  (plan?.source_urls?.length?'<p>Історичні джерела: '+esc(plan.source_urls.join(', '))+'</p>':'')+
@@ -2014,4 +2014,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=155" defer></script><script src="./ecoflow.js?v=155" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=156" defer></script><script src="./ecoflow.js?v=156" defer></script></html>
