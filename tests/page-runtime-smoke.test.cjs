@@ -309,7 +309,7 @@ test('right-hand power countdown switches between light and outage at exact boun
 });
 
 test('power countdown retains the last same-day plan with an explicit stale warning during refresh failure',async()=>{
- const r=runDashboard();
+ const r=runDashboard(p=>{p.locations.home.emergency=null;});
  await new Promise(setImmediate);
  r.locations[1].onclick();
  const tickAt={iso:r.payload.today_date,h:6,m:3,s:0};
@@ -512,10 +512,10 @@ test('preliminary overnight blackout continues through midnight in the timer and
  assert.equal(ctx('dacha',n).minutes,150);assert.equal(ctx('dacha',n).preliminary,true);
  assert.equal(ctx('dacha',n).nextStartMinutes,null);
  const next=r.payload.locations.dacha.days[r.payload.tomorrow_date];
- next.status='normal';tick();assert.equal(r.node('powerRemaining').textContent,'Ще 2 год 30 хв');
+ next.status='normal';tick();assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 2 год 30 хв');
  assert.equal(ctx('dacha',n).preliminary,false);
  next.status='preliminary';next.outages=[['08:00','12:00']];tick();
- assert.equal(r.node('powerRemaining').textContent,'Щонайменше до кінця дня');assert.equal(ctx('dacha',n).minutes,null);
+ assert.equal(r.node('powerRemaining').textContent,'Орієнтовно щонайменше до кінця дня');assert.equal(ctx('dacha',n).minutes,null);
  next.outages=[];tick();assert.equal(ctx('dacha',n).minutes,null);
  next.outages=[['00:00','01:30']];next.address_conflict=true;tick();assert.equal(ctx('dacha',n).minutes,null);
  next.address_conflict=false;next.status='stale';tick();assert.equal(ctx('dacha',n).minutes,null);
@@ -967,4 +967,17 @@ test('Dacha stale same-day published plan retains countdown but unknown and wron
  assert.equal(r.node('powerRemaining').hidden,true);
  entry.status='normal';entry.date='2020-01-01';tick(n);
  assert.equal(r.node('powerRemaining').hidden,true);
+});
+
+test('independent emergency feed overrides stale schedule without requiring a Pages refresh',async()=>{
+ const r=runDashboard(p=>{p.updated_at=new Date(Date.now()-180*60000).toISOString();p.locations.dacha.emergency=null;});
+ await new Promise(setImmediate);
+ const stamp=new Date().toISOString(),alert={level:'partial',source_type:'regional_pages',district_affected:true,source_checked:true,sources:['Київщина.info','Карта світла']};
+ const timer=r.timers.find(x=>x.ms===60000);
+ r.context.fetch=async()=>({ok:true,json:async()=>({version:1,checked_at:stamp,locations:{dacha:{status:'active',checked_at:stamp,alert}}})});
+ await timer.fn();
+ assert.match(r.node('display').innerHTML,/Екстрені відключення/);
+ r.context.fetch=async()=>{throw Error('network');};
+ await timer.fn();
+ assert.match(r.node('display').innerHTML,/Екстрені відключення/);
 });
