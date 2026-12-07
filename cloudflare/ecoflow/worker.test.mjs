@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,powerOceanFlow} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -544,7 +544,7 @@ test('actual history requires five minutes of distinct coherent samples and pres
 });
 test('actual PowerOcean uses signed battery direction',()=>{
  assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '2');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),'2');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),'1');
  assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:0}),'2');
  assert.equal(inferSupply('home:po',{batteryW:-100}),'2');
  assert.equal(inferSupply('solovky:d2',{estimated:true,inputW:800,outputW:0}),null);
@@ -776,4 +776,23 @@ test('PowerOcean owner screenshot recovery preserves observed bins, other locati
  assert.equal(day.slice(580,611),'0'.repeat(31));
  assert.equal(p.locations.dacha,old.locations.dacha);
  assert.equal(recoverHomeDec7(p,t+60000),p);
+});
+
+test('PowerOcean rejects inconsistent battery direction using the independently measured energy balance',()=>{
+ const raw={gridW:686,homeW:209,solarW:0,batteryW:-477,socPercent:82};
+ assert.equal(powerOceanFlow(raw).state,'charging');
+ assert.equal(powerOceanFlow(raw).watts,477);
+ assert.equal(inferSupply('home:po',raw),'1');
+ const now=Date.now(),updatedAt=new Date(now-1000).toISOString();
+ const frame=mergeSources({devices:{'home:po':{...raw,updatedAt}}},null,now);
+ assert.equal(frame.devices['home:po'].operation,'charging');
+ assert.equal(inferSupply('home:po',{gridW:0,homeW:331,solarW:0,batteryW:331}),'2');
+ assert.equal(inferSupply('home:po',{gridW:0,homeW:331} ),null);
+ assert.equal(inferSupply('home:po',{batteryW:0}),'1');
+});
+test('PowerOcean repairs the exact owner-confirmed charging minute, including previously wrong red',()=>{
+ const t=Date.parse('2026-12-07T10:40:00Z'),key='2026-12-07',old={...emptyActual(),locations:{home:{days:{[key]:'2'.repeat(1440)}}}};
+ const p=recoverHomeChargingDec7(old,t);
+ assert.equal(p.locations.home.days[key].slice(638,641),'242');
+ assert.equal(recoverHomeChargingDec7(p,t+60000),p);
 });

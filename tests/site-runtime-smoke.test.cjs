@@ -1064,3 +1064,11 @@ test('actual graph receives the same holding state as the rendered EcoFlow card,
  readings[key]={...readings[key],updatedMs:now,estimated:true};assert.equal(m.window.NasheSvitloActualFlow(key),null);
  status='stale';readings[key]={...readings[key],estimated:false};assert.equal(m.window.NasheSvitloActualFlow(key),null);
 });
+
+test('PowerOcean card and live graph use balanced charging direction despite opposite battery field',()=>{
+ const key='home:po',now=Date.now(),r={socPercent:82,inputW:686,outputW:209,solarW:0,batteryW:-477,operation:'discharging',updatedMs:now,source:'private-mqtt'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',subscribe(){},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
+});

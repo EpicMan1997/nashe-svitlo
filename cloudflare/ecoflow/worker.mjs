@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,powerOceanFlow} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -144,20 +144,15 @@ function safeReading(raw,source,now,key,maxAge=null){
  for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
  if(key==='home:po'){
   // Preserve the semantics of grid import and house consumption; no invented battery watts.
-  if(typeof raw.gridW==='number'&&Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000)r.inputW=Math.max(0,raw.gridW);
+  if(typeof raw.gridW==='number'&&Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000){r.gridW=raw.gridW;r.inputW=Math.max(0,raw.gridW);}
   if(typeof raw.homeW==='number'&&Number.isFinite(raw.homeW)&&raw.homeW>=0&&raw.homeW<=30000)r.outputW=raw.homeW;
  }
  const i=r.inputW,o=r.outputW;
  r.operation=Number.isFinite(i)&&Number.isFinite(o)?(i-o>2?'charging':o-i>2?'discharging':'holding'):'unknown';
  if(key==='home:po'){
-   if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000){
-     r.batteryW=raw.batteryW;r.operation=raw.batteryW>2?'charging':raw.batteryW< -2?'discharging':'holding';
-   }else r.operation='unknown';
+   if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
-    if(!Number.isFinite(r.batteryW)){
-      if(i===0&&r.solarW===0&&Number.isFinite(o)&&o>2)r.operation='discharging';
-      else if(Number.isFinite(i)&&Number.isFinite(o)&&i>2&&i>=o-2)r.operation=i-o>2?'charging':'holding';
-    }
+   r.operation=powerOceanFlow(r).state;
  }
  return r;
 }
@@ -424,8 +419,22 @@ export class TelemetryGate {
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
-      const now=Date.now();const next=recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now),now);
+      const now=Date.now();const next=recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now),now),now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
+      // Save distinct raw measurements by UTC day for future retrospective replay.
+      const po=readings['home:po'],at=Date.parse(po?.updatedAt??'');
+      if(Number.isFinite(at)&&at<=now&&now-at<=240000&&at>(old.locations?.home?.lastAt??0)){
+        try{
+          const day=new Date(at).toISOString().slice(0,10),key='po-raw-v1:'+day;
+          const samples=await this.state.storage.get(key)??[];
+          const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
+          if(!samples.length||samples.at(-1)[0]<at){
+            samples.push([at,num(po.gridW??po.inputW),num(po.homeW??po.outputW),num(po.solarW),num(po.batteryW),num(po.socPercent)]);
+            await this.state.storage.put(key,samples.slice(-1440));
+            if(samples.length===1&&typeof this.state.storage.delete==='function')await this.state.storage.delete('po-raw-v1:'+new Date(at-9*86400000).toISOString().slice(0,10));
+          }
+        }catch{console.warn('PowerOcean raw history unavailable');}
+      }
     });
   }
   async refresh(){

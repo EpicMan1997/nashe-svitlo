@@ -112,17 +112,31 @@
     return value.outputW-value.inputW<=p.maxDeficitW;
   }
   const HOUSE_TRICKLE_W=50; // Dacha DP3: small net battery draw is not a reliable outage signal.
+function powerOceanFlow(r){
+ const valid=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000;
+ const mode=w=>w>2?'charging':w< -2?'discharging':'holding';
+ if(!r||r.estimated===true)return {state:'unknown',watts:null,inferred:false};
+ const grid=valid(r.gridW)?r.gridW:valid(r.inputW)&&r.inputW>=0?r.inputW:null;
+ const home=valid(r.homeW)&&r.homeW>=0?r.homeW:valid(r.outputW)&&r.outputW>=0?r.outputW:null;
+ const solar=valid(r.solarW)&&r.solarW>=0?r.solarW:null;
+ const battery=valid(r.batteryW)?r.batteryW:null;
+ // Positive net grid import proves positive balance even without PV telemetry.
+ // Negative balance needs known solar power.
+ const net=grid!==null&&home!==null?(solar!==null?grid+solar-home:grid-home>=50?grid-home:null):null;
+ if(net!==null&&Math.abs(net)>=50&&(battery===null||mode(net)!==mode(battery)))
+  return {state:mode(net),watts:net,inferred:true};
+ if(battery!==null)return {state:mode(battery),watts:battery,inferred:false};
+ if(net!==null)return {state:mode(net),watts:net,inferred:true};
+ if(grid!==null&&home!==null&&grid>2&&grid>=home-2)
+  return {state:mode(grid-home),watts:grid-home,inferred:true};
+ return {state:'unknown',watts:null,inferred:false};
+}
   function operationFromReading(key,value) {
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
     const soc=value.socPercent;
     if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
-    if(key==='home:po'){
-      if(Number.isFinite(value.batteryW))return {state:value.batteryW>2?'charging':value.batteryW< -2?'discharging':'holding',inferred:false};
-      if(value.inputW===0&&value.solarW===0&&Number.isFinite(value.outputW)&&value.outputW>2)return {state:'discharging',inferred:true};
-      if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)&&value.inputW>2&&value.inputW>=value.outputW-2)return {state:value.inputW-value.outputW>2?'charging':'holding',inferred:true};
-      return {state:'unknown',inferred:false};
-    }
+    if(key==='home:po')return powerOceanFlow(value);
     if(key==='dacha:dp3'&&value.estimated!==true){
       // Live DP3 mode is computed by the same gateway used by Telegram.
       // The published fallback uses entry thresholds without hysteresis history.
@@ -219,7 +233,7 @@
           outputW: value?.outputW ?? null,
           runtimeMinutes: value?.runtimeMinutes ?? null,
           chargeMinutes: value?.chargeMinutes ?? null,
-          batteryW: value?.batteryW ?? null,
+          batteryW: key==='home'&&device.id==='po'?flow.watts??null:value?.batteryW??null,
           solarW: value?.solarW ?? null,
           operation: empty?'discharging':flow.state,
           inferredOperation: flow.inferred,
@@ -445,6 +459,7 @@
   function runtimeReading(d,capWh,pct) {
     if(d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
+      if(d.operation!=='discharging')return {minutes:null,source:'Немає прогнозу'};
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
       const minutes=draw!==null&&draw>2&&Number.isFinite(pct)?Math.round(capWh*pct/100*0.85/draw*60/5)*5:null;
       return {minutes,source:minutes===null?'Немає прогнозу':Number.isFinite(d.batteryW)?'Оцінка за потужністю батареї':'Оцінка за споживанням'};

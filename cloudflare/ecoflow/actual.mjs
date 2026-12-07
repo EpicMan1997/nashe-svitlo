@@ -3,23 +3,36 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=11;
+export const SUPPLY_INFERENCE_VERSION=12;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const zero='0'.repeat(1440);
 const dateKey=t=>new Date(t).toISOString().slice(0,10);
+export function powerOceanFlow(r){
+ const valid=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000;
+ const mode=w=>w>2?'charging':w< -2?'discharging':'holding';
+ if(!r||r.estimated===true)return {state:'unknown',watts:null,inferred:false};
+ const grid=valid(r.gridW)?r.gridW:valid(r.inputW)&&r.inputW>=0?r.inputW:null;
+ const home=valid(r.homeW)&&r.homeW>=0?r.homeW:valid(r.outputW)&&r.outputW>=0?r.outputW:null;
+ const solar=valid(r.solarW)&&r.solarW>=0?r.solarW:null;
+ const battery=valid(r.batteryW)?r.batteryW:null;
+ // Positive net grid import proves positive balance even without PV telemetry.
+ // Negative balance needs known solar power.
+ const net=grid!==null&&home!==null?(solar!==null?grid+solar-home:grid-home>=50?grid-home:null):null;
+ if(net!==null&&Math.abs(net)>=50&&(battery===null||mode(net)!==mode(battery)))
+  return {state:mode(net),watts:net,inferred:true};
+ if(battery!==null)return {state:mode(battery),watts:battery,inferred:false};
+ if(net!==null)return {state:mode(net),watts:net,inferred:true};
+ if(grid!==null&&home!==null&&grid>2&&grid>=home-2)
+  return {state:mode(grid-home),watts:grid-home,inferred:true};
+ return {state:'unknown',watts:null,inferred:false};
+}
 export function inferSupply(key,r){
  if(!r||r.estimated===true)return null;
  if(key==='home:po'){
-  // PowerOcean graph follows measured battery direction, not grid voltage.
-  if(finite(r.batteryW)&&Math.abs(r.batteryW)<=30000)return r.batteryW< -2?'2':'1';
-  const input=finite(r.gridW)?Math.max(0,r.gridW):r.inputW;
-  const output=finite(r.homeW)?r.homeW:r.outputW;
-  if(!finite(input)||!finite(output)||input<0||output<0)return null;
-  if(input===0&&r.solarW===0&&output>2)return '2';
-  if(input>2&&input>=output-2)return '1';
-  return null;
+  const state=powerOceanFlow(r).state;
+  return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
  }
  const i=r.inputW,o=r.outputW;
  if(!finite(i)||!finite(o)||i<0||o<0)return null;
@@ -65,7 +78,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  const maxAge=raw?.source==='official-api'?150000:GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
  const mode=excluded?null:inferSupply(key,raw);
- const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart);
+ const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12);
  const runStart=mode===null?null:same?p.runStart:at;
  const confirmed=mode!==null&&at-runStart>=(key==='home:po'?MIN:CONFIRM);
  let days=prune(p.days,now);
@@ -86,7 +99,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
   }
   return {...p,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null};
  }
- return {...p,lastAt:at,mode,runStart,confirmed,days};
+ return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:{})};
 }
 export function emptyActual(){return {version:1,locations:{},generatorSince:null};}
 export function updateActual(prior,readings,now){
@@ -171,6 +184,15 @@ export function recoverHomeDec7(prior,now){
  }
  days[key]=bins;
  return {...p,recoveredHomeDec7:true,locations:{...p.locations,home:{...loc,days}}};
+}
+// Owner screenshot confirms charging at 12:39 Kyiv on 07 Dec.
+export function recoverHomeChargingDec7(prior,now){
+ const p=prior??emptyActual(),end=Date.parse('2026-12-07T10:40:00Z');
+ if(p.recoveredHomeChargingDec7||now<end||now-end>7*DAY)return p;
+ const key='2026-12-07',loc=p.locations.home??{},days={...loc.days};
+ const bins=days[key]??zero,m=639;
+ if(!/[14]/.test(bins[m]))days[key]=bins.slice(0,m)+'4'+bins.slice(m+1);
+ return {...p,recoveredHomeChargingDec7:true,locations:{...p.locations,home:{...loc,days}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

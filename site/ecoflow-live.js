@@ -93,6 +93,7 @@
       estimated: raw.estimated === true,
       moduleSocPercent: null
     };
+    if(Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000)result.gridW=raw.gridW;
     if (Array.isArray(raw.moduleSocPercent) && raw.moduleSocPercent.length <= 10) {
       const modules = raw.moduleSocPercent.map(pct => number(pct, 0, 100));
       if (modules.every(pct => pct !== null)) result.moduleSocPercent = modules;
