@@ -308,7 +308,7 @@ test('right-hand power countdown switches between light and outage at exact boun
  check(20,0,0,'power-on','До кінця дня');
 });
 
-test('power countdown is hidden for stale schedules and labeled as planned during emergencies',async()=>{
+test('power countdown retains the last same-day plan with an explicit stale warning during refresh failure',async()=>{
  const r=runDashboard();
  await new Promise(setImmediate);
  r.locations[1].onclick();
@@ -319,9 +319,10 @@ test('power countdown is hidden for stale schedules and labeled as planned durin
  r.payload.updated_at=new Date(Date.now()-76*60000).toISOString();
  await r.timers.find(x=>x.ms===15000).fn();
  r.context.window.__testUpdateCurrentPower(tickAt);
- assert.equal(r.node('powerNowLabel').textContent,'Графік недоступний');
- assert.equal(r.node('powerRemaining').hidden,true);
- assert.equal(r.node('powerRemaining').textContent,'');
+ assert.equal(r.node('powerNowLabel').textContent,'Зі світлом (старий план)');
+ assert.equal(r.node('powerNow').dataset.powerState,'power-unknown');
+ assert.equal(r.node('powerRemaining').hidden,false);
+ assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 1 год 27 хв');
 });
 
 test('building plan has a clean main graph, planned timer and full source caveats in details',async()=>{
@@ -608,7 +609,9 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  const info=r.node('actualInfoDetail').textContent;
  assert.match(info,/Без світла: 3 год 40 хв/);
  assert.match(info,/Зі світлом: 6 год 45 хв/);
- assert.match(info,/Стан оцінено окремо: 5 хв/);
+ // Existing legacy coverage policy estimates enclosed gaps up to 30 minutes:
+ // 5 + 20 minutes. Raw measured totals above must remain unchanged.
+ assert.match(info,/Стан оцінено окремо: 25 хв/);
  assert.doesNotMatch(info,/Зі світлом з:|Без світла з:|Перемикання о|Перехідні інтервали AVR|\d{2}:\d{2}–\d{2}:\d{2}/);
  assert.ok(JSON.parse(r.node('actualInfoDetail').dataset.helpRows).length<=12);
  assert.doesNotMatch(labels,/≈/);
@@ -944,4 +947,24 @@ test('PowerOcean short current gaps retain last known state and do not color lon
  const runs=merge([{mode:'1',a:0,b:10,gaps:0},{mode:'0',a:10,b:30,gaps:0}],result);
  assert.equal(runs.at(-1).a,16);assert.equal(runs.at(-1).mode,'0');
  assert.equal(wall[10],'0');
+});
+
+test('Dacha stale same-day published plan retains countdown but unknown and wrong-date plans never do',async()=>{
+ const r=runDashboard(p=>{
+  p.locations.dacha.days[p.today_date]={status:'normal',date:p.today_date,outages:[['02:00','03:00'],['11:00','17:00'],['22:00','24:00']]};
+  p.updated_at=new Date(Date.now()-180*60000).toISOString();
+ });
+ await new Promise(setImmediate);
+ const tick=r.context.window.__testUpdateCurrentPower,n={iso:r.payload.today_date,h:18,m:16,s:0};
+ tick(n);
+ assert.equal(r.node('powerNowLabel').textContent,'Зі світлом (старий план)');
+ assert.equal(r.node('powerRemaining').textContent,'Орієнтовно ще 3 год 44 хв');
+ const entry=r.payload.locations.dacha.days[n.iso];
+ entry.status='stale';tick(n);
+ assert.equal(r.node('powerRemaining').hidden,false);
+ entry.status='unknown';tick(n);
+ assert.equal(r.node('powerNowLabel').textContent,'Графік недоступний');
+ assert.equal(r.node('powerRemaining').hidden,true);
+ entry.status='normal';entry.date='2020-01-01';tick(n);
+ assert.equal(r.node('powerRemaining').hidden,true);
 });
