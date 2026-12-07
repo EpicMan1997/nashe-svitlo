@@ -137,10 +137,10 @@ const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
 const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
 function safeReading(raw,source,now,key,maxAge=null){
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||(key==='dacha:dp3'&&raw.estimated===true))return null;
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||(['dacha:dp3','home:po'].includes(key)&&raw.estimated===true))return null;
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
- if(!Number.isFinite(at)||at>now||now-at>age||!validNumber(raw.socPercent,'socPercent'))return null;
- const r={socPercent:raw.socPercent,updatedAt:new Date(at).toISOString(),source};
+ if(!Number.isFinite(at)||at>now||now-at>age||(key!=='home:po'&&!validNumber(raw.socPercent,'socPercent')))return null;
+ const r={socPercent:validNumber(raw.socPercent,'socPercent')?raw.socPercent:null,updatedAt:new Date(at).toISOString(),source};
  for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
  if(key==='home:po'){
   // Preserve the semantics of grid import and house consumption; no invented battery watts.
@@ -153,6 +153,7 @@ function safeReading(raw,source,now,key,maxAge=null){
    if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
    r.operation=powerOceanFlow(r).state;
+   if(r.socPercent===null&&r.operation==='unknown')return null;
  }
  return r;
 }
@@ -166,7 +167,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
  for(const raw of candidates){
   if(raw?.estimated===true)continue;
   const r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
-  if(!r)continue;
+  if(!r||!Number.isFinite(r.socPercent))continue;
   if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
   else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best={...best,...r};
  }
@@ -186,7 +187,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   }
  }
  for(const key of STATIONS){
-  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
+  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key)??(key==='home:po'&&powerOceanFlow(privateFrame?.lastKnown?.[key]).state!=='unknown'?safeReading(privateFrame.lastKnown[key],'private-mqtt',now,key):null);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
   // Prefer one coherent MQTT measurement; use an entire official reading only if
   // MQTT is missing or incomplete and official has the required fields.
@@ -413,7 +414,7 @@ export class TelemetryGate {
       const readings={};
       for(const key of Object.values(TRACKED)){
         const chosen=s.frame?.devices?.[key];
-        const original=chosen?.source==='private-mqtt'?s.privateFrame?.devices?.[key]:s.officialFrame?.devices?.[key]??chosen;
+        const original=chosen?.source==='private-mqtt'?(s.privateFrame?.devices?.[key]??(key==='home:po'?s.privateFrame?.lastKnown?.[key]:null)):s.officialFrame?.devices?.[key]??chosen;
         if(chosen&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
           readings[key]={...original,source:chosen.source,
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
@@ -423,7 +424,7 @@ export class TelemetryGate {
       let next=updateActual(old,readings,now);
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
-      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],s.cachedPowerOcean]
+      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],s.privateFrame?.lastKnown?.['home:po'],s.cachedPowerOcean]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000&&powerOceanFlow(r).state!=='unknown')
         .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
       const po=candidates[0],at=Date.parse(po?.updatedAt??'');
@@ -440,7 +441,7 @@ export class TelemetryGate {
             replayNeeded=true;
           }
           // The most recent point becomes a completed minute on a later tick.
-          if(samples.length&&Math.floor(samples.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
+          if(samples.length&&samples.at(-1)[0]>(old.locations?.home?.rawReplayAt??0)&&Math.floor(samples.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
         }
         if(old.locations?.home?.rawReplayVersion!==14){
           const seen=new Set(samples.map(r=>r[0]));
@@ -581,7 +582,7 @@ export class TelemetryGate {
     }
     const s=await this.current();
     if(new URL(request.url).pathname==='/health'){
-      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),actualSupplyVersion:SUPPLY_INFERENCE_VERSION,powerOceanCacheVersion:1,powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
+      return json({status:s.frame?.connection==='ok'&&!s.problem?'ok':s.frame?'degraded':'unavailable',devices:Object.keys(s.frame?.devices??{}).length,emittedAt:s.frame?.emittedAt??null,problem:s.problem??null,refreshSeconds:Math.ceil((s.delay??MIN_MS)/1000),actualSupplyVersion:SUPPLY_INFERENCE_VERSION,powerOceanCacheVersion:2,powerOceanRawFields:Object.keys(s.privateFrame?.devices?.['home:po']??{}).filter(k=>['socPercent','gridW','homeW','inputW','outputW','batteryW','solarW','updatedAt'].includes(k)),powerOceanLastKnownFields:Object.keys(s.privateFrame?.lastKnown?.['home:po']??{}).filter(k=>['socPercent','gridW','homeW','inputW','outputW','batteryW','solarW','updatedAt'].includes(k)),powerOceanLive:Boolean(safeReading(s.frame?.devices?.['home:po'],'private-mqtt',Date.now(),'home:po')),powerOceanCachedAt:safeReading(s.cachedPowerOcean,'private-mqtt',Date.now(),'home:po',POWER_OCEAN_HISTORY_AGE)?.updatedAt??null});
     }
     if(!s.frame)return json({error:'telemetry_unavailable'},503);
     let actual=null;try{actual=publicActual(await this.state.storage.get('actual-v1'),Date.now(),3);}catch{}

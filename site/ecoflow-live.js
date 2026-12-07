@@ -242,7 +242,7 @@
     for(const [key,entry] of Object.entries(raw.devices)){
       if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key)))continue;
       const value=normaliseReading(entry,emitted);
-      if(!value||value.socPercent===null||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
+      if(!value||(value.socPercent===null&&!(primary&&key==='home:po'&&value.estimated!==true&&(Number.isFinite(value.batteryW)||(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)))))||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
       if(!next.has(key)||next.get(key).updatedMs<=value.updatedMs)next.set(key,value);
       usable++;
     }

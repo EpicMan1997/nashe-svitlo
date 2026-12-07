@@ -1072,3 +1072,13 @@ test('PowerOcean card and live graph use balanced charging direction despite opp
  assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
  assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
 });
+
+test('PowerOcean fresh power without SOC renders a colored card and graph without forecasts',()=>{
+ const key='home:po',now=Date.now(),r={socPercent:null,inputW:686,outputW:209,solarW:0,batteryW:477,updatedMs:now,source:'private-mqtt'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',cachedPowerOcean:()=>({socPercent:83,updatedMs:now-300000}),subscribe(){},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
+ assert.match(m.get('eco-devices').innerHTML,/Потужність актуальна/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
+});

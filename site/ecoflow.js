@@ -135,8 +135,8 @@ function powerOceanFlow(r){
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
     const soc=value.socPercent;
-    if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
     if(key==='home:po')return powerOceanFlow(value);
+    if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
     if(key==='dacha:dp3'&&value.estimated!==true){
       // Live DP3 mode is computed by the same gateway used by Telegram.
       // The published fallback uses entry thresholds without hysteresis history.
@@ -178,7 +178,7 @@ function powerOceanFlow(r){
   // the normal official API window, not its longer historical display window.
   window.NasheSvitloActualFlow = key => {
     const value=live?.reading?.(key),status=live?.statusFor?.(key);
-    if(!value||value.estimated===true||!Number.isFinite(value.updatedMs)||!Number.isFinite(value.socPercent)||
+    if(!value||value.estimated===true||!Number.isFinite(value.updatedMs)||(key!=='home:po'&&!Number.isFinite(value.socPercent))||
        (!(key==='home:po'&&Number.isFinite(value.batteryW))&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))))return null;
     const age=Date.now()-value.updatedMs;
     if(age< -60000||age>(value.source==='private-mqtt'&&status==='live'?240000:150000)||!['live','published'].includes(status))return null;
@@ -232,6 +232,8 @@ function powerOceanFlow(r){
         return {
           ...device,
           graceReading:grace,
+          partialPowerOcean:key==='home'&&device.id==='po'&&Boolean(value)&&!Number.isFinite(value.socPercent)&&flow.state!=='unknown',
+          lastPowerOceanSoc:key==='home'&&device.id==='po'&&value&&!Number.isFinite(value.socPercent)?live?.cachedPowerOcean?.()??null:null,
           cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty&&!grace?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
           lastDepletedSoc: empty?.soc ?? null,
@@ -466,7 +468,7 @@ function powerOceanFlow(r){
   // This is a conservative plausibility ceiling, not a measured wattage.
   const ZERO_WATT_ETA_MAX_DRAW_W=50;
   function runtimeReading(d,capWh,pct) {
-    if(d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
+    if(d.partialPowerOcean||d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       if(d.operation!=='discharging')return {minutes:null,source:'Немає прогнозу'};
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
@@ -507,7 +509,7 @@ function powerOceanFlow(r){
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
-    if(d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
+    if(d.partialPowerOcean||d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
     // PowerOcean exposes signed battery power; the grid reading also supplies
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
@@ -891,18 +893,19 @@ function powerOceanFlow(r){
   }
   function powerOceanView(d) {
     const cap = niceWh(d.capacityWh);
-    return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct) ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
+    return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct)&&!d.partialPowerOcean ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
       '<div class="eco-ocean-top"><div><span class="eco-ocean-overline">Домашня енергосистема</span>' +
       '<h3>PowerOcean</h3>' + purposeLabel(d) + '<span class="eco-ocean-cap">' + d.batteryCount + (d.batteryCount === 1 ? ' акумулятор' : ' акумулятори') + ' · ' + cap + ' · інвертор ' + uk.format(d.inverterKw * 1000) + ' W' +
       '</span></div>' + operationBadge(d) + '</div>' +
       '<div class="eco-ocean-body"><div class="eco-ocean-battery"><span class="eco-ocean-label">Акумулятор</span>' +
+      (d.partialPowerOcean&&Number.isFinite(d.lastPowerOceanSoc?.socPercent)?'<small>Останній заряд: '+pctLabel(d.lastPowerOceanSoc.socPercent)+' · '+textEscape(cachedPowerOceanTime(d.lastPowerOceanSoc.updatedMs))+'</small>':'')+
       '<div class="eco-battery">' + chargeLabel(d,'eco-battery-percent') + '</div>' +
       chargeTrack(d.pct, d.name, d) + '<span>' + cap + '</span><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
       '<div class="eco-ocean-energy"><div><span>Мережа / заряд</span>' + powerReading(d,'in') + '</div>' +
       '<div class="eco-ocean-flow" aria-hidden="true">→</div><div><span>Будинок</span>' +
       powerReading(d,'out') + '</div></div></div>' +
       '<div class="eco-ocean-autonomy eco-ocean-autonomy-split">' + autonomyCards(d,d.capacityWh,d.pct) + '</div>' +
-      availabilityNote(d) +
+      (d.partialPowerOcean?'<div class="eco-api-note">Потужність актуальна. Заряд батареї оновлюється окремо; прогноз призупинено.</div>':availabilityNote(d)) +
       '</article>';
   }
 
@@ -954,7 +957,7 @@ function powerOceanFlow(r){
       if (d.type==='battery' && d.parentId && ids.has(d.parentId)) continue;
       const addon=addons.get(d.id);
       if(d.cachedPowerOcean){active.push({markup:cachedPowerOceanView(d),wide:true});continue;}
-      if (liveMode && !Number.isFinite(d.pct) && !d.graceReading) {
+      if (liveMode && !Number.isFinite(d.pct) && !d.graceReading && !d.partialPowerOcean) {
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
           '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small class="site-help-label">Немає свіжих даних' + helpButton(
           (d.availability==='unsupported'?'EcoFlow API повертає 1006 · очікуємо сумісну інтеграцію':

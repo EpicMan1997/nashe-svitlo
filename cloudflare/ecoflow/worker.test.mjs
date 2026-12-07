@@ -813,3 +813,14 @@ test('PowerOcean replays raw data, corrects old automatic direction and preserve
  assert.equal(bins.slice(540,543),'111');assert.equal(bins.slice(543,560),'0'.repeat(17));assert.equal(bins[560],'2');
  assert.equal(replayPowerOcean(p,samples,t+1260000),p);
 });
+
+test('PowerOcean fresh power without SOC remains available for the Fact graph',()=>{
+ const now=Date.now(),updatedAt=new Date(now-1000).toISOString();
+ const raw={gridW:686,homeW:209,solarW:0,batteryW:477,updatedAt};
+ const f=mergeSources({devices:{'home:po':raw}},null,now);
+ assert.equal(f.devices['home:po'].socPercent,null);
+ assert.equal(f.devices['home:po'].operation,'charging');
+ assert.equal(inferSupply('home:po',f.devices['home:po']),'1');
+ assert.equal(mergeSources({devices:{'home:po':{updatedAt}}},null,now).devices['home:po'],undefined);
+ assert.equal(mergeSources({devices:{'home:po':{...raw,estimated:true}}},null,now).devices['home:po'],undefined);
+});

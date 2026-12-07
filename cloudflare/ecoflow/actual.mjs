@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=14;
+export const SUPPLY_INFERENCE_VERSION=15;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -215,7 +215,7 @@ export function recoverHomeDec7Points(prior,now){
 }
 export function replayPowerOcean(prior,samples,now){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days};
- let last=null,changed=false;
+ let last=null,changed=false,completedAt=loc.rawReplayAt??0;
  const put=(start,end,mode)=>{
   for(let t=start;t<end;t+=MIN){
    const key=dateKey(t),idx=Math.floor((t-Math.floor(t/DAY)*DAY)/MIN),old=days[key]??zero;
@@ -231,13 +231,13 @@ export function replayPowerOcean(prior,samples,now){
   if(mode===null){last=null;continue;}
   const minute=Math.floor(at/MIN)*MIN;
   // At least one observed sample per bin. Never fill a future minute.
-  if(minute+MIN<=now)put(minute,minute+MIN,mode);
+  if(minute+MIN<=now){put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);}
   if(last&&last.mode===mode&&at-last.at<=GAP)
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
   last={at,mode};
  }
- if(!changed&&loc.rawReplayVersion===14)return p;
- return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:14}}};
+ if(!changed&&loc.rawReplayVersion===14&&(loc.rawReplayAt??0)===completedAt)return p;
+ return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:14,rawReplayAt:completedAt}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

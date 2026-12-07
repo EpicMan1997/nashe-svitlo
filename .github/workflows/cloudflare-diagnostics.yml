@@ -192,6 +192,10 @@ jobs:
                         ' live='+str(h.get('powerOceanLive') is True)+' cached='+str(bool(h.get('powerOceanCachedAt'))))
                   if worker=='nashe-svitlo-ecoflow':
                       print('ACTUAL_SUPPLY_VERSION='+str(h.get('actualSupplyVersion') if type(h.get('actualSupplyVersion')) is int else 'not_reported'))
+                      allowed={'socPercent','gridW','homeW','inputW','outputW','batteryW','solarW','updatedAt'}
+                      for k in ('powerOceanRawFields','powerOceanLastKnownFields'):
+                          fields=h.get(k)
+                          if isinstance(fields,list): print('PO_RAW '+k+'='+','.join(sorted(set(fields)&allowed)))
                   for name in ('emittedAt','powerOceanCachedAt'):
                       from datetime import datetime, timezone
                       try:
@@ -288,8 +292,12 @@ jobs:
               inspect(events)
               print('PO_EVENT '+label+' query='+st+' counts='+json.dumps(dict(counts),sort_keys=True))
           # Test read-only source access, without printing source or binding contents.
-          st,_=request('/workers/scripts/nashe-svitlo-private/content')
-          print('PO_SOURCE_READ '+st)
+          try:
+              req=urllib.request.Request(base+'/workers/scripts/nashe-svitlo-private/content/v2',headers={'Authorization':'Bearer '+token})
+              with opener.open(req,timeout=15) as response:
+                  print('PO_SOURCE_READ http_'+str(response.status))
+          except urllib.error.HTTPError as exc:print('PO_SOURCE_READ http_'+str(exc.code))
+          except Exception:print('PO_SOURCE_READ unavailable')
           # Verify the current published frontend, not only repository contents.
           try:
               req=urllib.request.Request('https://epicman1997.github.io/nashe-svitlo/?diagnostic='+str(int(time.time())),headers={'Cache-Control':'no-cache','User-Agent':'NasheSvitloDiagnostics/1.0'})
