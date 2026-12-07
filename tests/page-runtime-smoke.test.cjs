@@ -608,8 +608,9 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  const info=r.node('actualInfoDetail').textContent;
  assert.match(info,/Без світла: 3 год 40 хв/);
  assert.match(info,/Зі світлом: 6 год 45 хв/);
- assert.match(info,/5 хв; не зараховано/);
- assert.match(info,/Зі світлом з: 01:30/);
+ assert.match(info,/Стан оцінено окремо: 5 хв/);
+ assert.doesNotMatch(info,/Зі світлом з:|Без світла з:|Перемикання о|Перехідні інтервали AVR|\d{2}:\d{2}–\d{2}:\d{2}/);
+ assert.ok(JSON.parse(r.node('actualInfoDetail').dataset.helpRows).length<=12);
  assert.doesNotMatch(labels,/≈/);
  assert.doesNotMatch(info,/01:35/);
  const markup=r.node('display').innerHTML;
