@@ -345,14 +345,14 @@
       "2026-12-07": {
         "day_minutes": 1440,
         "generator": 0,
-        "off": 974,
+        "off": 976,
         "off_starts": 2,
         "on": 298,
         "on_starts": 4,
         "plan": {
-          "covered": 1272,
-          "covered_off": 587,
-          "matched": 845,
+          "covered": 1274,
+          "covered_off": 589,
+          "matched": 847,
           "total": 630
         },
         "recovered": 0,
@@ -509,11 +509,11 @@
           ],
           [
             1375,
-            1438,
+            1440,
             "2"
           ]
         ],
-        "unknown": 168
+        "unknown": 166
       }
     },
     "home": {
