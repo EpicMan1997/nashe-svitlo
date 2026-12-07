@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,powerOceanFlow} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -795,4 +795,12 @@ test('PowerOcean repairs the exact owner-confirmed charging minute, including pr
  const p=recoverHomeChargingDec7(old,t);
  assert.equal(p.locations.home.days[key].slice(638,641),'242');
  assert.equal(recoverHomeChargingDec7(p,t+60000),p);
+});
+
+test('PowerOcean screenshot anchors repair legacy disagreement without extrapolation',()=>{
+ const key='2026-12-07',now=Date.parse('2026-12-07T10:55:00Z');
+ const old={...emptyActual(),locations:{home:{days:{[key]:'2'.repeat(1440)}}}};
+ const result=recoverHomeDec7Points(old,now),bins=result.locations.home.days[key];
+ assert.equal(bins[565],'4');assert.equal(bins[579],'2');assert.equal(bins[611],'2');assert.equal(bins[639],'4');assert.equal(bins[654],'4');assert.equal(bins[655],'2');
+ assert.equal(recoverHomeDec7Points(result,now),result);
 });

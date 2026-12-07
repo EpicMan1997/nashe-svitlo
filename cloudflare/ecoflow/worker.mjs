@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,powerOceanFlow} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -419,7 +419,7 @@ export class TelemetryGate {
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
-      const now=Date.now();const next=recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now),now),now);
+      const now=Date.now();const next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(updateActual(old,readings,now),now),now),now),now),now),now),now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
       // Save distinct raw measurements by UTC day for future retrospective replay.
       const po=readings['home:po'],at=Date.parse(po?.updatedAt??'');

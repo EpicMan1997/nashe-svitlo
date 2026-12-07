@@ -923,3 +923,12 @@ test('Dacha online continuity handles red tail, delayed polls, cursor-aligned re
  assert.equal(r.display[0].b,22);assert.equal(r.display[1].mode,'0');assert.equal(r.display[1].b-r.display[1].a,16);
  assert.equal(wall[1125],'0'); // raw observations stay untouched
 });
+
+test('Home charging before planned restoration still uses next queue outage',async()=>{
+ const r=runDashboard(p=>{p.locations.home.days[p.today_date]={status:'normal',address_conflict:true,outages:[['00:00','01:00'],['08:00','13:00'],['16:30','22:00']]};});
+ await new Promise(setImmediate);
+ const ctx=r.context.window.NasheSvitloOutageContext,n={iso:r.payload.today_date,h:12,m:54,s:0};
+ const charge=ctx('home',n,true);
+ assert.equal(charge.queuePlan,true);assert.equal(charge.current,false);assert.equal(charge.nextStartMinutes,216);assert.equal(charge.nextStartLabel,'16:30');
+ assert.equal(ctx('home',n).current,true);
+});

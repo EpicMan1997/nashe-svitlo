@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=12;
+export const SUPPLY_INFERENCE_VERSION=13;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -193,6 +193,25 @@ export function recoverHomeChargingDec7(prior,now){
  const bins=days[key]??zero,m=639;
  if(!/[14]/.test(bins[m]))days[key]=bins.slice(0,m)+'4'+bins.slice(m+1);
  return {...p,recoveredHomeChargingDec7:true,locations:{...p.locations,home:{...loc,days}}};
+}
+function homeDec7Points(bins,now){
+ const day=Date.parse('2026-12-07T00:00:00Z');
+ if(typeof bins!=='string'||bins.length!==1440||!Number.isFinite(now))return bins;
+ let result=bins;
+ for(const [m,mode] of [[565,'4'],[579,'5'],[611,'5'],[639,'4'],[654,'4']]){
+  if(now<day+(m+1)*60000)continue;
+  const old=result[m],agree=mode==='4'?/[14]/.test(old):/[25]/.test(old);
+  if(!agree&&old!=='3')result=result.slice(0,m)+mode+result.slice(m+1);
+ }
+ return result;
+}
+export function recoverHomeDec7Points(prior,now){
+ const p=prior??emptyActual(),start=Date.parse('2026-12-07T09:26:00Z');
+ if(now<start||now-start>8*DAY)return p;
+ const key='2026-12-07',loc=p.locations.home??{},days=loc.days??{},raw=days[key]??zero;
+ const fixed=homeDec7Points(raw,now);
+ if(fixed===raw)return p;
+ return {...p,locations:{...p.locations,home:{...loc,days:{...days,[key]:fixed}}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

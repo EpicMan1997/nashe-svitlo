@@ -524,9 +524,9 @@ function powerOceanFlow(r){
       detail:(fits?'Запас: ':'Бракує: ')+margin};
   }
   function chargeOutageMarkup(forecast) {
-    const outage=window.NasheSvitloOutageContext?.(activeEcoLocation);
+    const outage=window.NasheSvitloOutageContext?.(activeEcoLocation,undefined,true);
     const comp=chargeOutageComparison(forecast,outage);
-    return '<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+' eco-charge-outage"><span>'+(outage?.emergency?'Орієнтовно за графіком':'За графіком')+'</span><strong>'+textEscape(comp.value)+'</strong>'+
+    return '<div class="eco-device-stat eco-autonomy eco-autonomy-'+comp.color+' eco-charge-outage"><span>'+(outage?.emergency?'Орієнтовно за графіком':outage?.queuePlan?'За графіком черги':'За графіком')+'</span><strong>'+textEscape(comp.value)+'</strong>'+
       (comp.detail?'<small class="eco-outage-detail">'+textEscape(comp.detail)+'</small>':'')+'</div>';
   }
   function autonomyCards(d,capWh,pct) {
@@ -1323,7 +1323,7 @@ function powerOceanFlow(r){
   // One tick per minute is enough; skip forecasts whose displayed values did not change.
   let lastOutageRenderKey = null;
   window.addEventListener('svitlo:outage-update', () => {
-    const context = window.NasheSvitloOutageContext?.(activeEcoLocation);
+    const context = window.NasheSvitloOutageContext?.(activeEcoLocation,undefined,activeEcoLocation==='home'&&window.NasheSvitloActualFlow?.('home:po')?.state==='charging');
     const key = activeEcoLocation + ':' +
       (context && Number.isFinite(context.minutes)
         ? (context.emergency?'emergency:':'normal:') + (context.preliminary?'preliminary:':'confirmed:') + (context.current ? 'current:' : 'next:') + Math.ceil(context.minutes) + ':' + (Number.isFinite(context.nextStartMinutes)?Math.floor(context.nextStartMinutes):'unknown') + ':' + (context.nextStartLabel||'')
