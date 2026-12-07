@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "checked_at": "2026-12-07T18:25:50+02:00",
+  "locations": {
+    "dacha": {
+      "status": "active",
+      "alert": {
+        "level": "partial",
+        "source": "Київщина.info",
+        "sources": [
+          "Київщина.info",
+          "Карта світла"
+        ],
+        "source_checked": true,
+        "source_type": "regional_pages",
+        "url": "https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/",
+        "published_at": "2026-12-07T18:25+02:00",
+        "text": "Екстрені відключення у Вишгородському районі",
+        "district_affected": true
+      },
+      "checked_at": "2026-12-07T18:25:50+02:00"
+    },
+    "city": {
+      "status": "unknown",
+      "alert": null,
+      "checked_at": "2026-12-07T18:25:50+02:00"
+    }
+  }
+}
