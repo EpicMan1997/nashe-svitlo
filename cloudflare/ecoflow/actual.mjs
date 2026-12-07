@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=10;
+export const SUPPLY_INFERENCE_VERSION=11;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -157,6 +157,20 @@ export function recoverDec5Evening(prior,now){
  const fixed=repairDec5EveningBins(raw,limit);
  if(fixed===raw)return p;
  return {...p,locations:{...p.locations,dacha:{...loc,days:{...loc.days,[key]:fixed}}}};
+}
+// Recover only the three observed minutes supported by the owner's screenshots
+// on 07 Dec (Kyiv): 11:25 cached holding, 11:39 discharge, 12:11 discharge.
+// Do not overwrite known states or invent the intervening switch time.
+export function recoverHomeDec7(prior,now){
+ const p=prior??emptyActual(),last=Date.parse('2026-12-07T10:12:00Z');
+ if(p.recoveredHomeDec7||now<last||now-last>7*DAY)return p;
+ const key='2026-12-07',loc=p.locations.home??{},days={...loc.days};
+ let bins=days[key]??zero;
+ for(const [m,mode] of [[565,'4'],[579,'5'],[611,'5']]){
+  if(bins[m]==='0')bins=bins.slice(0,m)+mode+bins.slice(m+1);
+ }
+ days[key]=bins;
+ return {...p,recoveredHomeDec7:true,locations:{...p.locations,home:{...loc,days}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

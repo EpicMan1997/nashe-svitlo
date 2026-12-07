@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -763,4 +763,17 @@ test('PowerOcean confirms two real samples, never stale repeats or gaps',()=>{
  p=observeSupply(p,r(20,-300),'home:po',t+20*60000);
  assert.equal(p.confirmed,false);
  assert.equal(p.days['2026-12-07'].slice(546,560),'0'.repeat(14));
+});
+
+test('PowerOcean owner screenshot recovery preserves observed bins, other locations and unknown periods',()=>{
+ const t=Date.parse('2026-12-07T10:12:00Z'),key='2026-12-07';
+ const original='0'.repeat(611)+'2'+'0'.repeat(828);
+ const old={...emptyActual(),locations:{home:{days:{[key]:original}},dacha:{days:{}}}};
+ assert.equal(recoverHomeDec7(old,t-1),old);
+ const p=recoverHomeDec7(old,t),day=p.locations.home.days[key];
+ assert.equal(day[565],'4');assert.equal(day[579],'5');assert.equal(day[611],'2');
+ assert.equal(day.slice(566,579),'0'.repeat(13));
+ assert.equal(day.slice(580,611),'0'.repeat(31));
+ assert.equal(p.locations.dacha,old.locations.dacha);
+ assert.equal(recoverHomeDec7(p,t+60000),p);
 });
