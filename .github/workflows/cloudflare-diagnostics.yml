@@ -184,6 +184,30 @@ jobs:
                       except (ValueError,TypeError):pass
           if isinstance(obj,dict):walk(obj.get('events'))
           print('CF_TELEGRAM query='+st+' counts='+json.dumps({k:dict(v) for k,v in counts.items()},sort_keys=True)+' ages='+json.dumps(dict(ages),sort_keys=True))
+          # A one-time aggregate comparison is emitted by the normal gateway cron.
+          st, audit = request('/workers/observability/telemetry/query',{
+              'queryId':'nashe-svitlo-calibration-v1','dry':True,'view':'events',
+              'timeframe':{'from':end-7200000,'to':end},'limit':20,
+              'parameters':{'datasets':['cloudflare-workers'],'filterCombination':'and',
+              'filters':[{'key':'$metadata.service','operation':'eq','type':'string','value':'nashe-svitlo-ecoflow'},
+                         {'key':'$metadata.message','operation':'includes','type':'string','value':'PO_CALIBRATION_V1'}]}})
+          metrics=set('minutes samples green red unknown gridPositive gridZero gridNegative gridMissing batteryPositive batteryNegative batteryZero batteryMissing netPositive netNegative netZero netMissing charge350to650 zeroGridLoad socRising socFalling socFlat socSamples gridCandidateGreen gridCandidateRed gridCandidateUnknown storedGreen storedRed storedUnknown'.split())
+          results=[]
+          def calibration_walk(v,depth=0):
+              if depth>10:return
+              if isinstance(v,dict):
+                  if all(isinstance(v.get(k),dict) for k in ('off1','on1','off2')):
+                      results.append({k:{m:n for m,n in v[k].items() if m in metrics and type(n) is int and 0<=n<=100000} for k in ('off1','on1','off2')})
+                  for item in v.values():calibration_walk(item,depth+1)
+              elif isinstance(v,list):
+                  for item in v:calibration_walk(item,depth+1)
+              elif isinstance(v,str) and len(v)<12000:
+                  i=v.find('{')
+                  if i>=0:
+                      try:calibration_walk(json.loads(v[i:]),depth+1)
+                      except (ValueError,TypeError):pass
+          if isinstance(audit,dict):calibration_walk(audit.get('events'))
+          print('PO_CALIBRATION_SUMMARY query='+st+' result='+json.dumps(results[:1],sort_keys=True))
           # Read-only production probes. Report only ages, field availability and status.
           for worker in ('nashe-svitlo-ecoflow','nashe-svitlo-private'):
               url = 'https://' + worker + '.ssolovko.workers.dev/health'
@@ -358,6 +382,15 @@ jobs:
               from zoneinfo import ZoneInfo
               local=datetime.now(ZoneInfo('Europe/Kyiv'))
               home_days=obj.get('locations',{}).get('home',{}).get('days',{})
+              reference_start=datetime(2026,12,7,22,tzinfo=timezone.utc)
+              for label,a,b in [('off1',378,500),('on1',500,816),('off2',816,1031)]:
+                  counts=Counter()
+                  for m in range(a,b):
+                      t=reference_start+timedelta(minutes=m)
+                      raw=home_days.get(t.date().isoformat(),'')
+                      v=raw[t.hour*60+t.minute] if len(raw)==1440 else '0'
+                      counts['green' if v in '14' else 'red' if v in '25' else 'unknown']+=1
+                  print('PO_BOT_COMPARE '+label+' '+json.dumps(dict(counts),sort_keys=True))
               for delta in range(4):
                   day=local.date()-timedelta(days=delta)
                   start=datetime.combine(day,datetime.min.time(),ZoneInfo('Europe/Kyiv')).astimezone(timezone.utc)

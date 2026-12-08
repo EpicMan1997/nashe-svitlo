@@ -3,7 +3,7 @@ import unittest
 from datetime import date,timedelta
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from actual_history import day_record, summarize, utc_minute, archive_frame
+from actual_history import day_record, summarize, utc_minute, archive_frame, apply_home_reference
 
 class ActualHistoryTests(unittest.TestCase):
     def test_compare_only_observed_minutes(self):
@@ -43,4 +43,12 @@ class ActualHistoryTests(unittest.TestCase):
         archive_frame(a,frame,{}, {},d)
         self.assertEqual(a['locations']['dacha']['2026-12-05']['generator'],60)
         self.assertEqual(a['locations']['dacha']['2026-12-05']['off'],0)
+    def test_building_reference_replaces_wrong_green_not_other_days(self):
+        d=date(2026,12,8)
+        days={'2026-12-08':'1'*1440}
+        fixed=apply_home_reference(days,d)
+        self.assertEqual(day_record(fixed,d)['off'],337)
+        self.assertEqual(day_record(fixed,d)['recovered'],654)
+        self.assertEqual(fixed['2026-12-08'][912],'1')
+        self.assertEqual(apply_home_reference(days,d+timedelta(days=1)),days)
 if __name__=='__main__':unittest.main()

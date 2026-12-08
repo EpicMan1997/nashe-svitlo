@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -451,6 +451,16 @@ export class TelemetryGate {
         if(replayNeeded)next=replayPowerOcean(next,samples,now);
       }catch{console.warn('PowerOcean raw history unavailable');}
       next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(next,now),now),now),now),now),now),now);
+      // One calibration pass over retained genuine samples, before reference correction.
+      if(!old.homeDec8CalibrationV1&&now>=Date.parse('2026-12-08T15:11:00Z')&&now<Date.parse('2026-12-16T00:00:00Z')){
+        try{
+          const samples=[...(await this.state.storage.get('po-raw-v1:2026-12-07')??[]),...(await this.state.storage.get('po-raw-v1:2026-12-08')??[])];
+          const result=calibrateHomeDec8(samples,old);
+          console.log('PO_CALIBRATION_V1',JSON.stringify(result));
+          next={...next,homeDec8CalibrationV1:true};
+        }catch{console.warn('PowerOcean calibration unavailable');}
+      }
+      next=recoverHomeDec8Bot(next,now);
       next=recoverDachaDec8Limit(next,now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
     });

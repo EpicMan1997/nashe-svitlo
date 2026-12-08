@@ -497,7 +497,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-gen-auth{padding:12px;margin-top:10px;border:1px solid #53667e;border-radius:9px}
 .actual-gen-auth label{margin-top:8px}.actual-gen-auth p{font-size:11px}.actual-gen-auth[hidden]{display:none}
 @media(max-width:430px){.graph-with-actual{margin-left:32px}.actual-plan-label,.actual-fact-label{font-size:10px;right:calc(100% + 4px)}.actual-gen-dates{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="./ecoflow.css?v=169">
+</style><link rel="stylesheet" href="./ecoflow.css?v=170">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві">--:--:--</div>
 </div></header>
@@ -1568,6 +1568,23 @@ function actualOnlineFrom(wall,coverage,minuteNow,sampleMinutes=[]){
 }
 // Retrospective visual recovery: two matching observed states, at most 15
 // minutes apart. Keep these separate from measured history and never use Plan.
+// Building bot OFF/ON transitions supplied by the owner, Kyiv time.
+// The first two closed outages and the intervening on period are reference
+// evidence, not inferred power readings. The last ON is only a point.
+const HOME_DEC8_REFERENCE=[[378,500,'5'],[500,816,'4'],[816,1031,'5'],[1031,1032,'4']];
+function homeDec8ReferenceDays(days,now){
+ const start=Date.parse('2026-12-07T22:00:00Z');
+ let result={...days},changed=false;
+ for(const [a,b,mode] of HOME_DEC8_REFERENCE){
+  for(let m=a;m<b&&start+(m+1)*60000<=now;m++){
+   const t=new Date(start+m*60000),key=t.toISOString().slice(0,10),idx=t.getUTCHours()*60+t.getUTCMinutes();
+   const old=result[key]??'0'.repeat(1440);
+   if(old[idx]===mode||old[idx]==='3')continue;
+   result[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
+  }
+ }
+ return changed?result:days;
+}
 function homeDec7Points(bins,now){
  const day=Date.parse('2026-12-07T00:00:00Z');
  if(typeof bins!=='string'||bins.length!==1440||!Number.isFinite(now))return bins;
@@ -1586,7 +1603,7 @@ function homeHistoryEstimates(segments,limit=1440,iso=''){
   // Known collector fault before the Dec 8 repair: bounded same-state
   // gaps may be shown as estimates. Never bridge a transition or an open tail.
   const affected=iso>='2026-12-05'&&iso<='2026-12-08'&&(iso!=='2026-12-08'||b<=830);
-  const maxGap=affected?35:15;
+  const maxGap=iso==='2026-12-08'?0:affected?35:15;
   if((mode==='1'||mode==='2')&&next===mode&&b>a&&b-a<=maxGap&&b<=limit)
    estimates.push([a,b,mode]);
  }
@@ -1753,6 +1770,7 @@ function renderActualSchedule(n=now()){
   if(!/[235]/.test(raw[25])&&!(live.generatorSince!=null&&at>=live.generatorSince))
    days={...days,[key]:raw.slice(0,25)+'5'+raw.slice(26)};
  }
+ if(locationId==='home'&&n.iso==='2026-12-08')days=homeDec8ReferenceDays(days??{},actualKyivMidnight(n.iso)+(n.h*60+n.m)*60000);
  const {start,count,runs,totals}=actualRuns(days,n.iso);
  const on=totals['1']+totals['4'],off=totals['2']+totals['5'],known=on+off;
  const clock=i=>actualTimeFormat.format(new Date(start+i*60000));
@@ -2004,7 +2022,7 @@ function renderHistoryGraph(){
  homeEstimates.map(([a,b,m])=>'<i class="home-history-estimate h'+m+'" style="left:'+a*100/size+'%;width:'+(b-a)*100/size+'%" title="Оцінка між однаковими вимірами: '+esc(clock(a)+' – '+clock(b))+'"></i>').join('');
  const metric=(label,v,cls='',detail='')=>'<div>'+esc(label)+'<b class="'+cls+'">'+esc(v)+'</b>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div>';
  const duration=n=>Number.isFinite(n)?seasonMinutes(n):'Немає даних';
- const estimateDetail=(observed,estimated)=>estimated?'Виміряно '+duration(observed)+' · оцінено '+duration(estimated):'';
+ const estimateDetail=(observed,estimated)=>estimated?'Підтверджено '+duration(observed)+' · оцінено '+duration(estimated):'';
  const percent=n=>n===null||n===undefined?'Немає даних':seasonCount(n)+' %';
  const timeline=(name,bar)=>'<div class="daily-history-row"><strong>'+name+'</strong><div class="daily-history-bar" role="img" aria-label="'+name+' за добу">'+bar+'</div></div>';
  const planText=plan?(plan.status==='preliminary'?'Попередній графік':plan.origin==='historical_publications'?'Історичні публікації':'Підтверджений графік'):'План не збережено';
@@ -2020,9 +2038,10 @@ function renderHistoryGraph(){
  metric('Без даних',duration(summary?.unknown))+
  metric('Виявлені відключення',summary?String(summary.starts):'Немає даних','',summary&&(summary.unknown||summary.estimated)?'Мінімальна кількість за спостереженнями':'')+
  metric('Змін графіка',Array.isArray(changes)?String(changes.length):'Немає даних')+
- metric(estimatedMinutes?'Збіг із планом (з оцінкою)':'Збіг плану і факту',percent(summary?.agreement),'',estimatedMinutes?'Лише виміряні: '+percent(summary?.observedAgreement):'')+'</div>'+
+ metric(estimatedMinutes?'Збіг із планом (з оцінкою)':'Збіг плану і факту',percent(summary?.agreement),'',estimatedMinutes?'Лише підтверджені: '+percent(summary?.observedAgreement):'')+'</div>'+
  (size!==1440?'<p class="muted">Доба зі зміною часу: факт показано за тривалістю доби, не за місцевим годинником; порівняння вимкнено.</p>':'')+
- (estimatedMinutes?'<p class="muted">Штрихування — оцінені інтервали. Включені до добового підсумку окремо від вимірювань, але не до підтвердженої сезонної статистики.</p>':'')+
+ (estimatedMinutes?'<p class="muted">Штрихування: оцінені інтервали. Включені до добового підсумку окремо від підтверджених станів, але не до підтвердженої сезонної статистики.</p>':'')+
+ (key==='home'&&iso==='2026-12-08'?'<p class="muted">Інтервали 06:18–08:20 та 13:36–17:11 підтверджені будинковим ботом; автоматична телеметрія за цю добу перевіряється.</p>':'')+
  '<p class="muted">Факт визначено за EcoFlow, а не прямим вимірюванням напруги. Для Дому нові дані: червоний - розряджання PowerOcean, зелений - заряджання або підтримка. Збіг не враховує невідомі хвилини та генератор.</p>'+
  '<details><summary>Інтервали та джерела</summary><p><b>План:</b> '+planList+'</p>'+
  (plan?.sources?.length?'<p>Джерела: '+esc(plan.sources.join(', '))+'</p>':'')+
@@ -2162,4 +2181,4 @@ document.addEventListener('keydown',e=>{
   options[(options.indexOf(e.target)+(e.key==='ArrowDown'?1:options.length-1))%options.length].focus();
  }
 });
-$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);reloadEmergency();setInterval(reloadEmergency,60000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload();reloadEmergency()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=169" defer></script><script src="./ecoflow.js?v=169" defer></script></html>
+$('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.hidden;const expanded=!menu.hidden;$('locationButton').setAttribute('aria-expanded',String(expanded));document.querySelector('main > header')?.classList.toggle('location-menu-expanded',expanded);if(expanded)closeViewMenu()};document.querySelectorAll('[data-location]').forEach(b=>b.onclick=()=>selectLocation(b.dataset.location));document.addEventListener('click',e=>{if(!e.target.closest('.location-shell'))closeLocationMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLocationMenu()});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics')switchSiteView('statistics');tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);reloadEmergency();setInterval(reloadEmergency,60000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reload();reloadEmergency()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(e=>console.warn('Offline shell unavailable',e))}})();</script><script src="./ecoflow-live.js?v=170" defer></script><script src="./ecoflow.js?v=170" defer></script></html>

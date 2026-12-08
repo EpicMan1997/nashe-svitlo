@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -854,4 +854,18 @@ test('PowerOcean history accepts out-of-order partial discharge samples without 
  const result=replayPowerOcean(emptyActual(),merged,t+11*60000);
  assert.equal(result.locations.home.days[day].slice(604,609),'22201');
  assert.deepEqual(mergePowerOceanSamples(merged,candidates,t+11*60000),merged);
+});
+
+test('building reference corrects only closed intervals and ON point, survives replay',()=>{
+ const now=Date.parse('2026-12-08T19:00:00Z'),key='2026-12-08';
+ const p={...emptyActual(),locations:{home:{days:{[key]:'1'.repeat(1440)}}}};
+ const fixed=recoverHomeDec8Bot(p,now),bins=fixed.locations.home.days[key];
+ assert.equal(bins.slice(258,380),'5'.repeat(122));
+ assert.equal(bins.slice(380,696),'4'.repeat(316));
+ assert.equal(bins.slice(696,911),'5'.repeat(215));
+ assert.equal(bins[911],'4');assert.equal(bins[912],'1');
+ assert.equal(recoverHomeDec8Bot(fixed,now),fixed);
+ assert.equal(replayPowerOcean(fixed,[[Date.parse('2026-12-08T12:00:00Z'),686,209,0,477,99]],now).locations.home.days[key][720],'5');
+ const q=calibrateHomeDec8([[Date.parse('2026-12-08T04:30:00Z'),0,331,0,-331,80],[Date.parse('2026-12-08T07:00:00Z'),686,209,0,477,82]],p);
+ assert.equal(q.off1.samples,1);assert.equal(q.off1.red,1);assert.equal(q.off1.gridCandidateRed,1);assert.equal(q.on1.green,1);assert.equal(q.off2.samples,0);
 });

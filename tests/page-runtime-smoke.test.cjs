@@ -1006,7 +1006,7 @@ test('PowerOcean historical collector outage gaps are bounded same-state estimat
  const estimate=vm.runInNewContext(code+';homeHistoryEstimates');
  const rows=[[5,20,'1'],[50,60,'1'],[80,90,'2'],[120,140,'2'],[180,190,'2']];
  const expected=[[20,50,'1'],[90,120,'2']];
- assert.equal(JSON.stringify(estimate(rows,200,'2026-12-08')),JSON.stringify(expected));
+ assert.equal(JSON.stringify(estimate(rows,200,'2026-12-07')),JSON.stringify(expected));
  assert.equal(estimate(rows,200,'2026-12-09').length,0);
  assert.equal(estimate([[780,800,'1'],[834,840,'1']],900,'2026-12-08').length,0);
  assert.equal(estimate([[10,20,'1'],[40,50,'1']],35,'2026-12-08').length,0);
@@ -1030,4 +1030,14 @@ test('daily history totals match colored graph and keep estimate and observed st
  assert.equal(partial.starts,0);assert.equal(partial.agreement,null);
  const overlap=summarize(actual,[[0,90,'2']],[],true);
  assert.equal(overlap.on,170);assert.equal(overlap.estimatedOff,30);
+});
+
+test('Dec 8 building reference overrides inaccurate green and disables speculative long green fill',()=>{
+ const code=source.slice(source.indexOf('const HOME_DEC8_REFERENCE='),source.indexOf('function homeDec7Points('));
+ const repair=vm.runInNewContext(code+';homeDec8ReferenceDays');
+ const raw={'2026-12-08':'1'.repeat(1440)},now=Date.parse('2026-12-08T19:00:00Z');
+ const fixed=repair(raw,now)['2026-12-08'];
+ assert.equal(fixed.slice(258,380),'5'.repeat(122));assert.equal(fixed.slice(696,911),'5'.repeat(215));assert.equal(fixed[912],'1');
+ const est=vm.runInNewContext(source.slice(source.indexOf('function homeHistoryEstimates('),source.indexOf('function homeTailEstimates('))+';homeHistoryEstimates');
+ assert.equal(est([[0,10,'1'],[20,30,'1']],1440,'2026-12-08').length,0);
 });

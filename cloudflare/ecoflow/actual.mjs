@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=17;
+export const SUPPLY_INFERENCE_VERSION=18;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -208,6 +208,66 @@ function homeDec7Points(bins,now){
   if(now<day+(m+1)*60000)continue;
   const old=result[m],agree=mode==='4'?/[14]/.test(old):/[25]/.test(old);
   if(!agree&&old!=='3')result=result.slice(0,m)+mode+result.slice(m+1);
+ }
+ return result;
+}
+// Building bot OFF/ON transitions supplied by the owner, Kyiv time.
+// The first two closed outages and the intervening on period are reference
+// evidence, not inferred power readings. The last ON is only a point.
+const HOME_DEC8_REFERENCE=[[378,500,'5'],[500,816,'4'],[816,1031,'5'],[1031,1032,'4']];
+function homeDec8ReferenceDays(days,now){
+ const start=Date.parse('2026-12-07T22:00:00Z');
+ let result={...days},changed=false;
+ for(const [a,b,mode] of HOME_DEC8_REFERENCE){
+  for(let m=a;m<b&&start+(m+1)*60000<=now;m++){
+   const t=new Date(start+m*60000),key=t.toISOString().slice(0,10),idx=t.getUTCHours()*60+t.getUTCMinutes();
+   const old=result[key]??'0'.repeat(1440);
+   if(old[idx]===mode||old[idx]==='3')continue;
+   result[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
+  }
+ }
+ return changed?result:days;
+}
+export function recoverHomeDec8Bot(prior,now){
+ const p=prior??emptyActual(),start=Date.parse('2026-12-07T22:00:00Z');
+ if(now<start||now-start>KEEP)return p;
+ const loc=p.locations.home??{},days=loc.days??{},fixed=homeDec8ReferenceDays(days,now);
+ return fixed===days?p:{...p,locations:{...p.locations,home:{...loc,days:fixed}}};
+}
+// Only aggregate comparisons are logged, never individual readings or timestamps.
+// Compare the pre-existing classifier, grid evidence, and SOC trend by reference
+// state. The candidate is evaluated in shadow mode, not used for history.
+export function calibrateHomeDec8(samples,prior){
+ const start=Date.parse('2026-12-07T22:00:00Z'),windows=HOME_DEC8_REFERENCE.slice(0,3);
+ const rows=[...samples].filter(r=>Array.isArray(r)&&r.length===6&&finite(r[0])).sort((a,b)=>a[0]-b[0]);
+ const seen=new Set(),result={off1:null,on1:null,off2:null};
+ for(const [index,[a,b,expected]] of windows.entries()){
+  const z={minutes:b-a,samples:0,green:0,red:0,unknown:0,gridPositive:0,gridZero:0,gridNegative:0,gridMissing:0,batteryPositive:0,batteryNegative:0,batteryZero:0,batteryMissing:0,netPositive:0,netNegative:0,netZero:0,netMissing:0,charge350to650:0,zeroGridLoad:0,socRising:0,socFalling:0,socFlat:0,socSamples:0,gridCandidateGreen:0,gridCandidateRed:0,gridCandidateUnknown:0,storedGreen:0,storedRed:0,storedUnknown:0};
+  let lastSoc=null;
+  for(const [at,g,h,s,w,soc] of rows){
+   if(at<start+a*MIN||at>=start+b*MIN||seen.has(at))continue;
+   seen.add(at);z.samples++;
+   z[finite(g)?g>10?'gridPositive':g< -10?'gridNegative':'gridZero':'gridMissing']++;
+   z[finite(w)?w>2?'batteryPositive':w< -2?'batteryNegative':'batteryZero':'batteryMissing']++;
+   const net=finite(g)&&finite(h)&&finite(s)?g+s-h:null;
+   z[finite(net)?net>25?'netPositive':net< -25?'netNegative':'netZero':'netMissing']++;
+   if(finite(net)&&net>=350&&net<=650)z.charge350to650++;
+   if(finite(g)&&Math.abs(g)<=10&&finite(h)&&h>25)z.zeroGridLoad++;
+   if(finite(soc)){
+    z.socSamples++;
+    if(lastSoc!==null)z[soc>lastSoc+.1?'socRising':soc<lastSoc-.1?'socFalling':'socFlat']++;
+    lastSoc=soc;
+   }
+   const old=inferSupply('home:po',{gridW:g,homeW:h,solarW:s,batteryW:w,socPercent:soc});
+   z[old==='1'?'green':old==='2'?'red':'unknown']++;
+   const candidate=finite(g)&&g>10?'1':finite(g)&&Math.abs(g)<=10&&finite(h)&&h>25&&finite(s)&&s<=10?'2':null;
+   z[candidate==='1'?'gridCandidateGreen':candidate==='2'?'gridCandidateRed':'gridCandidateUnknown']++;
+  }
+  for(let m=a;m<b;m++){
+   const t=new Date(start+m*MIN),v=prior?.locations?.home?.days?.[dateKey(t.getTime())]?.[t.getUTCHours()*60+t.getUTCMinutes()];
+   z[v==='1'||v==='4'?'storedGreen':v==='2'||v==='5'?'storedRed':'storedUnknown']++;
+  }
+  result[['off1','on1','off2'][index]]=z;
  }
  return result;
 }

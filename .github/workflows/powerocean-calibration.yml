@@ -1,8 +1,5 @@
 name: PowerOcean calibration audit
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/powerocean_calibration_audit.py']
   workflow_dispatch:
 permissions:
   contents: read

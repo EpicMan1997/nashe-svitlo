@@ -35,6 +35,19 @@ def get_minute(days,t):
     value=days.get(t.date().isoformat())
     return value[t.hour*60+t.minute] if value else '0'
 
+HOME_REFERENCE_DAY=date(2026,12,8)
+HOME_REFERENCE=[(378,500,'5'),(500,816,'4'),(816,1031,'5'),(1031,1032,'4')]
+
+def apply_home_reference(days,day):
+    if day!=HOME_REFERENCE_DAY:return days
+    result=dict(days);start=utc_minute(day)
+    for a,b,mode in HOME_REFERENCE:
+        for i in range(a,b):
+            t=start+i*MIN;key=t.date().isoformat();m=t.hour*60+t.minute
+            raw=result.get(key,'0'*1440)
+            if raw[m]!='3':result[key]=raw[:m]+mode+raw[m+1:]
+    return result
+
 def day_record(days,day,plan=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
@@ -119,8 +132,10 @@ def archive_frame(archive,frame,plans,season_archive,today):
                 for season in season_archive.get('seasons',{}).values():
                     candidate=season.get('locations',{}).get(key,{}).get(iso)
                     if candidate:plan=candidate;break
-            record=day_record(days,day,plan)
+            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan)
             if record:
+                if key=='home' and day==HOME_REFERENCE_DAY:
+                    record['reference_source']='building_bot_owner_confirmed'
                 old=records.get(iso)
                 # A truncated/failed source response must not erase older coverage.
                 if old and sum(record[k] for k in ('on','off','generator'))<sum(old[k] for k in ('on','off','generator')):
