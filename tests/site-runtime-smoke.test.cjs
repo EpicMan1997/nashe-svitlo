@@ -1082,3 +1082,17 @@ test('PowerOcean fresh power without SOC renders a colored card and graph withou
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
  assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
 });
+
+test('DP3 reserve limit zero-watt reading is red for Fact graph but not fabricated battery flow',()=>{
+ const key='dacha:dp3',now=Date.now();
+ let r={socPercent:5.3,inputW:0,outputW:0,operation:'holding',flowVersion:1,updatedMs:now,source:'private-mqtt'};
+ const m=mount({summary:()=>({mode:'worker',mqttEnabled:true,status:'live'}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',subscribe(){},start(){}});
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'discharging');
+ assert.equal(m.window.NasheSvitloActualFlow(key).atDischargeLimit,true);
+ r={...r,inputW:100,operation:'charging'};
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
+ r={...r,inputW:0,socPercent:99,operation:'holding'};
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'holding');
+ r={...r,socPercent:5.3,updatedMs:now-241000};
+ assert.equal(m.window.NasheSvitloActualFlow(key),null);
+});

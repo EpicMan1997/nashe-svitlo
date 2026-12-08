@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -823,4 +823,22 @@ test('PowerOcean fresh power without SOC remains available for the Fact graph',(
  assert.equal(inferSupply('home:po',f.devices['home:po']),'1');
  assert.equal(mergeSources({devices:{'home:po':{updatedAt}}},null,now).devices['home:po'],undefined);
  assert.equal(mergeSources({devices:{'home:po':{...raw,estimated:true}}},null,now).devices['home:po'],undefined);
+});
+
+test('DP3 stopped at discharge limit is red, not green holding',()=>{
+ const raw={socPercent:5.3,inputW:0,outputW:0,flowVersion:1,operation:'holding'};
+ assert.equal(inferSupply('dacha:dp3',raw),'2');
+ assert.equal(inferSupply('dacha:dp3',{...raw,socPercent:0}),'2');
+ assert.equal(inferSupply('dacha:dp3',{...raw,socPercent:99}),'1');
+ assert.equal(inferSupply('dacha:dp3',{...raw,inputW:100}),'1');
+ assert.equal(inferSupply('dacha:dp3',{...raw,estimated:true}),null);
+ assert.equal(inferSupply('dacha:dp3',{...raw,outputW:null}),null);
+ const t=Date.parse('2026-12-08T00:25:00Z');
+ let p=observeSupply(null,{...raw,updatedAt:new Date(t).toISOString()},'dacha:dp3',t);
+ p=observeSupply(p,{...raw,updatedAt:new Date(t+120000).toISOString()},'dacha:dp3',t+120000);
+ assert.equal(p.days['2026-12-08'].slice(25,27),'22');
+ const old={...emptyActual(),locations:{dacha:{days:{'2026-12-08':'1'.repeat(1440)}}}};
+ const fixed=recoverDachaDec8Limit(old,t+60000);
+ assert.equal(fixed.locations.dacha.days['2026-12-08'].slice(24,27),'151');
+ assert.equal(recoverDachaDec8Limit(fixed,t+120000),fixed);
 });

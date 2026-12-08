@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=15;
+export const SUPPLY_INFERENCE_VERSION=16;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -28,12 +28,18 @@ export function powerOceanFlow(r){
   return {state:mode(grid-home),watts:grid-home,inferred:true};
  return {state:'unknown',watts:null,inferred:false};
 }
+export function dp3AtDischargeLimit(r){
+ return r?.estimated!==true&&Number.isFinite(r?.socPercent)&&r.socPercent>=0&&r.socPercent<=6&&r.inputW===0&&r.outputW===0;
+}
 export function inferSupply(key,r){
  if(!r||r.estimated===true)return null;
  if(key==='home:po'){
   const state=powerOceanFlow(r).state;
   return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
  }
+ // Near the configured 5% reserve, zero external flow can mean the AC output
+ // stopped at the discharge limit. It is not evidence of restored mains.
+ if(key==='dacha:dp3'&&dp3AtDischargeLimit(r))return '2';
  const i=r.inputW,o=r.outputW;
  if(!finite(i)||!finite(o)||i<0||o<0)return null;
  if(i<=10&&(o-i>=50||(key==='dacha:dp3'&&r.flowVersion===1&&r.operation==='discharging'&&o-i>=30)))return '2';
@@ -80,7 +86,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  const mode=excluded?null:inferSupply(key,raw);
  const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12);
  const runStart=mode===null?null:same?p.runStart:at;
- const confirmed=mode!==null&&at-runStart>=(key==='home:po'?MIN:CONFIRM);
+ const confirmed=mode!==null&&at-runStart>=(key==='home:po'||key==='dacha:dp3'&&dp3AtDischargeLimit(raw)?MIN:CONFIRM);
  let days=prune(p.days,now);
  if(confirmed){
   const from=same&&p.confirmed?p.lastAt:runStart;
@@ -238,6 +244,15 @@ export function replayPowerOcean(prior,samples,now){
  }
  if(!changed&&loc.rawReplayVersion===14&&(loc.rawReplayAt??0)===completedAt)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:14,rawReplayAt:completedAt}}};
+}
+// Owner screenshot: disconnected from mains at 02:25 Kyiv on Dec 8.
+// One observed minute, not an assumed duration of the preceding outage.
+export function recoverDachaDec8Limit(prior,now){
+ const p=prior??emptyActual(),at=Date.parse('2026-12-08T00:25:00Z');
+ if(now<at+MIN||now-at>KEEP)return p;
+ const loc=p.locations.dacha??{},days=loc.days??{},key=dateKey(at),raw=days[key]??zero;
+ if((finite(p.generatorSince)&&at>=p.generatorSince)||/[235]/.test(raw[25]))return p;
+ return {...p,locations:{...p.locations,dacha:{...loc,days:{...days,[key]:raw.slice(0,25)+'5'+raw.slice(26)}}}};
 }
 export function generatorAction(prior,action,now){
  const p=prior??emptyActual(),loc=p.locations.dacha??{},since=p.generatorSince;

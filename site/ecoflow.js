@@ -131,6 +131,9 @@ function powerOceanFlow(r){
   return {state:mode(grid-home),watts:grid-home,inferred:true};
  return {state:'unknown',watts:null,inferred:false};
 }
+function dp3AtDischargeLimit(r){
+ return r?.estimated!==true&&Number.isFinite(r?.socPercent)&&r.socPercent>=0&&r.socPercent<=6&&r.inputW===0&&r.outputW===0;
+}
   function operationFromReading(key,value) {
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
@@ -182,6 +185,9 @@ function powerOceanFlow(r){
        (!(key==='home:po'&&Number.isFinite(value.batteryW))&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))))return null;
     const age=Date.now()-value.updatedMs;
     if(age< -60000||age>(value.source==='private-mqtt'&&status==='live'?240000:150000)||!['live','published'].includes(status))return null;
+    // Graph state denotes supply inference, not literal battery watts. A
+    // reserve-limited DP3 with no flow is an outage, while its card stays truthful.
+    if(key==='dacha:dp3'&&dp3AtDischargeLimit(value))return {state:'discharging',updatedMs:value.updatedMs,atDischargeLimit:true};
     const flow=operationFromReading(key,value);
     return {state:flow.state,updatedMs:value.updatedMs};
   };
