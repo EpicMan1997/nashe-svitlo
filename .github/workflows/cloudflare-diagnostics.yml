@@ -18,11 +18,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HAS_DEPLOY_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN != '' }}
         shell: bash
         run: |
           python3 - <<'PY'
           import json, os, re, time, urllib.request, urllib.error
 
+          print('CF_DEPLOY_TOKEN configured='+str(os.environ.get('HAS_DEPLOY_TOKEN')=='true'))
           token = os.environ.get('CLOUDFLARE_API_TOKEN', '').strip()
           account = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
           if not token or not re.fullmatch(r'[a-fA-F0-9]{32}', account):
@@ -291,6 +293,48 @@ jobs:
               events=obj.get('events') if isinstance(obj,dict) else None
               inspect(events)
               print('PO_EVENT '+label+' query='+st+' counts='+json.dumps(dict(counts),sort_keys=True))
+              if label=='fields' and st=='ok':
+                  # Report structure, presence of time evidence and direction counts,
+                  # never raw events, readings or personally identifying data.
+                  from datetime import datetime, timezone
+                  shapes=Counter(); modes=Counter(); timestamps=Counter(); enums=Counter()
+                  allowed_enum={'fresh','stale','missing','partial','complete','ok','invalid','conflict','unavailable','live','cached','unknown','accepted','rejected','expired'}
+                  def examine(v,depth=0):
+                      if depth>14:return
+                      if isinstance(v,dict):
+                          if any(k in v for k in ('gridW','homeW','batteryW','solarW')):
+                              keys=set(v)
+                              shapes['+'.join(sorted(keys & allowed_keys))]+=1
+                              for key in ('at','updatedAt','cachedUpdatedAt','ageSeconds'):
+                                  val=v.get(key)
+                                  if isinstance(val,str):
+                                      try:
+                                          dt=datetime.fromisoformat(val.replace('Z','+00:00'))
+                                          if dt.tzinfo:
+                                              age=(datetime.now(timezone.utc)-dt).total_seconds()
+                                              timestamps[key+('_le240' if 0<=age<=240 else '_older_or_future')]+=1
+                                      except ValueError: pass
+                                  elif type(val) in (int,float):timestamps[key+'_numeric']+=1
+                              g,h,s,b=(v.get(k) for k in ('gridW','homeW','solarW','batteryW'))
+                              if all(type(x) in (int,float) for x in (g,h,s)):
+                                  net=g+s-h
+                                  modes['charging' if net>2 else 'discharging' if net< -2 else 'holding']+=1
+                              for key in ('status','source','reason','fieldCacheStatus','stationStatus'):
+                                  val=v.get(key)
+                                  if isinstance(val,str) and val.lower() in allowed_enum:enums[key+'_'+val.lower()]+=1
+                                  if isinstance(val,dict):
+                                      for k,sub in val.items():
+                                          if k in allowed_keys and isinstance(sub,str) and sub.lower() in allowed_enum:enums[key+'_'+k+'_'+sub.lower()]+=1
+                          for x in v.values():examine(x,depth+1)
+                      elif isinstance(v,list):
+                          for x in v:examine(x,depth+1)
+                      elif isinstance(v,str) and len(v)<16000:
+                          start=v.find('{')
+                          if start>=0:
+                              try:examine(json.loads(v[start:]),depth+1)
+                              except (ValueError,TypeError):pass
+                  examine(events)
+                  print('PO_RECOVERY_SCHEMA '+json.dumps({'shapes':dict(shapes),'timestampEvidence':dict(timestamps),'flowCounts':dict(modes),'enums':dict(enums)},sort_keys=True))
           # Test read-only source access, without printing source or binding contents.
           try:
               req=urllib.request.Request(base+'/workers/scripts/nashe-svitlo-private/content/v2',headers={'Authorization':'Bearer '+token})
