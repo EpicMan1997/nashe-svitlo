@@ -946,6 +946,7 @@ test('PowerOcean short current gaps retain last known state and do not color lon
  assert.equal(tail(wall,{state:'charging',updatedMs:12*60000},22,0).length,0);
  const runs=merge([{mode:'1',a:0,b:10,gaps:0},{mode:'0',a:10,b:30,gaps:0}],result);
  assert.equal(runs.at(-1).a,16);assert.equal(runs.at(-1).mode,'0');
+ assert.equal(runs.length,2);assert.equal(runs[0].a,0);assert.equal(runs[0].b,16);assert.equal(runs[0].gaps,6);
  assert.equal(wall[10],'0');
 });
 
@@ -1032,12 +1033,17 @@ test('daily history totals match colored graph and keep estimate and observed st
  assert.equal(overlap.on,170);assert.equal(overlap.estimatedOff,30);
 });
 
-test('Dec 8 building reference overrides inaccurate green and disables speculative long green fill',()=>{
+test('Dec 8 building reference stays intact while bounded same-state gaps outside it can be estimated',()=>{
  const code=source.slice(source.indexOf('const HOME_DEC8_REFERENCE='),source.indexOf('function homeDec7Points('));
  const repair=vm.runInNewContext(code+';homeDec8ReferenceDays');
  const raw={'2026-12-08':'1'.repeat(1440)},now=Date.parse('2026-12-08T19:00:00Z');
  const fixed=repair(raw,now)['2026-12-08'];
  assert.equal(fixed.slice(258,380),'5'.repeat(122));assert.equal(fixed.slice(696,911),'5'.repeat(215));assert.equal(fixed[912],'1');
  const est=vm.runInNewContext(source.slice(source.indexOf('function homeHistoryEstimates('),source.indexOf('function homeTailEstimates('))+';homeHistoryEstimates');
- assert.equal(est([[0,10,'1'],[20,30,'1']],1440,'2026-12-08').length,0);
+ assert.equal(JSON.stringify(est([[0,10,'1'],[20,30,'1']],1440,'2026-12-08')),JSON.stringify([[10,20,'1']]));
+ assert.equal(est([[0,10,'1'],[46,60,'1']],1440,'2026-12-08').length,0);
+ assert.equal(est([[360,370,'1'],[378,500,'2']],1440,'2026-12-08').length,0);
+ assert.equal(est([[380,390,'1'],[400,410,'1']],1440,'2026-12-08').length,0);
+ assert.equal(JSON.stringify(est([[1031,1040,'1'],[1050,1070,'1']],1440,'2026-12-08')),JSON.stringify([[1040,1050,'1']]));
+ assert.equal(est([[1031,1040,'1'],[1056,1070,'1']],1440,'2026-12-08').length,0);
 });
