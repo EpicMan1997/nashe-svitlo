@@ -32,11 +32,14 @@ def put(main,modules):
     with opener.open(urllib.request.Request(root+'/content',data=b''.join(chunks),method='PUT',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=45) as r:
         if json.loads(r.read(1000000)).get('success') is not True:raise RuntimeError('upload failed')
 def replace_once(s,a,b):
-    if s.count(a)!=1:raise RuntimeError('anchor missing')
+    if s.count(a)!=1:
+        print('PO_AUDIT_ANCHOR '+('internal' if 'actual-tick' in a else 'edge')+' count='+str(s.count(a)))
+        raise RuntimeError('anchor missing')
     return s.replace(a,b,1)
 def main():
     name,original=download()
     typ,raw=original[name];source=raw.decode()
+    print('PO_AUDIT_MODULE count='+str(len(original))+' bytes='+str(len(raw))+' bundled='+str('function powerOceanFlow' in source))
     nonce=secrets.token_hex(32)
     # Internal-only route, protected at the public edge by a one-use random token.
     internal="""if(path==='/po-calibration-internal'){
@@ -107,5 +110,5 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as e:
-        print('PO_AUDIT_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))
+        print('PO_AUDIT_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ' '+str(e) if isinstance(e,RuntimeError) else ''))
         raise SystemExit(1)
