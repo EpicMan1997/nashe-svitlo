@@ -354,6 +354,24 @@ jobs:
               if isinstance(home,str) and len(home)==1440 and not set(home)-set('012345'):
                   print('PO_RECOVERY Dec7 points='+''.join(home[m] for m in (565,579,611,639,654)))
                   print('PO_HISTORY known='+str(sum(c in '1245' for c in home))+' unknown='+str(home.count('0')))
+              from datetime import timedelta
+              from zoneinfo import ZoneInfo
+              local=datetime.now(ZoneInfo('Europe/Kyiv'))
+              home_days=obj.get('locations',{}).get('home',{}).get('days',{})
+              for delta in range(4):
+                  day=local.date()-timedelta(days=delta)
+                  start=datetime.combine(day,datetime.min.time(),ZoneInfo('Europe/Kyiv')).astimezone(timezone.utc)
+                  stop=min(1440,int((local.astimezone(timezone.utc)-start).total_seconds()/60))
+                  wall=''
+                  for i in range(stop):
+                      t=start+timedelta(minutes=i)
+                      raw=home_days.get(t.date().isoformat(),'')
+                      wall+=raw[t.hour*60+t.minute] if len(raw)==1440 else '0'
+                  wall=wall.translate(str.maketrans('45','12'))
+                  runs=list(re.finditer(r'0+',wall))
+                  bounded=[(g.start(),g.end(),wall[g.start()-1]) for g in runs if g.start()>0 and g.end()<len(wall) and wall[g.start()-1]==wall[g.end()] and wall[g.end()] in '12']
+                  recover=[(a,b,m) for a,b,m in bounded if b-a<=(35 if day.isoformat()<'2026-12-08' or day.isoformat()=='2026-12-08' and b<=830 else 15)]
+                  print('PO_RETRO date='+day.isoformat()+' observed='+str(len(wall)-wall.count('0'))+' unknown='+str(wall.count('0'))+' estimated_green='+str(sum(b-a for a,b,m in recover if m=='1'))+' estimated_red='+str(sum(b-a for a,b,m in recover if m=='2'))+' max_bounded_gap='+str(max((b-a for a,b,m in bounded),default=0)))
               loc=obj.get('locations',{}).get('dacha',{})
               current=datetime.now(timezone.utc)
               current_day=current.date().isoformat()

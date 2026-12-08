@@ -1000,3 +1000,17 @@ test('emergency planned countdown stays color coded and compact without implying
  assert.equal(r.node('powerNow').dataset.powerState,'power-unknown');
  assert.equal(r.node('powerRemaining').hidden,true);
 });
+
+test('PowerOcean historical collector outage gaps are bounded same-state estimates, not measured minutes',()=>{
+ const code=source.slice(source.indexOf('function homeHistoryEstimates('),source.indexOf('function homeTailEstimates('));
+ const estimate=vm.runInNewContext(code+';homeHistoryEstimates');
+ const rows=[[5,20,'1'],[50,60,'1'],[80,90,'2'],[120,140,'2'],[180,190,'2']];
+ const expected=[[20,50,'1'],[90,120,'2']];
+ assert.equal(JSON.stringify(estimate(rows,200,'2026-12-08')),JSON.stringify(expected));
+ assert.equal(estimate(rows,200,'2026-12-09').length,0);
+ assert.equal(estimate([[780,800,'1'],[834,840,'1']],900,'2026-12-08').length,0);
+ assert.equal(estimate([[10,20,'1'],[40,50,'1']],35,'2026-12-08').length,0);
+ assert.equal(estimate([[10,20,'1'],[40,50,'1']],1440,'2026-12-07').length,1);
+ assert.equal(estimate([[10,20,'1'],[40,50,'2']],1440,'2026-12-07').length,0);
+ assert.equal(estimate([[10,20,'1']],1440,'2026-12-08').length,0);
+});
