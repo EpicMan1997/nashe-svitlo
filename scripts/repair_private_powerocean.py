@@ -122,7 +122,7 @@ def test(data):
 
 def health():
     url='https://nashe-svitlo-private.ssolovko.workers.dev/health'
-    with opener.open(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=15) as r:obj=json.loads(r.read(1000000))
+    with opener.open(urllib.request.Request(url,headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}),timeout=15) as r:obj=json.loads(r.read(1000000))
     # Only counts and age, no telemetry values.
     station=(obj.get('stationStatus') or {}).get('home:po') or {}
     fields=(obj.get('fieldCacheStatus') or {}).get('home:po') or {}
@@ -160,5 +160,5 @@ if __name__=='__main__':
     try: main()
     except Exception as exc:
         # No exception detail, response or source printed.
-        print('REPAIR_FAILED '+type(exc).__name__)
+        print('REPAIR_FAILED '+type(exc).__name__+(' http='+str(exc.code) if isinstance(exc,urllib.error.HTTPError) else ''))
         raise SystemExit(1)
