@@ -1,0 +1,22 @@
+name: PowerOcean calibration audit
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/powerocean_calibration_audit.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-powerocean-repair
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Compare retained samples to owner-confirmed building transitions
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/powerocean_calibration_audit.py
