@@ -37,7 +37,10 @@ jobs:
               lines=code.splitlines()
               # Restrict to specific logic gates and their immediate context.
               anchors=[i for i,line in enumerate(lines) if re.search(r'socConflict|cachedComplete|fieldCacheStatus|powerocean soc diagnostics|home:po',line,re.I)]
-              chosen=set(j for i in anchors for j in range(max(0,i-3),min(len(lines),i+4)))
+              chosen=set(range(245,306))
+              for i,line in enumerate(lines):
+                  if re.match(r'\s*(?:async )?function (safeFrame|lastKnownHistory|publicFrame|frameFromResult|collect|stabilizeFrame)\b',line):
+                      chosen.update(range(i,min(len(lines),i+25)))
               for i in sorted(chosen)[:150]:
                   line=lines[i].strip()
                   if not line or line.startswith(('//','/*','*')):continue
@@ -47,6 +50,6 @@ jobs:
                   line=re.sub(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""",literal,line)
                   line=re.sub(r'\b(?:[a-zA-Z0-9_-]{24,}|\d{7,})\b','[redacted]',line)
                   line=re.sub(r'//.*$','',line)
-                  if len(line)>360:line=line[:360]+' [truncated]'
+                  if len(line)>1500:line=line[:1500]+' [truncated]'
                   print('STRUCT '+str(i+1)+': '+line)
           PY
