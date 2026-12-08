@@ -1,0 +1,22 @@
+name: Repair private PowerOcean collector
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/repair_private_powerocean.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-powerocean-repair
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Test and deploy content-only repair
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/repair_private_powerocean.py
