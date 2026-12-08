@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -424,31 +424,28 @@ export class TelemetryGate {
       let next=updateActual(old,readings,now);
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
-      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],s.privateFrame?.lastKnown?.['home:po'],s.cachedPowerOcean]
-        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000&&powerOceanFlow(r).state!=='unknown')
-        .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
-      const po=candidates[0],at=Date.parse(po?.updatedAt??'');
+      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],
+        s.privateFrame?.lastKnown?.['home:po'],s.cachedPowerOcean]
+        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000&&powerOceanFlow(r).state!=='unknown');
       try{
-        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==14;
-        if(Number.isFinite(at)){
-          const day=new Date(at).toISOString().slice(0,10),key='po-raw-v1:'+day;
-          samples=await this.state.storage.get(key)??[];
-          const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
-          if(!samples.length||samples.at(-1)[0]<at){
-            samples.push([at,num(po.gridW??po.inputW),num(po.homeW??po.outputW),num(po.solarW),num(po.batteryW),num(po.socPercent)]);
-            samples=samples.slice(-1440);await this.state.storage.put(key,samples);
-            if(samples.length===1&&typeof this.state.storage.delete==='function')await this.state.storage.delete('po-raw-v1:'+new Date(at-9*86400000).toISOString().slice(0,10));
+        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==17;
+        const dayKeys=new Set([new Date(now).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
+        for(const day of dayKeys){
+          const key='po-raw-v1:'+day,existing=await this.state.storage.get(key)??[];
+          const merged=mergePowerOceanSamples(existing,candidates.filter(r=>new Date(r.updatedAt).toISOString().slice(0,10)===day),now);
+          if(JSON.stringify(existing)!==JSON.stringify(merged)){
+            await this.state.storage.put(key,merged);
+            if(!existing.length&&merged.length&&typeof this.state.storage.delete==='function')
+              await this.state.storage.delete('po-raw-v1:'+new Date(Date.parse(day+'T00:00:00Z')-9*86400000).toISOString().slice(0,10));
             replayNeeded=true;
           }
-          // The most recent point becomes a completed minute on a later tick.
-          if(samples.length&&samples.at(-1)[0]>(old.locations?.home?.rawReplayAt??0)&&Math.floor(samples.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
+          samples.push(...merged);
+          if(merged.length&&merged.at(-1)[0]>(old.locations?.home?.rawReplayAt??0)&&Math.floor(merged.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
         }
-        if(old.locations?.home?.rawReplayVersion!==14){
-          const seen=new Set(samples.map(r=>r[0]));
+        if(old.locations?.home?.rawReplayVersion!==17){
           for(let i=0;i<=8;i++){
             const day=new Date(now-i*86400000).toISOString().slice(0,10);
-            for(const row of await this.state.storage.get('po-raw-v1:'+day)??[])
-              if(!seen.has(row[0])){seen.add(row[0]);samples.push(row);}
+            if(!dayKeys.has(day))samples.push(...(await this.state.storage.get('po-raw-v1:'+day)??[]));
           }
         }
         if(replayNeeded)next=replayPowerOcean(next,samples,now);

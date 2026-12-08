@@ -294,10 +294,10 @@ jobs:
               inspect(events)
               print('PO_EVENT '+label+' query='+st+' counts='+json.dumps(dict(counts),sort_keys=True))
               if label=='fields' and st=='ok':
-                  # Report structure, presence of time evidence and direction counts,
+                  # Report structure and presence of time evidence only,
                   # never raw events, readings or personally identifying data.
                   from datetime import datetime, timezone
-                  shapes=Counter(); modes=Counter(); timestamps=Counter(); enums=Counter()
+                  shapes=Counter(); timestamps=Counter(); enums=Counter()
                   allowed_enum={'fresh','stale','missing','partial','complete','ok','invalid','conflict','unavailable','live','cached','unknown','accepted','rejected','expired'}
                   def examine(v,depth=0):
                       if depth>14:return
@@ -315,10 +315,6 @@ jobs:
                                               timestamps[key+('_le240' if 0<=age<=240 else '_older_or_future')]+=1
                                       except ValueError: pass
                                   elif type(val) in (int,float):timestamps[key+'_numeric']+=1
-                              g,h,s,b=(v.get(k) for k in ('gridW','homeW','solarW','batteryW'))
-                              if all(type(x) in (int,float) for x in (g,h,s)):
-                                  net=g+s-h
-                                  modes['charging' if net>2 else 'discharging' if net< -2 else 'holding']+=1
                               for key in ('status','source','reason','fieldCacheStatus','stationStatus'):
                                   val=v.get(key)
                                   if isinstance(val,str) and val.lower() in allowed_enum:enums[key+'_'+val.lower()]+=1
@@ -334,7 +330,7 @@ jobs:
                               try:examine(json.loads(v[start:]),depth+1)
                               except (ValueError,TypeError):pass
                   examine(events)
-                  print('PO_RECOVERY_SCHEMA '+json.dumps({'shapes':dict(shapes),'timestampEvidence':dict(timestamps),'flowCounts':dict(modes),'enums':dict(enums)},sort_keys=True))
+                  print('PO_RECOVERY_SCHEMA '+json.dumps({'shapes':dict(shapes),'timestampEvidence':dict(timestamps),'enums':dict(enums)},sort_keys=True))
           # Test read-only source access, without printing source or binding contents.
           try:
               req=urllib.request.Request(base+'/workers/scripts/nashe-svitlo-private/content/v2',headers={'Authorization':'Bearer '+token})

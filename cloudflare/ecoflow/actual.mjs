@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=16;
+export const SUPPLY_INFERENCE_VERSION=17;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -219,6 +219,23 @@ export function recoverHomeDec7Points(prior,now){
  if(fixed===raw)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:{...days,[key]:fixed}}}};
 }
+// Keep all distinct, timestamped power observations, including late partial
+// samples. A newer SOC-only entry must never discard an older power entry.
+// Never use a cache timestamp as a new measurement time.
+export function mergePowerOceanSamples(existing,candidates,now){
+ const rows=new Map();
+ for(const row of existing??[])if(Array.isArray(row)&&row.length===6&&Number.isFinite(row[0]))rows.set(row[0],row);
+ const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
+ for(const r of candidates??[]){
+  const at=Date.parse(r?.updatedAt??'');
+  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true||powerOceanFlow(r).state==='unknown')continue;
+  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),num(r.socPercent)];
+  const prev=rows.get(at);
+  // Equal timestamp: supplement absent fields, never substitute later values.
+  rows.set(at,prev?prev.map((x,i)=>x??row[i]):row);
+ }
+ return [...rows.values()].sort((a,b)=>a[0]-b[0]).slice(-1440);
+}
 export function replayPowerOcean(prior,samples,now){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days};
  let last=null,changed=false,completedAt=loc.rawReplayAt??0;
@@ -242,8 +259,8 @@ export function replayPowerOcean(prior,samples,now){
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
   last={at,mode};
  }
- if(!changed&&loc.rawReplayVersion===14&&(loc.rawReplayAt??0)===completedAt)return p;
- return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:14,rawReplayAt:completedAt}}};
+ if(!changed&&loc.rawReplayVersion===17&&(loc.rawReplayAt??0)===completedAt)return p;
+ return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:17,rawReplayAt:completedAt}}};
 }
 // Owner screenshot: disconnected from mains at 02:25 Kyiv on Dec 8.
 // One observed minute, not an assumed duration of the preceding outage.

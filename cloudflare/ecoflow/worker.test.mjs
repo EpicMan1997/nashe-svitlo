@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -841,4 +841,17 @@ test('DP3 stopped at discharge limit is red, not green holding',()=>{
  const fixed=recoverDachaDec8Limit(old,t+60000);
  assert.equal(fixed.locations.dacha.days['2026-12-08'].slice(24,27),'151');
  assert.equal(recoverDachaDec8Limit(fixed,t+120000),fixed);
+});
+
+test('PowerOcean history accepts out-of-order partial discharge samples without losing newer charging samples',()=>{
+ const t=Date.parse('2026-12-08T10:00:00Z'),day='2026-12-08',at=m=>new Date(t+m*60000).toISOString();
+ const old=[[t+8*60000,686,209,0,477,82]];
+ const candidates=[{updatedAt:at(4),gridW:0,homeW:331,solarW:0,batteryW:-331},
+  {updatedAt:at(6),gridW:0,homeW:331,solarW:0,batteryW:-331},
+  {updatedAt:at(9),socPercent:82},{updatedAt:at(10),batteryW:-300,estimated:true}];
+ const merged=mergePowerOceanSamples(old,candidates,t+11*60000);
+ assert.deepEqual(merged.map(r=>r[0]),[t+4*60000,t+6*60000,t+8*60000]);
+ const result=replayPowerOcean(emptyActual(),merged,t+11*60000);
+ assert.equal(result.locations.home.days[day].slice(604,609),'22201');
+ assert.deepEqual(mergePowerOceanSamples(merged,candidates,t+11*60000),merged);
 });
