@@ -53,3 +53,6 @@ jobs:
               print('::error::Published schedule unavailable or older than 45 minutes; independent emergency feed was already published.')
               raise SystemExit(1)
           PY
+      - name: Verify PowerOcean telemetry pipeline
+        if: always()
+        run: python scripts/check_powerocean_health.py

@@ -1,8 +1,5 @@
 name: Repair private PowerOcean collector
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/repair_private_powerocean.py']
   workflow_dispatch:
 permissions:
   contents: read
