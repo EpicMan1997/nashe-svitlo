@@ -1014,3 +1014,20 @@ test('PowerOcean historical collector outage gaps are bounded same-state estimat
  assert.equal(estimate([[10,20,'1'],[40,50,'2']],1440,'2026-12-07').length,0);
  assert.equal(estimate([[10,20,'1']],1440,'2026-12-08').length,0);
 });
+
+test('daily history totals match colored graph and keep estimate and observed statistics separate',()=>{
+ const code=source.slice(source.indexOf('function dailyHistorySummary('),source.indexOf('function renderHistoryGraph('));
+ const summarize=vm.runInNewContext(code+';dailyHistorySummary');
+ const actual={day_minutes:1440,off_starts:0,segments:[[0,60,'1'],[90,150,'1'],[180,240,'2'],[270,330,'2'],[400,450,'1'],[500,530,'2']]};
+ const estimates=[[60,90,'1'],[240,270,'2']];
+ const s=summarize(actual,estimates,[[180,330],[500,530]],true);
+ assert.equal(s.on,200);assert.equal(s.off,180);assert.equal(s.unknown,1060);
+ assert.equal(s.estimatedOn,30);assert.equal(s.estimatedOff,30);assert.equal(s.observedOn,170);assert.equal(s.observedOff,150);
+ assert.equal(s.starts,2);assert.equal(s.agreement,100);assert.equal(s.observedAgreement,100);
+ assert.equal(s.on+s.off+s.generator+s.unknown,1440);
+ assert.equal(summarize(null,[],[],false),null);
+ const partial=summarize({day_minutes:1440,off_starts:0,segments:[[0,30,'2']]},[],[],false);
+ assert.equal(partial.starts,0);assert.equal(partial.agreement,null);
+ const overlap=summarize(actual,[[0,90,'2']],[],true);
+ assert.equal(overlap.on,170);assert.equal(overlap.estimatedOff,30);
+});
