@@ -261,11 +261,13 @@ class EcoFlowPreviewContract(unittest.TestCase):
         self.assertIn(".eco-system-total > .eco-operation-discharging{color:#fecaca", CSS)
         self.assertNotIn(".eco-system-total span{color:var(--charge)", CSS)
 
-    def test_powerocean_wide_with_separate_energy_flow(self):
+    def test_powerocean_wide_with_shared_system_layout(self):
         self.assertIn("function powerOceanView(d)", JS)
         self.assertIn('class="eco-powerocean charge-', JS)
-        self.assertIn("eco-ocean-body", JS)
-        self.assertIn("eco-ocean-energy", JS)
+        self.assertIn("eco-ocean-unified", JS)
+        self.assertIn("portableCharge(d,d.capacityWh,true)", JS)
+        self.assertIn("charge+energyStats(d,d.capacityWh,d.pct)", JS)
+        self.assertIn("eco-ocean-stale-soc", JS)
         self.assertIn("d.batteryCount === 1", JS)
         self.assertIn(".eco-powerocean{", CSS)
         self.assertIn('grid-column:1/-1!important', CSS)

@@ -912,7 +912,7 @@ function dp3AtDischargeLimit(r){
     return '<article class="eco-powerocean charge-'+level(d.pct)+flowClass(d)+(liveMode&&!Number.isFinite(d.pct)&&!d.partialPowerOcean?' eco-api-unavailable':'')+
       ' eco-system eco-system-combined eco-ocean-unified" aria-label="PowerOcean, '+(stale?'останній заряд ': 'заряд ')+pctLabel(shown)+'">'+
       '<div class="eco-system-head"><div class="eco-system-title"><strong>PowerOcean</strong>'+purposeLabel(d)+
-      '<span class="eco-ocean-cap">Інвертор '+uk.format(d.inverterKw*1000)+' W</span></div>'+
+      '<span class="eco-ocean-cap">'+d.batteryCount+(d.batteryCount === 1?' акумулятор':' акумулятори')+' · інвертор '+uk.format(d.inverterKw * 1000) + ' W'+'</span></div>'+
       '<div class="eco-system-total"><strong>'+cap+'</strong>'+operationBadge(d)+'</div></div>'+
       charge+energyStats(d,d.capacityWh,d.pct)+
       (d.partialPowerOcean?'<div class="eco-api-note">Потужність актуальна · заряд '+(stale?'останній відомий':'невідомий')+'.</div>':availabilityNote(d))+
