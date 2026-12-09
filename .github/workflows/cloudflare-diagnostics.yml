@@ -329,6 +329,28 @@ jobs:
               inspect(events)
               print('PO_EVENT '+label+' query='+st+' counts='+json.dumps(dict(counts),sort_keys=True))
               if label=='fields' and st=='ok':
+                  # Only aggregate values under explicit power measurement keys.
+                  # Field-cache ages are not wattages, and must be excluded.
+                  groups=set();pairs=set();hits=0
+                  def observed_values(v,depth=0,age_context=False):
+                      global hits
+                      if depth>12:return
+                      if isinstance(v,dict):
+                          if not age_context and all(type(v.get(k)) in (int,float) for k in ('gridW','homeW','batteryW','solarW')):
+                              row=tuple(v[k] for k in ('gridW','homeW','batteryW','solarW'))
+                              groups.add(row);pairs.add(row[:2])
+                              if row[:2]==(652,179):hits+=1
+                          for k,x in v.items():observed_values(x,depth+1,age_context or k=='fieldCacheStatus')
+                      elif isinstance(v,list):
+                          for x in v:observed_values(x,depth+1,age_context)
+                      elif isinstance(v,str) and len(v)<16000:
+                          start=v.find('{')
+                          if start>=0:
+                              try:observed_values(json.loads(v[start:]),depth+1,age_context)
+                              except (TypeError,ValueError):pass
+                  observed_values(events)
+                  print('PO_POWER_VARIATION '+json.dumps({'distinct_vectors':len(groups),'distinct_pairs':len(pairs),'reported_pair_hits':hits},sort_keys=True))
+
                   # Report structure and presence of time evidence only,
                   # never raw events, readings or personally identifying data.
                   from datetime import datetime, timezone
@@ -371,6 +393,31 @@ jobs:
               req=urllib.request.Request(base+'/workers/scripts/nashe-svitlo-private/content/v2',headers={'Authorization':'Bearer '+token})
               with opener.open(req,timeout=15) as response:
                   print('PO_SOURCE_READ http_'+str(response.status))
+                  import email, email.policy
+                  typ=response.headers.get('Content-Type','')
+                  raw=response.read(3000000)
+                  message=email.message_from_bytes(('Content-Type: '+typ+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=email.policy.default)
+                  parts=list(message.iter_parts()) if message.is_multipart() else [message]
+                  for part in parts:
+                      code=(part.get_payload(decode=True) or b'').decode('utf-8',errors='replace')
+                      if 'function stabilizeFrame' not in code:continue
+                      # Static evidence only. No source or private literal values in logs.
+                      patterns={'retained_packet_handling':r'\bretain(?:ed)?\b',
+                                'mqtt_publish_header':r'\b(?:packet|pkt|p)\.(?:header|flags|type)\b',
+                                'device_timestamp_fields':r'\b(?:deviceTimestamp|timestamp|timeStamp|msgTime|sendTime|sampleTime)\b',
+                                'received_time_fields':r'\breceivedAt\b',
+                                'field_cache_timestamp':r'keep\(k,f\.value,f\.at\)',
+                                'sample_pair_literal':r'(?<![0-9])(?:652|179)(?![0-9])'}
+                      print('PO_SOURCE_TIMING '+json.dumps({k:len(re.findall(v,code,re.I)) for k,v in patterns.items()},sort_keys=True))
+                      # Return counts of known identifiers associated with power field assignments,
+                      # distinguishing receipt-time and device-time candidates.
+                      counts=Counter()
+                      for line in code.splitlines():
+                          if not re.search(r'gridW|homeW|batteryW|solarW|receivedAt|socSamples',line):continue
+                          if re.search(r'receivedAt|Date\.now\(|new Date\(\)',line):counts['receipt_time_lines']+=1
+                          if re.search(r'deviceTimestamp|timeStamp|msgTime|sendTime|sampleTime',line,re.I):counts['device_time_lines']+=1
+                          if re.search(r'\bretain(?:ed)?\b',line,re.I):counts['retained_lines']+=1
+                      print('PO_SOURCE_CLOCKS '+json.dumps(dict(counts),sort_keys=True))
           except urllib.error.HTTPError as exc:print('PO_SOURCE_READ http_'+str(exc.code))
           except Exception:print('PO_SOURCE_READ unavailable')
           # Verify the current published frontend, not only repository contents.
