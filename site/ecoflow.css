@@ -2739,3 +2739,9 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 /* v150: measured endpoints, with a vertical tick and a clean label gap. */
 .graph-with-actual .fact-boundary.boundary-linked::before{content:'';position:absolute;left:50%;top:-3px;width:var(--boundary-leader-length,0px);height:1px;background:currentColor;opacity:.7;transform-origin:0 0;transform:rotate(var(--boundary-leader-angle,0rad));pointer-events:none}
 .graph-with-actual .fact-boundary.boundary-linked::after{content:'';position:absolute;left:calc(50% + var(--boundary-leader-x,0px));top:calc(var(--boundary-tick-top,0px) - 6px);width:1px;height:3px;background:currentColor;opacity:.7;pointer-events:none}
+
+/* PowerOcean uses the same compact system layout as DP3. */
+#ecoflow #eco-tab-ecoflow .eco-ocean-unified .eco-system-title .eco-ocean-cap{display:block;font-size:11px;color:#a8bfd4;margin-top:3px}
+#ecoflow #eco-tab-ecoflow .eco-ocean-stale-soc .eco-system-combined-percent{color:#fde68a}
+#ecoflow #eco-tab-ecoflow .eco-ocean-stale-soc .eco-charge-track i{background:#b9a56b;animation:none}
+#ecoflow #eco-tab-ecoflow .eco-ocean-soc-age{display:block;color:#d7c69a;font-size:11px;margin-top:4px}

@@ -898,20 +898,24 @@ function dp3AtDischargeLimit(r){
       '<div class="eco-cached-time">Немає свіжих даних. Прогнози призупинено до відновлення зв’язку.</div></article>';
   }
   function powerOceanView(d) {
-    const cap = niceWh(d.capacityWh);
-    return '<article class="eco-powerocean charge-' + level(d.pct) + flowClass(d) + (liveMode && !Number.isFinite(d.pct)&&!d.partialPowerOcean ? ' eco-api-unavailable' : '') + '" aria-label="PowerOcean, домашня система, заряд ' + pctLabel(d.pct) + '">' +
-      '<div class="eco-ocean-top"><div><span class="eco-ocean-overline">Домашня енергосистема</span>' +
-      '<h3>PowerOcean</h3>' + purposeLabel(d) + '<span class="eco-ocean-cap">' + d.batteryCount + (d.batteryCount === 1 ? ' акумулятор' : ' акумулятори') + ' · ' + cap + ' · інвертор ' + uk.format(d.inverterKw * 1000) + ' W' +
-      '</span></div>' + operationBadge(d) + '</div>' +
-      '<div class="eco-ocean-body"><div class="eco-ocean-battery"><span class="eco-ocean-label">Акумулятор</span>' +
-      (d.partialPowerOcean&&Number.isFinite(d.lastPowerOceanSoc?.socPercent)?'<small>Останній заряд: '+pctLabel(d.lastPowerOceanSoc.socPercent)+' · '+textEscape(cachedPowerOceanTime(d.lastPowerOceanSoc.updatedMs))+'</small>':'')+
-      '<div class="eco-battery">' + chargeLabel(d,'eco-battery-percent') + '</div>' +
-      chargeTrack(d.pct, d.name, d) + '<span>' + cap + '</span><small class="eco-remaining-energy">Залишок: ' + remainingEnergy(d.capacityWh,d.pct,d) + '</small></div>' +
-      '<div class="eco-ocean-energy"><div><span>Мережа / заряд</span>' + powerReading(d,'in') + '</div>' +
-      '<div class="eco-ocean-flow" aria-hidden="true">→</div><div><span>Будинок</span>' +
-      powerReading(d,'out') + '</div></div></div>' +
-      '<div class="eco-ocean-autonomy eco-ocean-autonomy-split">' + autonomyCards(d,d.capacityWh,d.pct) + '</div>' +
-      (d.partialPowerOcean?'<div class="eco-api-note">Потужність актуальна. Заряд батареї оновлюється окремо; прогноз призупинено.</div>':availabilityNote(d)) +
+    const cap=niceWh(d.capacityWh),last=d.lastPowerOceanSoc;
+    const stale=d.partialPowerOcean&&Number.isFinite(last?.socPercent);
+    const shown=stale?last.socPercent:d.pct;
+    // Reuse the portable system layout. A cached SOC is display-only: it
+    // never enters forecasts, aggregate live charge or numeric animations.
+    const charge=stale?
+      '<div class="eco-system-combined-charge eco-portable-charge eco-ocean-stale-soc"><div class="eco-system-combined-heading"><span>Останній заряд</span><strong class="eco-system-combined-percent">'+pctLabel(shown)+'</strong></div>'+
+      chargeTrack(shown,d.name+' (останній вимір)',{operation:'unknown'})+
+      '<small class="eco-remaining-energy">Залишок: '+niceWh(Math.round(d.capacityWh*shown/100))+' із '+cap+'</small>'+
+      '<small class="eco-ocean-soc-age">Вимір: '+textEscape(cachedPowerOceanTime(last.updatedMs))+'</small></div>':
+      portableCharge(d,d.capacityWh,true);
+    return '<article class="eco-powerocean charge-'+level(d.pct)+flowClass(d)+(liveMode&&!Number.isFinite(d.pct)&&!d.partialPowerOcean?' eco-api-unavailable':'')+
+      ' eco-system eco-system-combined eco-ocean-unified" aria-label="PowerOcean, '+(stale?'останній заряд ': 'заряд ')+pctLabel(shown)+'">'+
+      '<div class="eco-system-head"><div class="eco-system-title"><strong>PowerOcean</strong>'+purposeLabel(d)+
+      '<span class="eco-ocean-cap">Інвертор '+uk.format(d.inverterKw*1000)+' W</span></div>'+
+      '<div class="eco-system-total"><strong>'+cap+'</strong>'+operationBadge(d)+'</div></div>'+
+      charge+energyStats(d,d.capacityWh,d.pct)+
+      (d.partialPowerOcean?'<div class="eco-api-note">Потужність актуальна · заряд '+(stale?'останній відомий':'невідомий')+'.</div>':availabilityNote(d))+
       '</article>';
   }
 

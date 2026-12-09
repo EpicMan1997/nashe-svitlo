@@ -1079,6 +1079,12 @@ test('PowerOcean fresh power without SOC renders a colored card and graph withou
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
  assert.match(m.get('eco-devices').innerHTML,/Потужність актуальна/);
+ assert.match(m.get('eco-devices').innerHTML,/eco-ocean-stale-soc/);
+ assert.match(m.get('eco-devices').innerHTML,/eco-system-combined-percent">83%/);
+ assert.match(m.get('eco-devices').innerHTML,/width:83%/);
+ assert.match(m.get('eco-devices').innerHTML,/Залишок: [\s\S]*4[\s\u00a0\u202f]150/);
+ assert.match(m.get('eco-devices').innerHTML,/Вимір:/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/data-eco-soc="83"/);
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/eco-charge-forecast/);
  assert.equal(m.window.NasheSvitloActualFlow(key).state,'charging');
 });
