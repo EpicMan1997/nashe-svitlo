@@ -915,7 +915,7 @@ function dp3AtDischargeLimit(r){
       '<span class="eco-ocean-cap">'+d.batteryCount+(d.batteryCount === 1?' акумулятор':' акумулятори')+' · інвертор '+uk.format(d.inverterKw * 1000) + ' W'+'</span></div>'+
       '<div class="eco-system-total"><strong>'+cap+'</strong>'+operationBadge(d)+'</div></div>'+
       charge+energyStats(d,d.capacityWh,d.pct)+
-      (d.partialPowerOcean?'<div class="eco-api-note">Потужність актуальна · заряд '+(stale?'останній відомий':'невідомий')+'.</div>':availabilityNote(d))+
+      (d.partialPowerOcean?'':availabilityNote(d))+
       '</article>';
   }
 

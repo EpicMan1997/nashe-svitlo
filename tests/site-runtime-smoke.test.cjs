@@ -1078,7 +1078,7 @@ test('PowerOcean fresh power without SOC renders a colored card and graph withou
  const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',cachedPowerOcean:()=>({socPercent:83,updatedMs:now-300000}),subscribe(){},start(){}});
  m.events['svitlo:location-change']({detail:{id:'home'}});
  assert.match(m.get('eco-devices').innerHTML,/flow-charging/);
- assert.match(m.get('eco-devices').innerHTML,/Потужність актуальна/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/Потужність актуальна|eco-api-note/);
  assert.match(m.get('eco-devices').innerHTML,/eco-ocean-stale-soc/);
  assert.match(m.get('eco-devices').innerHTML,/eco-system-combined-percent">83%/);
  assert.match(m.get('eco-devices').innerHTML,/width:83%/);

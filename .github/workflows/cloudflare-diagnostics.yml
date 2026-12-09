@@ -222,6 +222,7 @@ jobs:
                       for k in ('powerOceanRawFields','powerOceanLastKnownFields'):
                           fields=h.get(k)
                           if isinstance(fields,list): print('PO_RAW '+k+'='+','.join(sorted(set(fields)&allowed)))
+                  print('PO_CACHE_BACKEND '+worker+' '+str(h.get('cacheBackend') if h.get('cacheBackend') in ('sqlite-do','legacy-kv','empty') else 'not_reported'))
                   for name in ('emittedAt','powerOceanCachedAt'):
                       from datetime import datetime, timezone
                       try:
@@ -256,6 +257,16 @@ jobs:
               net=i+s-o if all(num(v) for v in (i,o,s)) else None
               sign=lambda v:'charging' if v>2 else 'discharging' if v< -2 else 'holding'
               print('PO_FLOW operation='+str(po.get('operation') if po.get('operation') in ('charging','discharging','holding','unknown') else 'missing')+' balance='+str(sign(net) if net is not None else 'unknown')+' battery='+str(sign(b) if num(b) else 'unknown'))
+              # Compare with the two owner screenshots without logging private watts or SOC.
+              cached=frame.get('cachedPowerOcean') or {}
+              soc=po.get('socPercent')
+              print('PO_SCREEN_CHECK '+json.dumps({'matches_reported_pair':i==652 and o==179,
+                  'live_soc_present':num(soc),'live_soc_near_full':num(soc) and soc>=99,
+                  'cached_soc_near_full':num(cached.get('socPercent')) and cached['socPercent']>=99,
+                  'net_charge_350_650':net is not None and 350<=net<=650,
+                  'battery_charge_350_650':num(b) and 350<=b<=650,
+                  'soc_age_s':age_of(po.get('socUpdatedAt')),'cached_soc_age_s':age_of(cached.get('updatedAt')),
+                  'power_age_s':age_of(po.get('updatedAt'))},sort_keys=True))
               dp=devices.get('dacha:dp3') or {}
               i,o,soc=dp.get('inputW'),dp.get('outputW'),dp.get('socPercent')
               op=dp.get('operation')
