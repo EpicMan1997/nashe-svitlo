@@ -51,7 +51,7 @@ function makePayload(today) {
 }
 function runDashboard(customizePayload,fixedDate) {
   const Clock=fixedDate?class extends Date{constructor(...args){super(...(args.length?args:[fixedDate]));}static now(){return Date.parse(fixedDate);}}:Date;
-  const nodes=new Map(),docEvents={},windowEvents={},storage=new Map(),tabs=[],siteViews=[],locations=[],timers=[];
+  const nodes=new Map(),docEvents={},documentListeners={},windowEvents={},storage=new Map(),tabs=[],siteViews=[],locations=[],timers=[];
   const node=id=>{if(!nodes.has(id))nodes.set(id,new NodeStub(id));return nodes.get(id);};
   ['today','tomorrow'].forEach(tab=>{const e=new NodeStub('tab-'+tab);e.dataset.tab=tab;tabs.push(e);});
   ['schedule','statistics'].forEach(view=>{const e=new NodeStub('view-'+view);e.dataset.siteView=view;siteViews.push(e);});
@@ -66,7 +66,7 @@ function runDashboard(customizePayload,fixedDate) {
   node('marker').querySelector=()=>null;
   const document={
     getElementById:node,body:node('body'),documentElement:node('documentElement'),
-    addEventListener:(k,fn)=>{docEvents[k]=fn;},
+    addEventListener:(k,fn)=>{docEvents[k]=fn;(documentListeners[k]??=[]).push(fn);},
     querySelector:sel=>{
       if(sel==='[data-tab="tomorrow"]')return tabs[1];
       if(sel==='#display .graph')return null;
@@ -105,7 +105,7 @@ function runDashboard(customizePayload,fixedDate) {
   const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testRenderActualSchedule=renderActualSchedule;window.__testUpdateCurrentPower=updateCurrentPower;window.__testHistoryChangeDetails=historyChangeDetails;window.__testChangeComparison=changeComparison;})();');
   assert.notEqual(instrumented,source,'Expected dashboard closure for test hook');
   vm.runInNewContext(instrumented,context);
-  return {node,tabs,siteViews,locations,payload,events,context,windowEvents,timers,document};
+  return {node,tabs,siteViews,locations,payload,events,context,windowEvents,timers,document,documentListeners};
 }
 
 test('dashboard initializes, shows loaded schedules and an emergency beside the graph',async()=>{
@@ -1046,4 +1046,30 @@ test('Dec 8 building reference stays intact while bounded same-state gaps outsid
  assert.equal(est([[380,390,'1'],[400,410,'1']],1440,'2026-12-08').length,0);
  assert.equal(JSON.stringify(est([[1031,1040,'1'],[1050,1070,'1']],1440,'2026-12-08')),JSON.stringify([[1040,1050,'1']]));
  assert.equal(est([[1031,1040,'1'],[1056,1070,'1']],1440,'2026-12-08').length,0);
+});
+
+test('generator accounting opens and stays open inside location-tagged EcoFlow root; start and stop are authenticated',async()=>{
+ const r=runDashboard();await new Promise(setImmediate);
+ let since=null;const calls=[];
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:since,locations:{}}),generatorAccounting:async(action,token)=>{calls.push({action:action.action,token});since=action.action==='start'?Date.now():null;}};
+ const toggle=r.node('actualGenToggle'),auth=r.node('actualGenAuth'),key=r.node('actualAdminKey');
+ r.context.window.__testRenderActualSchedule();
+ assert.equal(toggle.disabled,false);
+ toggle.events.click();
+ // Simulate bubbling inside an ancestor with data-location, not a navigation button.
+ const cancelHandler=r.documentListeners.click.find(fn=>fn.toString().includes('clearActualGenerator'));
+ assert.ok(cancelHandler);
+ cancelHandler({target:{closest:sel=>sel.includes('button[data-location]')?null:r.node('ecoflow')}});
+ assert.equal(auth.hidden,false);assert.equal(toggle.getAttribute('aria-expanded'),'true');
+ key.value='wrong';await r.node('actualGenConfirm').events.click();assert.equal(calls.length,0);assert.equal(auth.hidden,false);
+ key.value='a'.repeat(64);await r.node('actualGenConfirm').events.click();
+ assert.equal(calls.length,1);assert.equal(calls[0].action,'start');assert.equal(key.value,'');assert.equal(auth.hidden,true);assert.match(toggle.textContent,/вимкнення/);
+ toggle.events.click();assert.equal(auth.hidden,false);
+ key.value='a'.repeat(64);await r.node('actualGenConfirm').events.click();
+ assert.equal(calls[1].action,'stop');assert.match(toggle.textContent,/запуск/);
+ toggle.events.click();key.value='secret';
+ r.document.visibilityState='hidden';
+ r.documentListeners.visibilitychange.find(fn=>fn.toString().includes('actualAdminKey'))();
+ assert.equal(key.value,'');assert.equal(auth.hidden,false);
+ cancelHandler({target:{closest:()=>r.locations[0]}});assert.equal(auth.hidden,true);
 });

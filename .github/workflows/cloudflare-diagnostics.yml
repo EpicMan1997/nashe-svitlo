@@ -140,6 +140,7 @@ jobs:
               required = {'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'PRIVATE_MQTT_TOKEN',
                           'TELEMETRY'} if worker == 'nashe-svitlo-ecoflow' else {'TELEMETRY_KV'}
               print(f'CF_AUDIT worker={worker} settings={st} expected_bindings_present={required.issubset(names)}')
+              if worker=='nashe-svitlo-ecoflow':print('GENERATOR_ADMIN_BINDING '+str('ACTUAL_ADMIN_TOKEN' in names))
           # Diagnose Telegram decisions without exposing event text, payloads,
           # identifiers, timestamps or telemetry. Only finite enum counts.
           from collections import Counter
