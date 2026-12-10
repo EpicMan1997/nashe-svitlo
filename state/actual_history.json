@@ -856,12 +856,12 @@
         "generator": 0,
         "off": 620,
         "off_starts": 3,
-        "on": 782,
+        "on": 784,
         "on_starts": 3,
         "plan": {
-          "covered": 1402,
+          "covered": 1404,
           "covered_off": 442,
-          "matched": 1172,
+          "matched": 1174,
           "total": 450
         },
         "recovered": 0,
@@ -908,11 +908,11 @@
           ],
           [
             1271,
-            1438,
+            1440,
             "1"
           ]
         ],
-        "unknown": 38
+        "unknown": 36
       }
     },
     "home": {
@@ -1627,11 +1627,11 @@
         "generator": 0,
         "off": 51,
         "off_starts": 0,
-        "on": 1387,
+        "on": 1388,
         "on_starts": 1,
         "plan": {
-          "covered": 1438,
-          "covered_off": 748,
+          "covered": 1439,
+          "covered_off": 749,
           "matched": 741,
           "total": 750
         },
@@ -1644,11 +1644,11 @@
           ],
           [
             52,
-            1439,
+            1440,
             "1"
           ]
         ],
-        "unknown": 2
+        "unknown": 1
       }
     },
     "solovky": {
@@ -2422,11 +2422,11 @@
         "generator": 0,
         "off": 0,
         "off_starts": 0,
-        "on": 293,
+        "on": 295,
         "on_starts": 0,
         "plan": {
-          "covered": 293,
-          "covered_off": 127,
+          "covered": 295,
+          "covered_off": 129,
           "matched": 166,
           "total": 750
         },
@@ -2606,9 +2606,14 @@
             1428,
             1433,
             "1"
+          ],
+          [
+            1438,
+            1440,
+            "1"
           ]
         ],
-        "unknown": 1147
+        "unknown": 1145
       }
     }
   },
