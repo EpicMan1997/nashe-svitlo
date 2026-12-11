@@ -1,8 +1,5 @@
 name: Inspect Dec 11 PowerOcean samples
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/inspect_po_dec11.py']
   workflow_dispatch:
 permissions:
   contents: read
