@@ -98,9 +98,16 @@ def main():
     """.replace('TOKEN',json.dumps(nonce))
     for pos,addition in sorted([(a.end(),internal),(b.end(),outer)],reverse=True):source=source[:pos]+addition+source[pos:]
     with tempfile.TemporaryDirectory() as tmp:
-        path=Path(tmp)/'worker.mjs';path.write_text(source)
-        check=subprocess.run(['node','--check',str(path)],capture_output=True)
-        if check.returncode:raise RuntimeError('patched_syntax_invalid')
+        path=Path(tmp)/'worker.mjs'
+        for label,code in [('original',raw.decode()),('patched',source)]:
+            path.write_text(code)
+            check=subprocess.run(['node','--check',str(path)],capture_output=True)
+            if check.returncode:
+                err=check.stderr.decode(errors='replace')
+                line=re.search(r'worker\.mjs:(\d+)',err)
+                kind=next((k for k in ('Unexpected token','Unexpected identifier','Unexpected end','Identifier','Cannot use import','Missing initializer','Invalid or unexpected token') if k in err),'other')
+                print('DEC11_SYNTAX '+label+' line='+(line.group(1) if line else 'unknown')+' kind='+kind)
+                raise RuntimeError(label+'_syntax_invalid')
     patched={**original,name:(typ,source.encode())}
     if fingerprint(download()[1])!=fingerprint(original):raise RuntimeError('concurrent_change')
     # The production bundle is self-contained; source-map parts are not executable modules.
