@@ -768,6 +768,24 @@ test('crowded evening boundary labels are balanced around their real positions',
  assert.ok(edge[2]+22<=1000);
  assert.ok(edge[1]-edge[0]>=49);
 });
+test('Home Fact fills elapsed gaps green and rounds only observed outages',()=>{
+ const code=source.slice(source.indexOf('function homeFactRuns('),source.indexOf('function groupActualBoundaries('));
+ const paint=vm.runInNewContext('function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}\n'+code+';homeFactRuns');
+ const wall=Array(1440).fill('0');
+ wall.fill('1',15,360);wall.fill('5',368,536);wall[536]='4';wall.fill('1',555,630);wall.fill('1',645,820);
+ const original=wall.join('');
+ const runs=paint(wall,825);
+ assert.equal(JSON.stringify(runs.map(r=>[r.a,r.b,r.mode])),JSON.stringify([[0,375,'1'],[375,540,'2'],[540,825,'1'],[825,1440,'0']]));
+ assert.equal(wall.join(''),original);
+ assert.ok(runs[0].gaps>0&&runs[2].gaps>0);
+ const empty=paint(Array(1440).fill('0'),825);
+ assert.equal(JSON.stringify(empty.map(r=>[r.a,r.b,r.mode])),JSON.stringify([[0,825,'1'],[825,1440,'0']]));
+ const live=Array(1440).fill('0');live.fill('2',608,625);
+ assert.equal(JSON.stringify(paint(live,625).map(r=>[r.a,r.b,r.mode])),JSON.stringify([[0,615,'1'],[615,625,'2'],[625,1440,'0']]));
+ const brief=Array(1440).fill('1');brief.fill('2',601,603);
+ assert.equal(paint(brief,825).filter(r=>r.mode==='2').length,0);
+});
+
 test('actual time buckets deduplicate without losing real transitions',()=>{
  const code=source.slice(source.indexOf('function groupActualBoundaries('),source.indexOf('function renderActualSchedule('));
  const group=vm.runInNewContext(code+';groupActualBoundaries');
