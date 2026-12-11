@@ -8,6 +8,11 @@ on:
       - '.github/workflows/deploy-supply-inference.yml'
       - 'scripts/deploy_po_evidence.py'
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Check active gateway without uploading code
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -19,12 +24,39 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
       - name: Run gateway tests
         run: |
           node --test cloudflare/ecoflow/worker.test.mjs
           python3 -m unittest discover -s tests -p test_gateway_deployment.py -v
-      - name: Deploy tested gateway and verify live health
+      - name: Determine whether gateway source changed
+        id: mode
+        env:
+          BEFORE: ${{ github.event.before }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$VERIFY_ONLY" = true ]; then echo "verify_only=true" >> "$GITHUB_OUTPUT"; else echo "verify_only=false" >> "$GITHUB_OUTPUT"; fi
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            echo "verify_only=false" >> "$GITHUB_OUTPUT"
+          else
+            if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then git fetch --no-tags --depth=1 origin "$BEFORE"; fi
+            if git diff --quiet "$BEFORE" HEAD -- cloudflare/ecoflow/actual.mjs cloudflare/ecoflow/worker.mjs; then
+              echo "verify_only=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "verify_only=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Deploy or verify live gateway
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: python3 scripts/deploy_po_evidence.py
+          VERIFY_ONLY: ${{ steps.mode.outputs.verify_only }}
+        run: |
+          if [ "$VERIFY_ONLY" = true ]; then
+            python3 scripts/deploy_po_evidence.py --verify-only
+          else
+            python3 scripts/deploy_po_evidence.py
+          fi

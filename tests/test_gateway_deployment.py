@@ -41,6 +41,27 @@ class GatewayDeploymentTests(unittest.TestCase):
                 "code_update_strategy": {"mode": "immediate"},
             })
 
+    def test_read_only_verification_does_not_upload_or_activate(self):
+        with patch.object(deploy, "health", return_value={"version": 21, "status": "ok", "healthy": True, "devices": 8}), \
+             patch.object(deploy, "active_version", return_value=FIRST), \
+             patch.object(deploy, "latest_version", return_value=FIRST), \
+             patch.object(deploy, "bindings", return_value=[("TELEMETRY", "durable_object_namespace")]), \
+             patch.object(deploy, "schedules", return_value=["* * * * *"]), \
+             patch.object(deploy, "put") as put, patch.object(deploy, "activate") as activate:
+            deploy.verify_current(21)
+            put.assert_not_called()
+            activate.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "live_gateway_version_or_health_mismatch"):
+                deploy.verify_current(22)
+
+    def test_upload_verification_waits_for_content_consistency(self):
+        original={"worker.mjs": ("application/javascript+module", b"old")}
+        updated={"worker.mjs": ("application/javascript+module", b"new")}
+        with patch.object(deploy, "latest_version", side_effect=[FIRST, SECOND, SECOND]), \
+             patch.object(deploy, "download", side_effect=[("worker.mjs", original), ("worker.mjs", updated)]), \
+             patch.object(deploy.time, "sleep"):
+            self.assertEqual(deploy.await_uploaded_content(FIRST, updated, 3), SECOND)
+
     def test_invalid_version_never_activates(self):
         with patch.object(deploy, "api") as api:
             with self.assertRaisesRegex(RuntimeError, "invalid_version_identifier"):

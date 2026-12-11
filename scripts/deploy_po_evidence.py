@@ -2,7 +2,7 @@
 cron and Durable Object storage. Roll back on code/health regression.
 No source, credentials, raw telemetry or private binding values in logs.
 """
-import json, re, subprocess, tempfile, time, urllib.request, urllib.error, uuid
+import argparse, json, re, subprocess, tempfile, time, urllib.request, urllib.error, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from inspect_po_dec11 import download, fingerprint, put, opener, root, headers, host
@@ -21,7 +21,8 @@ def api(path, payload=None):
 def health():
     req=urllib.request.Request(host+'/health?verify='+str(time.time_ns()),headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
     with opener.open(req,timeout=15) as r:obj=json.loads(r.read(1000000))
-    return {'version':obj.get('actualSupplyVersion'),'healthy':obj.get('status') in ('ok','degraded'),'devices':obj.get('devices') if type(obj.get('devices')) is int else None}
+    status=obj.get('status')
+    return {'version':obj.get('actualSupplyVersion'),'status':status if status in ('ok','degraded','unavailable') else 'unknown','healthy':status in ('ok','degraded'),'devices':obj.get('devices') if type(obj.get('devices')) is int else None}
 
 def actual():
     req=urllib.request.Request(host+'/actual',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
@@ -69,12 +70,41 @@ def activate(version):
         'code_update_strategy':{'mode':'immediate'},
     })
 
-def main():
+def verify_current(target):
+    result=health()
+    current=active_version()
+    latest=latest_version()
+    if not result['healthy'] or result['version']!=target or not result.get('devices'):
+        raise RuntimeError('live_gateway_version_or_health_mismatch')
+    if not any(n=='TELEMETRY' for n,t in bindings()) or not schedules():
+        raise RuntimeError('missing_gateway_binding_or_cron')
+    print('GATEWAY_RUNTIME_VERIFIED '+json.dumps({**result,'latest_is_active':current==latest}))
+    # This is intentionally a health/version check, not a source upload or
+    # a claim of byte-for-byte identity with a separately bundled release.
+
+def await_uploaded_content(original_latest, updated, attempts=12):
+    candidate=None
+    for attempt in range(attempts):
+        uploaded=latest_version()
+        if uploaded!=original_latest:
+            if candidate is not None and candidate!=uploaded:
+                raise RuntimeError('concurrent_uploaded_version')
+            candidate=uploaded
+            if fingerprint(executable(download()[1]))==fingerprint(updated):
+                return candidate
+        if attempt+1<attempts:
+            time.sleep(3)
+    raise RuntimeError('uploaded_content_not_verified')
+
+def main(verify_only=False):
     actual_source=Path('cloudflare/ecoflow/actual.mjs').read_text()
     worker_source=Path('cloudflare/ecoflow/worker.mjs').read_text()
     version=re.search(r'SUPPLY_INFERENCE_VERSION=(\d+);',actual_source)
     target=int(version.group(1)) if version else 0
     if target not in (19,20,21) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
+    if verify_only:
+        verify_current(target)
+        return
     # Single import, no dependencies; keep identical module exports to deployed bundle.
     worker,n=re.subn(r"^import [^\n]+ from './actual\.mjs';\n",'',worker_source,count=1)
     if n!=1 or re.search(r'^import\b',worker,re.M):raise RuntimeError('unexpected module imports')
@@ -102,14 +132,7 @@ def main():
     try:
         if not same_content:
             put(name,updated)
-            for _ in range(8):
-                uploaded=latest_version()
-                if uploaded!=original_latest:
-                    candidate=uploaded
-                    break
-                time.sleep(2)
-            if candidate is None:
-                raise RuntimeError('uploaded_version_not_visible')
+            candidate=await_uploaded_content(original_latest,updated)
         if fingerprint(executable(download()[1]))!=fingerprint(updated) or latest_version()!=candidate:
             raise RuntimeError('content_not_verified')
         if bindings()!=before_bindings:raise RuntimeError('binding_changed')
@@ -154,7 +177,10 @@ def main():
         raise
 
 if __name__=='__main__':
-    try:main()
+    parser=argparse.ArgumentParser(description='Deploy or verify the production EcoFlow gateway')
+    parser.add_argument('--verify-only',action='store_true',help='Check the active runtime without uploading code')
+    args=parser.parse_args()
+    try:main(args.verify_only)
     except Exception as e:
         print('PO_DEPLOY_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ' reason='+str(e) if isinstance(e,RuntimeError) else ''))
         raise SystemExit(1)
