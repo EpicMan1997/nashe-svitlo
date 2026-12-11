@@ -37,7 +37,7 @@ def summarize(health, frame, private, now):
     cached_age=age(cached.get("updatedAt"),now)
     rows["home:po"]["separate_soc_fresh"]=valid(cached.get("socPercent")) and cached_age is not None and 0<=cached_age<=240
     rows["home:po"]["separate_soc_age_s"]=round(cached_age) if cached_age is not None else None
-    return {"status":health.get("status") if health.get("status") in ("ok","degraded","unavailable") else "unknown","problem":problem,"devices":len(devices),"stations":rows}
+    return {"version":health.get("actualSupplyVersion") if type(health.get("actualSupplyVersion")) is int else None,"status":health.get("status") if health.get("status") in ("ok","degraded","unavailable") else "unknown","problem":problem,"devices":len(devices),"stations":rows}
 
 def main():
     counts=Counter()
