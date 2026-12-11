@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=20;
+export const SUPPLY_INFERENCE_VERSION=21;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -42,12 +42,13 @@ export function inferSupply(key,r){
  if(key==='dacha:dp3'&&dp3AtDischargeLimit(r))return '2';
  const i=r.inputW,o=r.outputW;
  if(!finite(i)||!finite(o)||i<0||o<0)return null;
- // Solovky DELTA 2 + EB reports internal battery transfer as input.
- // Net discharge, not zero input, is the evidence of an AVR outage.
+ // Owner-confirmed AVR behavior: mains charging >=200 W with no output;
+ // holding 0/0 at any SOC; during outage the EB contributes ~half of output.
+ // Allow up to 75% internal input (or zero if EB is idle); ambiguous is unknown.
  if(key==='solovky:d2'){
-  if(o-i>2)return '2';
-  if(i>2||i-o>2)return '1';
-  return finite(r.socPercent)&&r.socPercent>=99.5&&r.socPercent<=100&&o<=2?'1':null;
+  if(o===0&&(i===0||i>=200))return '1';
+  if(o>0&&i<=o*0.75)return '2';
+  return null;
  }
  if(i<=10&&(o-i>=50||(key==='dacha:dp3'&&r.flowVersion===1&&r.operation==='discharging'&&o-i>=30)))return '2';
  if(i>=30&&i-o>=-10)return '1';
@@ -91,7 +92,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  const maxAge=raw?.source==='official-api'?150000:GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
  const mode=excluded?null:inferSupply(key,raw);
- const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12)&&(key!=='solovky:d2'||p.solovkyFlowVersion===1);
+ const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12)&&(key!=='solovky:d2'||p.solovkyFlowVersion===2);
  const runStart=mode===null?null:same?p.runStart:at;
  const confirmed=mode!==null&&at-runStart>=(key==='home:po'||key==='solovky:d2'||key==='dacha:dp3'&&dp3AtDischargeLimit(raw)?MIN:CONFIRM);
  let days=prune(p.days,now);
@@ -112,7 +113,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
   }
   return {...p,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null};
  }
- return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:key==='solovky:d2'?{solovkyFlowVersion:1}:{})};
+ return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:key==='solovky:d2'?{solovkyFlowVersion:2}:{})};
 }
 export function emptyActual(){return {version:1,locations:{},generatorSince:null};}
 export function updateActual(prior,readings,now){

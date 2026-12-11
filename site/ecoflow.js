@@ -135,11 +135,20 @@ function powerOceanFlow(r){
 function dp3AtDischargeLimit(r){
  return r?.estimated!==true&&Number.isFinite(r?.socPercent)&&r.socPercent>=0&&r.socPercent<=6&&r.inputW===0&&r.outputW===0;
 }
+  function solovkyOperation(value){
+    const i=value?.inputW,o=value?.outputW;
+    if(value?.estimated===true||!Number.isFinite(i)||!Number.isFinite(o)||i<0||o<0)return 'unknown';
+    if(o===0&&i===0)return 'holding';
+    if(o===0&&i>=200)return 'charging';
+    if(o>0&&i<=o*0.75)return 'discharging';
+    return 'unknown';
+  }
   function operationFromReading(key,value) {
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
     const soc=value.socPercent;
     if(key==='home:po')return powerOceanFlow(value);
+    if(key==='solovky:d2')return {state:solovkyOperation(value),inferred:false};
     if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
     if(key==='dacha:dp3'&&value.estimated!==true){
       // Live DP3 mode is computed by the same gateway used by Telegram.
@@ -189,11 +198,6 @@ function dp3AtDischargeLimit(r){
     // Graph state denotes supply inference, not literal battery watts. A
     // reserve-limited DP3 with no flow is an outage, while its card stays truthful.
     if(key==='dacha:dp3'&&dp3AtDischargeLimit(value))return {state:'discharging',updatedMs:value.updatedMs,atDischargeLimit:true};
-    if(key==='solovky:d2'){
-      const i=value.inputW,o=value.outputW;
-      const state=o-i>2?'discharging':i-o>2?'charging':i>2||(value.socPercent>=99.5&&o<=2)?'holding':'unknown';
-      return {state,updatedMs:value.updatedMs};
-    }
     const flow=operationFromReading(key,value);
     return {state:flow.state,updatedMs:value.updatedMs};
   };

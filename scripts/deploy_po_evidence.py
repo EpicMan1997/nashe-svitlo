@@ -37,7 +37,7 @@ def main():
     worker_source=Path('cloudflare/ecoflow/worker.mjs').read_text()
     version=re.search(r'SUPPLY_INFERENCE_VERSION=(\d+);',actual_source)
     target=int(version.group(1)) if version else 0
-    if target not in (19,20) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
+    if target not in (19,20,21) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
     # Single import, no dependencies; keep identical module exports to deployed bundle.
     worker,n=re.subn(r"^import [^\n]+ from './actual\.mjs';\n",'',worker_source,count=1)
     if n!=1 or re.search(r'^import\b',worker,re.M):raise RuntimeError('unexpected module imports')
@@ -48,7 +48,7 @@ def main():
     name,original=download();original=executable(original)
     before=health()
     print('PO_DEPLOY_BEFORE '+json.dumps(before))
-    if not before['healthy'] or before['version'] not in (target-1,target):raise RuntimeError('unexpected production revision')
+    if not before['healthy'] or before['version'] not in (19,20,21) or before['version']>target:raise RuntimeError('unexpected production revision')
     before_bindings=bindings();before_schedules=schedules()
     if not any(n=='TELEMETRY' for n,t in before_bindings):raise RuntimeError('missing telemetry binding')
     if not before_schedules:raise RuntimeError('missing cron')
@@ -59,10 +59,13 @@ def main():
     put(name,updated)
     try:
         if fingerprint(executable(download()[1]))!=fingerprint(updated):raise RuntimeError('content not verified')
-        if bindings()!=before_bindings or schedules()!=before_schedules:raise RuntimeError('binding or cron changed')
-        for _ in range(8):
-            time.sleep(3)
+        if bindings()!=before_bindings:raise RuntimeError('binding_changed')
+        if schedules()!=before_schedules:raise RuntimeError('cron_changed')
+        print('GATEWAY_CONTENT_AND_SETTINGS_VERIFIED',flush=True)
+        for attempt in range(20):
+            time.sleep(5)
             after=health()
+            print('GATEWAY_HEALTH_CHECK '+json.dumps({'attempt':attempt+1,**after}),flush=True)
             if after['healthy'] and after['version']==target:break
         else:raise RuntimeError('health verification failed')
         print('PO_DEPLOY_ACTIVE '+json.dumps(after)+' bindings_preserved=true cron_preserved=true')
@@ -84,5 +87,5 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as e:
-        print('PO_DEPLOY_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))
+        print('PO_DEPLOY_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ' reason='+str(e) if isinstance(e,RuntimeError) else ''))
         raise SystemExit(1)
