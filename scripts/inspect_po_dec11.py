@@ -121,9 +121,11 @@ def main():
         for _ in range(6):
             time.sleep(2)
             try:
-                with opener.open(urllib.request.Request(host+'/po-dec11',headers={'Authorization':'Bearer '+nonce,'Cache-Control':'no-store'}),timeout=12) as r:result=json.loads(r.read(50000))
+                with opener.open(urllib.request.Request(host+'/po-dec11',headers={'Authorization':'Bearer '+nonce,'Cache-Control':'no-store','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}),timeout=12) as r:result=json.loads(r.read(50000))
                 if set(result)=={'before','outage','after'}:break
-            except Exception:pass
+                print('DEC11_PROBE unexpected_shape')
+            except urllib.error.HTTPError as e:print('DEC11_PROBE http='+str(e.code))
+            except Exception as e:print('DEC11_PROBE '+type(e).__name__)
         else:raise RuntimeError('audit_unavailable')
         print('DEC11_CALIBRATION '+json.dumps(result,sort_keys=True))
     finally:
