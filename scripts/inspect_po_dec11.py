@@ -26,7 +26,8 @@ def download():
         if name in modules:raise RuntimeError('duplicate_module')
         if not data:raise RuntimeError('empty_module')
         modules[name]=(kind,data)
-    mains=[k for k,(_,v) in modules.items() if b'class TelemetryGate' in v and b'/actual-tick' in v and b'/actual-generator' in v]
+    mains=[k for k,(typ,v) in modules.items() if 'javascript' in typ]
+    if len(mains)>1:mains=[k for k in mains if b'/actual-tick' in modules[k][1] and b'/actual-generator' in modules[k][1]]
     if len(mains)!=1:raise RuntimeError('main_not_identified')
     main=mains[0]
     print('AUDIT_MODULES count='+str(len(modules))+' types='+','.join(t for t,d in modules.values())+' main_is_js='+str(main.endswith(('.mjs','.js'))))
@@ -90,7 +91,9 @@ def main():
     # Restrict both injected routes to an exact, unique method body.
     a=re.search(r'async\s+fetch\s*\(\s*request\s*\)\s*\{',source)
     b=re.search(r'async\s+fetch\s*\(\s*request\s*,\s*env\s*\)\s*\{',source)
-    if not a or not b:raise RuntimeError('fetch_anchor_missing')
+    if not a or not b:
+        print('DEC11_ANCHORS internal='+str(bool(a))+' edge='+str(bool(b)))
+        raise RuntimeError('fetch_anchor_missing')
     outer="""if(new URL(request.url).pathname==='/po-dec11'){
       if(request.method!=='GET'||request.headers.get('Authorization')!=='Bearer '+TOKEN)return new Response(null,{status:401});
       return env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1')).fetch('https://internal/po-dec11-internal');
