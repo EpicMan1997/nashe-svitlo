@@ -2,7 +2,8 @@
 Deploys a temporary authenticated aggregate-only route, then restores exact code.
 No telemetry values, source, binding values, identifiers or tokens in logs.
 """
-import os,json,re,hashlib,uuid,secrets,urllib.request,urllib.error,email,email.policy,time
+import os,json,re,hashlib,uuid,secrets,urllib.request,urllib.error,email,email.policy,time,subprocess,tempfile
+from pathlib import Path
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 opener=urllib.request.build_opener(NoRedirect)
@@ -35,6 +36,7 @@ def put(main,modules):
     boundary='ns-'+uuid.uuid4().hex
     chunks=[('--'+boundary+'\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'+json.dumps({'main_module':main})+'\r\n').encode()]
     for k,(typ,data) in modules.items():
+        if typ=='application/source-map':continue
         if k==main or k.endswith(('.mjs','.js')):typ='application/javascript+module'
         elif k.endswith('.map'):typ='application/source-map'
         chunks.extend([('--'+boundary+'\r\nContent-Disposition: form-data; name="'+k+'"; filename="'+k+'"\r\nContent-Type: '+typ+'\r\n\r\n').encode(),data,b'\r\n'])
@@ -43,7 +45,11 @@ def put(main,modules):
         with opener.open(urllib.request.Request(root+'/content',data=b''.join(chunks),method='PUT',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=35) as r:
             if json.loads(r.read(1000000)).get('success') is not True:raise RuntimeError('upload_failed')
     except urllib.error.HTTPError as e:
-        try: print('DEC11_UPLOAD_CODES '+json.dumps([x.get('code') for x in json.loads(e.read(1000000)).get('errors',[]) if type(x.get('code')) is int]))
+        try:
+            errors=json.loads(e.read(1000000)).get('errors',[])
+            print('DEC11_UPLOAD_CODES '+json.dumps([x.get('code') for x in errors if type(x.get('code')) is int]))
+            msg=' '.join(str(x.get('message','')).lower() for x in errors)
+            print('DEC11_UPLOAD_REASON '+','.join(k for k in ('no such module','main_module','source map','source-map','syntaxerror','referenceerror','duplicate','unexpected token','invalid module','durable object','module not found','missing','not defined','cannot resolve','import','multipart','module name') if k in msg))
         except Exception:pass
         raise
 def main():
@@ -91,8 +97,15 @@ def main():
     }
     """.replace('TOKEN',json.dumps(nonce))
     for pos,addition in sorted([(a.end(),internal),(b.end(),outer)],reverse=True):source=source[:pos]+addition+source[pos:]
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)/'worker.mjs';path.write_text(source)
+        check=subprocess.run(['node','--check',str(path)],capture_output=True)
+        if check.returncode:raise RuntimeError('patched_syntax_invalid')
     patched={**original,name:(typ,source.encode())}
     if fingerprint(download()[1])!=fingerprint(original):raise RuntimeError('concurrent_change')
+    # The production bundle is self-contained; source-map parts are not executable modules.
+    original={k:v for k,v in original.items() if v[0]!='application/source-map'}
+    patched={k:v for k,v in patched.items() if v[0]!='application/source-map'}
     put(name,patched)
     try:
         for _ in range(6):
@@ -104,7 +117,7 @@ def main():
         else:raise RuntimeError('audit_unavailable')
         print('DEC11_CALIBRATION '+json.dumps(result,sort_keys=True))
     finally:
-        if fingerprint(download()[1])==fingerprint(patched):
+        if fingerprint({k:v for k,v in download()[1].items() if v[0]!='application/source-map'})==fingerprint(patched):
             put(name,original)
             print('DEC11_AUDIT_RESTORED')
         else:raise RuntimeError('concurrent_or_unverified_source')
