@@ -101,7 +101,7 @@ def main(verify_only=False):
     worker_source=Path('cloudflare/ecoflow/worker.mjs').read_text()
     version=re.search(r'SUPPLY_INFERENCE_VERSION=(\d+);',actual_source)
     target=int(version.group(1)) if version else 0
-    if target not in (19,20,21,22) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
+    if target not in (19,20,21,22,23) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
     if verify_only:
         verify_current(target)
         return
@@ -115,7 +115,7 @@ def main(verify_only=False):
     name,original=download();original=executable(original)
     before=health()
     print('PO_DEPLOY_BEFORE '+json.dumps(before))
-    if not before['healthy'] or before['version'] not in (19,20,21,22) or before['version']>target:raise RuntimeError('unexpected production revision')
+    if not before['healthy'] or before['version'] not in (19,20,21,22,23) or before['version']>target:raise RuntimeError('unexpected production revision')
     before_bindings=bindings();before_schedules=schedules()
     if not any(n=='TELEMETRY' for n,t in before_bindings):raise RuntimeError('missing telemetry binding')
     if not before_schedules:raise RuntimeError('missing cron')

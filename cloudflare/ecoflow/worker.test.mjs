@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,independentPowerOceanSoc,powerOceanComplete,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,independentPowerOceanSoc,powerOceanComplete,river2CoherentReading,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -939,4 +939,28 @@ test('PowerOcean independent SOC preserves its clock and never becomes simultane
  assert.equal(independentPowerOceanSoc({...raw,socObservation:{socPercent:72,updatedAt:new Date(now-241000).toISOString()}},now),null);
  assert.equal(independentPowerOceanSoc({...raw,socObservation:{socPercent:72,updatedAt:socAt,estimated:true}},now),null);
  assert.equal(powerOceanComplete(frame.devices['home:po'],{...cached,estimated:true},now),false);
+});
+
+test('PowerOcean historical SOC clock cannot be advanced by a newer power packet',()=>{
+ const now=Date.now(),powerAt=new Date(now-20000).toISOString(),socAt=new Date(now-45000).toISOString(),newerSocAt=new Date(now-30000).toISOString();
+ const raw={socPercent:70,socUpdatedAt:socAt,gridW:400,homeW:100,batteryW:300,updatedAt:powerAt};
+ const cached=retainPowerOcean(null,{devices:{'home:po':raw}},now);
+ assert.equal(cached.updatedAt,socAt);assert.equal(cached.inputW,undefined);assert.equal(cached.socPercent,70);
+ const next=retainPowerOcean({cachedPowerOcean:raw},{devices:{'home:po':{...raw,socPercent:null,socObservation:{socPercent:71,updatedAt:newerSocAt}}}},now);
+ assert.equal(next.updatedAt,newerSocAt);assert.equal(next.socPercent,71);
+ const live=mergeSources({devices:{'home:po':raw}},null,now).devices['home:po'];
+ assert.equal(powerOceanComplete(live,null,now+196000),false);
+});
+test('RIVER 2 retains a coherent still-fresh sample only when the next update has no watts',()=>{
+ const now=Date.now(),at=new Date(now-130000).toISOString(),next=new Date(now-1000).toISOString();
+ const old={socPercent:80,inputW:0,outputW:25,updatedAt:at,source:'private-mqtt'};
+ const partial={socPercent:80,updatedAt:next,source:'private-mqtt'};
+ const r=river2CoherentReading(partial,old,now);
+ assert.equal(r.updatedAt,at);assert.equal(r.outputW,25);assert.equal(r.retained,true);
+ assert.equal(river2CoherentReading(partial,old,now+111000),partial);
+ const change={...partial,socPercent:77};
+ assert.equal(river2CoherentReading(change,old,now),change);
+ const newPower={...partial,inputW:100};
+ assert.equal(river2CoherentReading(newPower,old,now),newPower);
+ assert.equal(river2CoherentReading(undefined,old,now),undefined);
 });

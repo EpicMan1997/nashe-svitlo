@@ -147,8 +147,9 @@ export function powerOceanComplete(reading,cached,now=Date.now()){
  if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;
  const at=Date.parse(reading.updatedAt??'');
  if(!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return false;
- if(Number.isFinite(reading.socPercent))return true;
- const stamp=Date.parse(cached?.updatedAt??'');
+ const socAt=Date.parse(reading.socUpdatedAt??reading.updatedAt);
+ if(Number.isFinite(reading.socPercent)&&Number.isFinite(socAt)&&socAt<=now&&now-socAt<=PRIVATE_AGE)return true;
+ const stamp=Date.parse(cached?.socUpdatedAt??cached?.updatedAt??'');
  return Boolean(cached&&cached.estimated!==true&&validNumber(cached.socPercent,'socPercent')&&Number.isFinite(stamp)&&stamp<=now&&now-stamp<=PRIVATE_AGE);
 }
 function safeReading(raw,source,now,key,maxAge=null){
@@ -181,15 +182,34 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
  let best=null;
  const candidates=[prior?.cachedPowerOcean,prior?.privateFrame?.lastKnown?.['home:po'],
   prior?.privateFrame?.devices?.['home:po'],prior?.frame?.devices?.['home:po'],
-  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po'],independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
+  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po'],
+  independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
+  independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
  for(const raw of candidates){
   if(raw?.estimated===true)continue;
-  const r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
+  let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
   if(!r||!Number.isFinite(r.socPercent))continue;
+  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt);
+  if(!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE)continue;
+  // The cache is keyed by the SOC observation, not by a newer power sample.
+  // Never attach watts measured at a different timestamp to an SOC-only record.
+  if(socAt!==Date.parse(r.updatedAt)||raw.socOnly===true)
+   r={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),source:'private-mqtt',socOnly:true};
   if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
   else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best={...best,...r};
  }
  return best;
+}
+// RIVER 2 can send a SOC-only update after a complete packet. Retain the
+// preceding coherent sample within its ORIGINAL TTL, without mixing fields
+// or copying a newer timestamp. Never conceal a genuinely new power sample.
+export function river2CoherentReading(current,prior,now=Date.now()){
+ const p=safeReading(prior,'private-mqtt',now,'solovky:r2');
+ if(!current||current.source!=='private-mqtt'||COMPLETE(current)||!COMPLETE(p)||
+    Number.isFinite(current.inputW)||Number.isFinite(current.outputW)||
+    Date.parse(current.updatedAt)<Date.parse(p.updatedAt)||
+    Math.abs(current.socPercent-p.socPercent)>1)return current;
+ return {...p,retained:true};
 }
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
@@ -516,6 +536,8 @@ export class TelemetryGate {
       }
       const classified=classifyDp3Frame(mergeSources(mqtt,official,Date.now()),prior.dp3Flow,Date.now());
       const frame=classified.frame;
+      const river=frame.devices['solovky:r2'];
+      if(river)frame.devices['solovky:r2']=river2CoherentReading(river,prior.frame?.devices?.['solovky:r2'],Date.now());
       const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>k==='home:po'?!powerOceanComplete(frame.devices[k],cachedPowerOcean,Date.now()):!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
