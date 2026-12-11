@@ -462,7 +462,7 @@ export class TelemetryGate {
           if(evidence)Object.assign(po,{operation:evidence.state,poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:evidence.frozen,poEvidenceReason:evidence.reason});
           else Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'power-stuck'});
         }
-      }catch{console.warn('PowerOcean raw history unavailable');}
+      }catch{console.warn('PowerOcean raw history unavailable');const po=s.frame?.devices?.['home:po'];if(po)Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'power-stuck'});}
       next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(next,now),now),now),now),now),now),now);
       // One calibration pass over retained genuine samples, before reference correction.
       if(!old.homeDec8CalibrationV1&&now>=Date.parse('2026-12-08T15:11:00Z')&&now<Date.parse('2026-12-16T00:00:00Z')){

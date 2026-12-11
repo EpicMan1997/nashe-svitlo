@@ -61,6 +61,7 @@ def main():
       const rows=[...(await this.state.storage.get('po-raw-v1:2026-12-10')??[]),...(await this.state.storage.get('po-raw-v1:2026-12-11')??[])].sort((a,b)=>a[0]-b[0]);
       const old=await this.state.storage.get('actual-v1'),start=Date.parse('2026-12-10T22:00:00Z');
       const windows=[['before',300,368],['outage',368,536],['after',536,660]];
+      const classified=CLASSIFY(rows,Date.now());
       const finite=v=>typeof v==='number'&&Number.isFinite(v),result={};
       for(const [label,a,b] of windows){
        const z={samples:0,gridPositive:0,gridZero:0,gridNegative:0,gridMissing:0,loadPositive:0,batteryPositive:0,batteryNegative:0,batteryZero:0,batteryMissing:0,netPositive:0,netNegative:0,netZero:0,netMissing:0,socPresent:0,socDrops:0,socRises:0,storedRed:0,storedGreen:0,storedUnknown:0,uniquePower:0,consecutiveSame:0,gridCandidateRed:0,gridCandidateGreen:0,gridCandidateUnknown:0};
@@ -79,6 +80,8 @@ def main():
         z[finite(g)&&g>10?'gridCandidateGreen':finite(g)&&Math.abs(g)<=10&&finite(h)&&h>25&&finite(s)&&s<=10?'gridCandidateRed':'gridCandidateUnknown']++;
        }
        z.uniquePower=vectors.size;
+       z.newGreen=0;z.newRed=0;z.newUnknown=0;
+       for(const r of classified)if(r.at>=start+a*60000&&r.at<start+b*60000)z[r.mode==='1'?'newGreen':r.mode==='2'?'newRed':'newUnknown']++;
        for(let m=a;m<b;m++){
         const t=new Date(start+m*60000),v=old?.locations?.home?.days?.[t.toISOString().slice(0,10)]?.[t.getUTCHours()*60+t.getUTCMinutes()];
         z[v==='1'||v==='4'?'storedGreen':v==='2'||v==='5'?'storedRed':'storedUnknown']++;
@@ -88,6 +91,12 @@ def main():
       return new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
     }
     """
+    # Test the exact classifier from the repository against the retained history.
+    candidate=Path('cloudflare/ecoflow/actual.mjs').read_text()
+    flow=candidate[candidate.index('export function powerOceanFlow('):candidate.index('export function dp3AtDischargeLimit(')].replace('export ','')
+    evidence=candidate[candidate.index('export const PO_EVIDENCE_VERSION='):candidate.index('export function recoverHomeDec11Bot(')].replace('export ','')
+    fn='(()=>{const MIN=60000,GAP=4*MIN;const finite=v=>typeof v==="number"&&Number.isFinite(v);'+flow+evidence+';return classifyPowerOceanSamples;})()'
+    internal=internal.replace('CLASSIFY(rows,Date.now())','('+fn+')(rows,Date.now())')
     # Restrict both injected routes to an exact, unique method body.
     a=re.search(r'async\s+fetch\s*\(\s*request\s*\)\s*\{',source)
     b=re.search(r'async\s+fetch\s*\(\s*request\s*,\s*env\s*\)\s*\{',source)
