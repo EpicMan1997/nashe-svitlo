@@ -24,3 +24,7 @@ Start with the [project overview](../README.md) and [architecture](ARCHITECTURE.
 ## Engineering history
 
 [Project history](PROJECT-HISTORY.md) retains the previous README, including version-specific changes, incidents, experiments and past decisions. Some details are historical rather than current operating instructions.
+
+## Browser and security audit
+
+Run the [Browser and security audit](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/browser-security-audit.yml) after publishing changes, or manually. It uses no production secrets. See [security hardening](SECURITY-HARDENING.md) for scope and limitations.

@@ -1,0 +1,46 @@
+"""Generate a hash-based CSP for the exact static HTML being published."""
+import base64
+import hashlib
+import re
+from pathlib import Path
+
+POLICY_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">')
+INLINE_SCRIPT = re.compile(r'<script\b([^>]*)>([\s\S]*?)</script\s*>', re.I)
+
+def harden_html(html):
+    html = POLICY_META.sub("", html)
+    hashes = []
+    for attributes, body in INLINE_SCRIPT.findall(html):
+        if re.search(r'\bsrc\s*=', attributes, re.I):
+            continue
+        # HTML normalizes line endings before CSP hashing.
+        body = body.replace("\r\n", "\n").replace("\r", "\n")
+        digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii")
+        hashes.append("'sha256-" + digest + "'")
+    if not hashes:
+        raise ValueError("No inline scripts found; inspect app shell")
+    policy = "; ".join((
+        "default-src 'none'",
+        "script-src 'self' " + " ".join(hashes),
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self' https://raw.githubusercontent.com https://nashe-svitlo-ecoflow.ssolovko.workers.dev",
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    ))
+    marker = '<meta charset="utf-8">'
+    if html.count(marker) != 1:
+        raise ValueError("Unexpected HTML charset declaration")
+    return html.replace(marker, marker + '<meta http-equiv="Content-Security-Policy" content="' + policy + '">', 1)
+
+def main():
+    path = Path("site/index.html")
+    path.write_text(harden_html(path.read_text(encoding="utf-8")), encoding="utf-8")
+    print("Generated CSP from exact inline script content")
+
+if __name__ == "__main__":
+    main()
