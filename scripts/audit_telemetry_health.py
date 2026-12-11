@@ -41,7 +41,8 @@ def summarize(health, frame, private, now):
 
 def main():
     counts=Counter()
-    for n in range(5):
+    cycles={}
+    for n in range(12):
         try:
             health=fetch("nashe-svitlo-ecoflow","health")
             frame=fetch("nashe-svitlo-ecoflow","snapshot")
@@ -49,11 +50,15 @@ def main():
             except Exception: private={}
             result=summarize(health,frame,private,datetime.now(timezone.utc))
             counts[(result["status"],str(result["problem"]))]+=1
+            stamp=frame.get("mqttCollectionAt")
+            if stamp:
+                cycles[stamp]=result
             print("TELEMETRY_AUDIT "+json.dumps(result,sort_keys=True),flush=True)
         except Exception as e:
             counts[("probe_error",type(e).__name__)]+=1
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
-        if n<4: time.sleep(23)
+        if n<11: time.sleep(23)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
-    return 1 if sum(c for (s,p),c in counts.items() if s=="probe_error")==5 else 0
+    print("TELEMETRY_DISTINCT_CYCLES "+json.dumps({"count":len(cycles),"complete":sum(r["status"]=="ok" for r in cycles.values()),"powerocean_soc":sum(not r["stations"]["home:po"]["missing"] or r["stations"]["home:po"]["separate_soc_fresh"] for r in cycles.values()),"river2_power":sum(not r["stations"]["solovky:r2"]["missing"] for r in cycles.values())}),flush=True)
+    return 1 if not cycles else 0
 if __name__=="__main__":raise SystemExit(main())
