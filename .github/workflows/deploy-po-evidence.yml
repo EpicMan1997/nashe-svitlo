@@ -1,8 +1,5 @@
 name: Deploy PowerOcean evidence gateway
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/deploy_po_evidence.py']
   workflow_dispatch:
 permissions:
   contents: read

@@ -257,6 +257,7 @@ jobs:
               num=lambda v:type(v) in (int,float)
               net=i+s-o if all(num(v) for v in (i,o,s)) else None
               sign=lambda v:'charging' if v>2 else 'discharging' if v< -2 else 'holding'
+              print('PO_EVIDENCE version='+str(po.get('poEvidenceVersion') if po.get('poEvidenceVersion')==1 else 'missing')+' frozen='+str(po.get('poPowerStuck') is True)+' reason='+str(po.get('poEvidenceReason') if po.get('poEvidenceReason') in ('power','soc-trend','soc-full','power-stuck') else 'missing'))
               print('PO_FLOW operation='+str(po.get('operation') if po.get('operation') in ('charging','discharging','holding','unknown') else 'missing')+' balance='+str(sign(net) if net is not None else 'unknown')+' battery='+str(sign(b) if num(b) else 'unknown'))
               # Compare with the two owner screenshots without logging private watts or SOC.
               cached=frame.get('cachedPowerOcean') or {}
@@ -441,6 +442,11 @@ jobs:
               from zoneinfo import ZoneInfo
               local=datetime.now(ZoneInfo('Europe/Kyiv'))
               home_days=obj.get('locations',{}).get('home',{}).get('days',{})
+              dec11=home_days.get('2026-12-11','')
+              if isinstance(dec11,str) and len(dec11)==1440:
+                  section=dec11[248:416]
+                  print('PO_DEC11_VERIFY confirmed_off='+str(section.count('5'))+' measured_off='+str(section.count('2'))+' false_green='+str(sum(v in '14' for v in section))+' unknown='+str(section.count('0'))+' restored='+str(dec11[416] in '14'))
+              else:print('PO_DEC11_VERIFY unavailable')
               reference_start=datetime(2026,12,7,22,tzinfo=timezone.utc)
               for label,a,b in [('off1',378,500),('on1',500,816),('off2',816,1031)]:
                   counts=Counter()
