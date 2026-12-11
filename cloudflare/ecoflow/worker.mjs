@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8} from './actual.mjs';
+import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 // Read-only, on-demand EcoFlow REST collector. Never returns credentials, serials or raw quotas.
 const SITE_ORIGIN = 'https://epicman1997.github.io';
 const API = 'https://api-e.ecoflow.com';
@@ -152,6 +152,9 @@ function safeReading(raw,source,now,key,maxAge=null){
  if(key==='home:po'){
    if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
+   const socAt=Date.parse(raw.socUpdatedAt??raw.updatedAt);
+   if(Number.isFinite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000&&r.socPercent!==null)r.socUpdatedAt=new Date(socAt).toISOString();
+   else if(raw.socUpdatedAt)r.socPercent=null;
    r.operation=powerOceanFlow(r).state;
    if(r.socPercent===null&&r.operation==='unknown')return null;
  }
@@ -421,15 +424,17 @@ export class TelemetryGate {
       }
       const old=await this.state.storage.get('actual-v1')??emptyActual();
       const now=Date.now();
-      let next=updateActual(old,readings,now);
+      // PowerOcean history is written by the shared evidence-aware replay.
+      const otherReadings={...readings};delete otherReadings['home:po'];
+      let next=updateActual(old,otherReadings,now);
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
       const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],
-        s.privateFrame?.lastKnown?.['home:po'],s.cachedPowerOcean]
-        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000&&powerOceanFlow(r).state!=='unknown');
+        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean]
+        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
       try{
-        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==17;
-        const dayKeys=new Set([new Date(now).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
+        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==19;
+        const dayKeys=new Set([new Date(now).toISOString().slice(0,10),new Date(now-86400000).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
         for(const day of dayKeys){
           const key='po-raw-v1:'+day,existing=await this.state.storage.get(key)??[];
           const merged=mergePowerOceanSamples(existing,candidates.filter(r=>new Date(r.updatedAt).toISOString().slice(0,10)===day),now);
@@ -442,13 +447,21 @@ export class TelemetryGate {
           samples.push(...merged);
           if(merged.length&&merged.at(-1)[0]>(old.locations?.home?.rawReplayAt??0)&&Math.floor(merged.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
         }
-        if(old.locations?.home?.rawReplayVersion!==17){
+        if(old.locations?.home?.rawReplayVersion!==19){
           for(let i=0;i<=8;i++){
             const day=new Date(now-i*86400000).toISOString().slice(0,10);
             if(!dayKeys.has(day))samples.push(...(await this.state.storage.get('po-raw-v1:'+day)??[]));
           }
         }
         if(replayNeeded)next=replayPowerOcean(next,samples,now);
+        const po=s.frame?.devices?.['home:po'];
+        if(po){
+          const at=Date.parse(po.updatedAt),recent=classifyPowerOceanSamples(samples.filter(r=>r[0]>=now-3*3600000),now);
+          const evidence=recent.findLast(r=>r.at===at);
+          // Raw watts remain in the private history; clients must use the shared operation.
+          if(evidence)Object.assign(po,{operation:evidence.state,poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:evidence.frozen,poEvidenceReason:evidence.reason});
+          else Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'power-stuck'});
+        }
       }catch{console.warn('PowerOcean raw history unavailable');}
       next=recoverHomeDec7Points(recoverHomeChargingDec7(recoverHomeDec7(recoverDec5Evening(recoverFullDec5Gap(recoverFullDec5(recoverDec5(next,now),now),now),now),now),now),now);
       // One calibration pass over retained genuine samples, before reference correction.
@@ -460,7 +473,7 @@ export class TelemetryGate {
           next={...next,homeDec8CalibrationV1:true};
         }catch{console.warn('PowerOcean calibration unavailable');}
       }
-      next=recoverHomeDec8Bot(next,now);
+      next=recoverHomeDec11Bot(recoverHomeDec8Bot(next,now),now);
       next=recoverDachaDec8Limit(next,now);
       if(next!==old)await this.state.storage.put('actual-v1',next);
     });
@@ -492,7 +505,8 @@ export class TelemetryGate {
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
       const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
-      await this.state.storage.put('state',next);try{await this.observeActual(next);}catch{console.warn('actual history unavailable');}return next;
+      try{await this.observeActual(next);}catch{console.warn('actual history unavailable');const po=next.frame?.devices?.['home:po'];if(po)Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'power-stuck'});}
+      await this.state.storage.put('state',next);return next;
     }
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
     await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:Date.now()+MIN_MS});

@@ -116,6 +116,7 @@ function powerOceanFlow(r){
  const valid=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000;
  const mode=w=>w>2?'charging':w< -2?'discharging':'holding';
  if(!r||r.estimated===true)return {state:'unknown',watts:null,inferred:false};
+ if(r.poEvidenceVersion===1&&r.poPowerStuck)return {state:['charging','discharging','holding'].includes(r.operation)?r.operation:'unknown',watts:null,inferred:true,powerStuck:true};
  const grid=valid(r.gridW)?r.gridW:valid(r.inputW)&&r.inputW>=0?r.inputW:null;
  const home=valid(r.homeW)&&r.homeW>=0?r.homeW:valid(r.outputW)&&r.outputW>=0?r.outputW:null;
  const solar=valid(r.solarW)&&r.solarW>=0?r.solarW:null;
@@ -195,10 +196,8 @@ function dp3AtDischargeLimit(r){
   window.NasheSvitloHomeGraphFlow=()=>{
     const current=window.NasheSvitloActualFlow('home:po');
     if(current)return current;
-    const last=live?.graceReading?.('home:po')??live?.cachedPowerOcean?.();
-    if(!last||last.estimated===true||!Number.isFinite(last.updatedMs)||Date.now()-last.updatedMs>480000||Date.now()<last.updatedMs)return null;
-    const flow=powerOceanFlow(last);
-    return {state:flow.state,updatedMs:last.updatedMs,estimated:true};
+    // Never derive a fresh Home state from the historical SOC/power cache.
+    return null;
   };
   // Keep only timestamped actual readings, never a synthetic zero. Local storage
   // survives reloads; inferred depletion is not an API reading or an online device.
@@ -238,7 +237,8 @@ function dp3AtDischargeLimit(r){
         return {
           ...device,
           graceReading:grace,
-          partialPowerOcean:key==='home'&&device.id==='po'&&Boolean(value)&&!Number.isFinite(value.socPercent)&&flow.state!=='unknown',
+          partialPowerOcean:key==='home'&&device.id==='po'&&Boolean(value)&&!Number.isFinite(value.socPercent)&&(flow.state!=='unknown'||flow.powerStuck===true),
+          powerStuck:key==='home'&&device.id==='po'&&flow.powerStuck===true,
           lastPowerOceanSoc:key==='home'&&device.id==='po'&&value&&!Number.isFinite(value.socPercent)?live?.cachedPowerOcean?.()??null:null,
           cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty&&!grace?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
@@ -246,8 +246,8 @@ function dp3AtDischargeLimit(r){
           pct: empty ? 0 : value?.socPercent ?? (device.type === 'system' &&
             Array.isArray(value?.moduleSocPercent) && value.moduleSocPercent.length === device.batteryCount ?
             value.moduleSocPercent.reduce((sum, p) => sum + p, 0) / device.batteryCount : null),
-          inputW: value?.inputW ?? null,
-          outputW: value?.outputW ?? null,
+          inputW: flow.powerStuck?null:value?.inputW ?? null,
+          outputW: flow.powerStuck?null:value?.outputW ?? null,
           runtimeMinutes: value?.runtimeMinutes ?? null,
           chargeMinutes: value?.chargeMinutes ?? null,
           batteryW: key==='home'&&device.id==='po'?flow.watts??null:value?.batteryW??null,
@@ -474,7 +474,7 @@ function dp3AtDischargeLimit(r){
   // This is a conservative plausibility ceiling, not a measured wattage.
   const ZERO_WATT_ETA_MAX_DRAW_W=50;
   function runtimeReading(d,capWh,pct) {
-    if(d.partialPowerOcean||d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
+    if(d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       if(d.operation!=='discharging')return {minutes:null,source:'Немає прогнозу'};
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
@@ -515,7 +515,7 @@ function dp3AtDischargeLimit(r){
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
-    if(d.partialPowerOcean||d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
+    if(d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
     // PowerOcean exposes signed battery power; the grid reading also supplies
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
@@ -914,7 +914,7 @@ function dp3AtDischargeLimit(r){
       '<div class="eco-system-head"><div class="eco-system-title"><strong>PowerOcean</strong>'+purposeLabel(d)+
       '<span class="eco-ocean-cap">'+d.batteryCount+(d.batteryCount === 1?' акумулятор':' акумулятори')+' · інвертор '+uk.format(d.inverterKw * 1000) + ' W'+'</span></div>'+
       '<div class="eco-system-total"><strong>'+cap+'</strong>'+operationBadge(d)+'</div></div>'+
-      charge+energyStats(d,d.capacityWh,d.pct)+
+      charge+(d.powerStuck?'<div class="eco-device-stats eco-common-stats"><div class="eco-device-stat"><span>Вхід</span><strong>—</strong></div><div class="eco-device-stat"><span>Вихід</span><strong>—</strong></div><div class="eco-device-stat"><span>Потужність не оновлюється '+helpButton('Стан визначається за зміною заряду; показники потужності зависли, прогноз призупинено.','Дані PowerOcean')+'</span></div></div>':energyStats(d,d.capacityWh,d.pct))+
       (d.partialPowerOcean?'':availabilityNote(d))+
       '</article>';
   }

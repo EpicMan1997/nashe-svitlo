@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8} from './actual.mjs';
+import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -868,4 +868,24 @@ test('building reference corrects only closed intervals and ON point, survives r
  assert.equal(replayPowerOcean(fixed,[[Date.parse('2026-12-08T12:00:00Z'),686,209,0,477,99]],now).locations.home.days[key][720],'5');
  const q=calibrateHomeDec8([[Date.parse('2026-12-08T04:30:00Z'),0,331,0,-331,80],[Date.parse('2026-12-08T07:00:00Z'),686,209,0,477,82]],p);
  assert.equal(q.off1.samples,1);assert.equal(q.off1.red,1);assert.equal(q.off1.gridCandidateRed,1);assert.equal(q.on1.green,1);assert.equal(q.off2.samples,0);
+});
+
+test('PowerOcean stuck vector is superseded by falling and rising SOC, never a perpetual green',()=>{
+ const t=Date.parse('2026-12-11T03:00:00Z');
+ const rows=Array.from({length:61},(_,i)=>[t+i*120000,180,180,0,0,i<10?100:i<=35?100-Math.floor((i-9)/3):92+Math.floor((i-35)/4)]);
+ const result=classifyPowerOceanSamples(rows,t+122*60000);
+ assert.equal(result[8].state,'holding');
+ assert.equal(result[25].state,'discharging');
+ assert.equal(result[25].frozen,true);
+ assert.equal(result[25].watts,null);
+ assert.equal(result[55].state,'charging');
+ const replay=replayPowerOcean(emptyActual(),rows,t+122*60000);
+ assert.equal(replay.locations.home.days['2026-12-11'][230],'2');
+ const fixed=recoverHomeDec11Bot(replay,Date.parse('2026-12-11T11:00:00Z'));
+ assert.equal(fixed.locations.home.days['2026-12-11'].slice(248,416),'5'.repeat(168));
+ assert.equal(fixed.locations.home.days['2026-12-11'][416],'4');
+ const unknown=classifyPowerOceanSamples(rows.map(r=>[...r.slice(0,5),null]),t+122*60000);
+ assert.equal(unknown.at(-1).mode,'0');
+ const change=classifyPowerOceanSamples([...rows,[t+122*60000,0,300,0,-300,90]],t+122*60000);
+ assert.equal(change.at(-1).state,'discharging');assert.equal(change.at(-1).frozen,false);
 });

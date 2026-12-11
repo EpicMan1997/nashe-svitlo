@@ -90,6 +90,9 @@
       chargeMinutes: number(raw.chargeMinutes, 1, 5938),
       operation: VALID_OPERATIONS.has(raw.operation) ? raw.operation : 'unknown',
       flowVersion: raw.flowVersion===1 ? 1 : null,
+      poEvidenceVersion: raw.poEvidenceVersion===1?1:null,
+      poPowerStuck: raw.poPowerStuck===true,
+      poEvidenceReason: ['power','soc-trend','soc-full','power-stuck'].includes(raw.poEvidenceReason)?raw.poEvidenceReason:null,
       estimated: raw.estimated === true,
       moduleSocPercent: null
     };

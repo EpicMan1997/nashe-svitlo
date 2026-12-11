@@ -51,4 +51,12 @@ class ActualHistoryTests(unittest.TestCase):
         self.assertEqual(day_record(fixed,d)['recovered'],654)
         self.assertEqual(fixed['2026-12-08'][912],'1')
         self.assertEqual(apply_home_reference(days,d+timedelta(days=1)),days)
+    def test_dec11_building_reference_overrides_false_green(self):
+        d=date(2026,12,11)
+        days={'2026-12-11':'1'*1440}
+        fixed=apply_home_reference(days,d)
+        self.assertEqual(fixed['2026-12-11'][248:416],'5'*168)
+        self.assertEqual(fixed['2026-12-11'][416],'4')
+        self.assertEqual(day_record(fixed,d)['off'],168)
+        self.assertEqual(day_record(fixed,d)['recovered'],169)
 if __name__=='__main__':unittest.main()

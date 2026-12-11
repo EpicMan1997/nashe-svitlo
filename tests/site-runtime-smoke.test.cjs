@@ -1102,3 +1102,14 @@ test('DP3 reserve limit zero-watt reading is red for Fact graph but not fabricat
  r={...r,socPercent:5.3,updatedMs:now-241000};
  assert.equal(m.window.NasheSvitloActualFlow(key),null);
 });
+
+test('PowerOcean frozen watts cannot override server SOC evidence or produce autonomy forecast',()=>{
+ const key='home:po',now=Date.now(),r={socPercent:82,inputW:180,outputW:180,solarW:0,batteryW:0,operation:'discharging',poEvidenceVersion:1,poPowerStuck:true,poEvidenceReason:'soc-trend',updatedMs:now,source:'private-mqtt'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',subscribe(){},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'discharging');
+ assert.match(m.get('eco-devices').innerHTML,/flow-discharging/);
+ assert.match(m.get('eco-devices').innerHTML,/Потужність не оновлюється/);
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/180 W|eco-autonomy-runtime|eco-charge-forecast/);
+ r.operation='unknown';assert.equal(m.window.NasheSvitloActualFlow(key).state,'unknown');
+});

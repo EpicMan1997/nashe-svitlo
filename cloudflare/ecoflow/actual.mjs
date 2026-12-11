@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=18;
+export const SUPPLY_INFERENCE_VERSION=19;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -34,7 +34,7 @@ export function dp3AtDischargeLimit(r){
 export function inferSupply(key,r){
  if(!r||r.estimated===true)return null;
  if(key==='home:po'){
-  const state=powerOceanFlow(r).state;
+  const state=r.poEvidenceVersion===1?r.operation:powerOceanFlow(r).state;
   return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
  }
  // Near the configured 5% reserve, zero external flow can mean the AC output
@@ -284,17 +284,101 @@ export function recoverHomeDec7Points(prior,now){
 // Never use a cache timestamp as a new measurement time.
 export function mergePowerOceanSamples(existing,candidates,now){
  const rows=new Map();
- for(const row of existing??[])if(Array.isArray(row)&&row.length===6&&Number.isFinite(row[0]))rows.set(row[0],row);
+ for(const row of existing??[])if(Array.isArray(row)&&row.length>=6&&row.length<=7&&Number.isFinite(row[0]))rows.set(row[0],row);
  const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
-  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true||powerOceanFlow(r).state==='unknown')continue;
-  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),num(r.socPercent)];
+  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true)continue;
+  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt),soc=finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100&&finite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000?r.socPercent:null;
+  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
+  if(!row.slice(1,5).some(finite)&&!(r.socOnly===true&&soc!==null))continue;
+  if(soc!==null&&r.socUpdatedAt)row.push(socAt);
   const prev=rows.get(at);
-  // Equal timestamp: supplement absent fields, never substitute later values.
-  rows.set(at,prev?prev.map((x,i)=>x??row[i]):row);
+  // Equal timestamp: supplement absent fields; keep SOC and its clock together.
+  if(prev){const merged=row.map((x,i)=>prev[i]??x);if(prev.length===7&&merged.length===6)merged.push(prev[6]);rows.set(at,merged);}
+  else rows.set(at,row);
  }
  return [...rows.values()].sort((a,b)=>a[0]-b[0]).slice(-1440);
+}
+// PowerOcean-specific evidence. Identical power vectors for >=8 min are not
+// independent proof of supply. SOC points retain their own time, including
+// the separately timestamped SOC from the private collector.
+export const PO_EVIDENCE_VERSION=1;
+const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SOC_GAP=45*MIN;
+export function classifyPowerOceanSamples(samples,now){
+ const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
+ const points=new Map();
+ for(const r of rows){
+  const t=finite(r[6])?r[6]:r[0],v=r[5];
+  if(finite(v)&&v>=0&&v<=100&&t<=now&&Math.abs(t-r[0])<=30000){
+   if(!points.has(t))points.set(t,v);
+   else if(points.get(t)!==v)points.set(t,null);
+  }
+ }
+ const soc=[...points].filter(([,v])=>v!==null).sort((a,b)=>a[0]-b[0]);
+ const power=rows.filter(r=>r.slice(1,5).some(finite));
+ const signature=r=>JSON.stringify(r.slice(1,5));
+ const result=[];
+ for(let a=0;a<power.length;){
+  let b=a+1;const sig=signature(power[a]);
+  while(b<power.length&&signature(power[b])===sig&&power[b][0]-power[b-1][0]<=GAP)b++;
+  const frozen=b-a>=3&&power[b-1][0]-power[a][0]>=PO_FREEZE;
+  let direction=null,evidenceAt=null,anchor=null,previous=null,pending=null,fullSince=null,events=[];
+  if(frozen){
+   for(const [t,v] of soc){
+    if(t<power[a][0]-PO_SOC_GAP||t>power[b-1][0]+30000)continue;
+    if(previous&&t-previous[0]>PO_SOC_GAP){direction=null;evidenceAt=null;anchor=null;pending=null;fullSince=null;}
+    if(!anchor||t-anchor[0]>PO_SOC_GAP)anchor=[t,v];
+    const delta=v-anchor[1],nearFull=v>=98.5&&anchor[1]>=98.5&&Math.abs(delta)<1.5;
+    if(!nearFull&&Math.abs(delta)>=0.5){
+     const next=delta>0?'charging':'discharging';
+     // Ignore a lone small reversal, e.g. 0.5% BMS recalibration during charging.
+     if(!direction||direction==='holding'||direction===next||Math.abs(delta)>=1||pending===next){
+      direction=next;evidenceAt=t;pending=null;fullSince=null;anchor=[t,v];
+      events.push({at:t,state:direction,reason:'soc-trend'});
+     }else pending=next;
+    }else if(v>=98.5){
+     if(fullSince===null||previous&&previous[1]<98.5)fullSince=t;
+     if(previous&&previous[1]>=98.5&&t-fullSince>=4*MIN&&
+       (direction!=='discharging'||evidenceAt===null||t-evidenceAt>=15*MIN)){
+      direction='holding';evidenceAt=t;pending=null;anchor=[t,v];
+      events.push({at:t,state:direction,reason:'soc-full'});
+     }
+    }else fullSince=null;
+    previous=[t,v];
+   }
+  }
+  let eventIndex=0,event=null;
+  for(let i=a;i<b;i++){
+   const [at,gridW,homeW,solarW,batteryW]=power[i];
+   let flow=powerOceanFlow({gridW,homeW,solarW,batteryW});
+   let reason='power',stuck=frozen&&at>=PO_EVIDENCE_START;
+   if(stuck){
+    while(eventIndex<events.length&&events[eventIndex].at<=at+30000)event=events[eventIndex++];
+    // This installation has no active PV; do not infer mains from SOC
+    // while measured solar power is significant.
+    if(event&&at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
+     flow={state:event.state,watts:null,inferred:true};reason=event.reason;
+    }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
+   }
+   result.push({at,state:flow.state,mode:flow.state==='discharging'?'2':['charging','holding'].includes(flow.state)?'1':stuck?'0':null,frozen:stuck,reason,watts:flow.watts});
+  }
+  a=b;
+ }
+ return result;
+}
+export function recoverHomeDec11Bot(prior,now){
+ const p=prior??emptyActual(),start=PO_EVIDENCE_START;
+ if(now<start+369*MIN||now-start>KEEP)return p;
+ const loc=p.locations.home??{},days={...loc.days};let changed=false;
+ for(const [a,b,mode] of [[368,536,'5'],[536,537,'4']]){
+  for(let m=a;m<b&&start+(m+1)*MIN<=now;m++){
+   const t=new Date(start+m*MIN),key=dateKey(t.getTime()),idx=t.getUTCHours()*60+t.getUTCMinutes(),old=days[key]??zero;
+   if(old[idx]===mode||old[idx]==='3')continue;
+   days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
+  }
+ }
+ return changed?{...p,locations:{...p.locations,home:{...loc,days}}}:p;
 }
 export function replayPowerOcean(prior,samples,now){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days};
@@ -306,11 +390,9 @@ export function replayPowerOcean(prior,samples,now){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- for(const row of [...samples].sort((a,b)=>a[0]-b[0])){
-  if(!Array.isArray(row)||row.length!==6)continue;
-  const [at,gridW,homeW,solarW,batteryW]=row;
+ for(const sample of classifyPowerOceanSamples(samples,now)){
+  const {at,mode}=sample;
   if(!finite(at)||at>now||at<now-KEEP||last&&at<=last.at)continue;
-  const mode=inferSupply('home:po',{gridW,homeW,solarW,batteryW});
   if(mode===null){last=null;continue;}
   const minute=Math.floor(at/MIN)*MIN;
   // At least one observed sample per bin. Never fill a future minute.
@@ -319,8 +401,8 @@ export function replayPowerOcean(prior,samples,now){
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
   last={at,mode};
  }
- if(!changed&&loc.rawReplayVersion===17&&(loc.rawReplayAt??0)===completedAt)return p;
- return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:17,rawReplayAt:completedAt}}};
+ if(!changed&&loc.rawReplayVersion===19&&(loc.rawReplayAt??0)===completedAt)return p;
+ return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),rawReplayVersion:19,rawReplayAt:completedAt}}};
 }
 // Owner screenshot: disconnected from mains at 02:25 Kyiv on Dec 8.
 // One observed minute, not an assumed duration of the preceding outage.
