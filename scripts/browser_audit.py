@@ -26,7 +26,13 @@ def audit(browser, width, height):
                                   has_touch=width<500, device_scale_factor=1, timezone_id="Europe/Kyiv")
     page = context.new_page()
     errors = []
-    page.on("pageerror", lambda e: errors.append("uncaught_javascript"))
+    def on_error(e):
+        # Log error class and safe line/column references, not arbitrary data.
+        msg = str(e.message)
+        known = re.match(r"Cannot read properties of (null|undefined) \\(reading '[A-Za-z0-9_]{1,40}'\\)", msg)
+        frames = re.findall(r"(?:index\\.html|ecoflow(?:-live)?\\.js|nashe-svitlo/):[0-9]+:[0-9]+", e.stack or "")
+        errors.append("uncaught_javascript:"+e.name+":"+ (known.group(0) if known else "runtime error")+":"+",".join(frames[:3]))
+    page.on("pageerror", on_error)
     page.on("console", lambda m: errors.append("content_security_policy") if m.type=="error" and ("Content Security Policy" in m.text or "violates the following" in m.text) else None)
     response = page.goto(URL, wait_until="domcontentloaded", timeout=30000)
     assert response and response.ok, "App HTML unavailable"
@@ -81,8 +87,15 @@ def audit(browser, width, height):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, channel="chrome", args=["--no-sandbox"])
+        failures = []
         for w,h in VIEWPORTS:
-            audit(browser,w,h)
+            try:
+                audit(browser,w,h)
+            except Exception as exc:
+                failures.append(f"{w}x{h}")
+                print(f"BROWSER_FAILURE {w}x{h}: {type(exc).__name__} {str(exc)[:300]}", flush=True)
         browser.close()
+        if failures:
+            raise AssertionError("Failed browser viewports: "+", ".join(failures))
 if __name__=="__main__":
     main()
