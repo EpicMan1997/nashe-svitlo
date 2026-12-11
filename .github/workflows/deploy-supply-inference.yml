@@ -44,7 +44,7 @@ jobs:
             echo "verify_only=false" >> "$GITHUB_OUTPUT"
           else
             if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then git fetch --no-tags --depth=1 origin "$BEFORE"; fi
-            if git diff --quiet "$BEFORE" HEAD -- cloudflare/ecoflow/actual.mjs cloudflare/ecoflow/worker.mjs; then
+            if git diff --quiet "$BEFORE" HEAD -- cloudflare/ecoflow/actual.mjs cloudflare/ecoflow/worker.mjs scripts/repair_private_soc_clock.py; then
               echo "verify_only=true" >> "$GITHUB_OUTPUT"
             else
               echo "verify_only=false" >> "$GITHUB_OUTPUT"

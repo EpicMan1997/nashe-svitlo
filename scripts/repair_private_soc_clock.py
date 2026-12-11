@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import urllib.error
 from pathlib import Path
 import inspect_po_dec11 as cf
 import deploy_po_evidence as deploy
@@ -56,7 +57,7 @@ assert.equal(conflict.devices['home:po'].socObservation,undefined);
             if r.returncode:raise RuntimeError('private_synthetic_test_failed')
     print('PRIVATE_SOC_TESTS_PASSED',flush=True)
 def health():
-    req=urllib.request.Request(cf.host+'/health?verify='+str(time.time_ns()),headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io'})
+    req=urllib.request.Request(cf.host+'/health',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
     with cf.opener.open(req,timeout=15) as r:obj=json.loads(r.read(1000000))
     return {'healthy':obj.get('status') in ('ok','degraded'),'separate_soc_version':obj.get('separateSocVersion'),'sqlite':obj.get('cacheBackend')=='sqlite-do'}
 def main():
@@ -99,5 +100,5 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as e:
-        print('PRIVATE_SOC_FAILED '+type(e).__name__+(' reason='+str(e) if isinstance(e,RuntimeError) else ''),flush=True)
+        print('PRIVATE_SOC_FAILED '+type(e).__name__+(' http='+str(e.code) if isinstance(e,urllib.error.HTTPError) else ' reason='+str(e) if isinstance(e,RuntimeError) else ''),flush=True)
         raise SystemExit(1)
