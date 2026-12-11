@@ -1,0 +1,23 @@
+name: EcoFlow telemetry health audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/audit_telemetry_health.py'
+      - '.github/workflows/telemetry-health.yml'
+permissions:
+  contents: read
+concurrency:
+  group: telemetry-health-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Sample normal telemetry collection cycles
+        run: python3 scripts/audit_telemetry_health.py
