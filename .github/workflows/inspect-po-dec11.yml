@@ -1,0 +1,22 @@
+name: Inspect Dec 11 PowerOcean samples
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/inspect_po_dec11.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-powerocean-repair
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Compare aggregate measurements with building bot
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/inspect_po_dec11.py
