@@ -786,6 +786,25 @@ test('Home Fact fills elapsed gaps green and rounds only observed outages',()=>{
  assert.equal(paint(brief,825).filter(r=>r.mode==='2').length,0);
 });
 
+test('Solovky Fact bridges only short matching gaps and uses fresh net discharge at the cursor',()=>{
+ const code=source.slice(source.indexOf('function homeFactRuns('),source.indexOf('function groupActualBoundaries('));
+ const {prepare,paint}=vm.runInNewContext('function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}\n'+code+';({prepare:solovkyFactWall,paint:homeFactRuns})');
+ const wall=Array(1440).fill('0');
+ wall.fill('1',0,360);wall.fill('2',375,420);wall.fill('2',430,540);wall.fill('1',555,900);wall.fill('2',935,943);
+ const original=wall.join('');
+ const ready=prepare(wall,{state:'discharging',updatedMs:947*60000},951,0);
+ assert.equal(wall.join(''),original);
+ assert.equal(ready.wall.slice(420,430).join(''),'2'.repeat(10));
+ assert.equal(ready.wall.slice(900,935).join(''),'0'.repeat(35));
+ assert.equal(ready.wall.slice(943,951).join(''),'2'.repeat(8));
+ const runs=paint(ready.wall,951);
+ assert.equal(JSON.stringify(runs.map(r=>[r.a,r.b,r.mode])),JSON.stringify([[0,375,'1'],[375,540,'2'],[540,930,'1'],[930,951,'2'],[951,1440,'0']]));
+ const stale=prepare(wall,{state:'discharging',updatedMs:940*60000},951,0);
+ assert.equal(stale.wall[950],'0');
+ const transition=Array(1440).fill('0');transition.fill('2',600,620);transition.fill('1',630,640);
+ assert.equal(prepare(transition,null,640,0).wall[625],'0');
+});
+
 test('actual time buckets deduplicate without losing real transitions',()=>{
  const code=source.slice(source.indexOf('function groupActualBoundaries('),source.indexOf('function renderActualSchedule('));
  const group=vm.runInNewContext(code+';groupActualBoundaries');

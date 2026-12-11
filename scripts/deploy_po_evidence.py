@@ -35,7 +35,9 @@ def schedules():
 def main():
     actual_source=Path('cloudflare/ecoflow/actual.mjs').read_text()
     worker_source=Path('cloudflare/ecoflow/worker.mjs').read_text()
-    if 'SUPPLY_INFERENCE_VERSION=19;' not in actual_source or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
+    version=re.search(r'SUPPLY_INFERENCE_VERSION=(\d+);',actual_source)
+    target=int(version.group(1)) if version else 0
+    if target not in (19,20) or 'PO_EVIDENCE_VERSION=1;' not in actual_source:raise RuntimeError('unexpected source revision')
     # Single import, no dependencies; keep identical module exports to deployed bundle.
     worker,n=re.subn(r"^import [^\n]+ from './actual\.mjs';\n",'',worker_source,count=1)
     if n!=1 or re.search(r'^import\b',worker,re.M):raise RuntimeError('unexpected module imports')
@@ -46,7 +48,7 @@ def main():
     name,original=download();original=executable(original)
     before=health()
     print('PO_DEPLOY_BEFORE '+json.dumps(before))
-    if not before['healthy'] or before['version'] not in (18,19):raise RuntimeError('unexpected production revision')
+    if not before['healthy'] or before['version'] not in (target-1,target):raise RuntimeError('unexpected production revision')
     before_bindings=bindings();before_schedules=schedules()
     if not any(n=='TELEMETRY' for n,t in before_bindings):raise RuntimeError('missing telemetry binding')
     if not before_schedules:raise RuntimeError('missing cron')
@@ -61,10 +63,13 @@ def main():
         for _ in range(8):
             time.sleep(3)
             after=health()
-            if after['healthy'] and after['version']==19:break
+            if after['healthy'] and after['version']==target:break
         else:raise RuntimeError('health verification failed')
         print('PO_DEPLOY_ACTIVE '+json.dumps(after)+' bindings_preserved=true cron_preserved=true')
         # The minute cron or /health refresh updates history; require real confirmation.
+        # This Dec 11 reference naturally expires from the public three-day window.
+        if time.time()>__import__('datetime').datetime.fromisoformat('2026-12-13T00:00:00+00:00').timestamp():
+            return
         for _ in range(12):
             if actual():
                 print('PO_DEPLOY_REFERENCE confirmed_off_minutes=168');return

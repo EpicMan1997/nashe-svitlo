@@ -189,6 +189,11 @@ function dp3AtDischargeLimit(r){
     // Graph state denotes supply inference, not literal battery watts. A
     // reserve-limited DP3 with no flow is an outage, while its card stays truthful.
     if(key==='dacha:dp3'&&dp3AtDischargeLimit(value))return {state:'discharging',updatedMs:value.updatedMs,atDischargeLimit:true};
+    if(key==='solovky:d2'){
+      const i=value.inputW,o=value.outputW;
+      const state=o-i>2?'discharging':i-o>2?'charging':i>2||(value.socPercent>=99.5&&o<=2)?'holding':'unknown';
+      return {state,updatedMs:value.updatedMs};
+    }
     const flow=operationFromReading(key,value);
     return {state:flow.state,updatedMs:value.updatedMs};
   };

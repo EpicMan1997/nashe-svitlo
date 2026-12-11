@@ -623,6 +623,30 @@ test('actual supply treats measured low-power holding as charging but preserves 
 });
 
 
+test('Solovky DELTA 2 extra battery transfer is not mains input',()=>{
+ const key='solovky:d2',t=Date.parse('2026-12-11T13:00:00Z');
+ const r=(m,i,o,soc=65)=>({inputW:i,outputW:o,socPercent:soc,updatedAt:new Date(t+m*60000).toISOString(),source:'private-mqtt'});
+ assert.equal(inferSupply(key,r(0,80,180)),'2');
+ assert.equal(inferSupply(key,r(0,100,130)),'2');
+ assert.equal(inferSupply(key,r(0,90,94)),'2');
+ assert.equal(inferSupply(key,r(0,150,148)),'1');
+ assert.equal(inferSupply(key,r(0,250,120)),'1');
+ assert.equal(inferSupply(key,r(0,0,0)),null);
+ assert.equal(inferSupply(key,{...r(0,100,130),estimated:true}),null);
+ assert.equal(inferSupply('dacha:dp3',r(0,100,130)),null);
+ let p=observeSupply(undefined,r(0,80,180),key,t);
+ assert.equal(p.confirmed,false);
+ p=observeSupply(p,r(2,95,180),key,t+120000);
+ assert.equal(p.days['2026-12-11'].slice(780,782),'22');
+ p=observeSupply(p,r(4,240,120),key,t+240000);
+ assert.equal(p.confirmed,false);
+ p=observeSupply(p,r(6,120,120),key,t+360000);
+ assert.equal(p.days['2026-12-11'].slice(780,786),'220011');
+ const old={lastAt:t-120000,runStart:t-600000,mode:'2',confirmed:true,days:{}};
+ const fresh=observeSupply(old,r(0,80,180),key,t);
+ assert.equal(fresh.confirmed,false);assert.equal(fresh.solovkyFlowVersion,1);
+ assert.equal(observeSupply(fresh,r(0,80,180),key,t+60000),fresh);
+});
 test('full portable battery holding at zero input counts as supplied without inventing missing data',()=>{
  for(const key of ['dacha:dp3','solovky:d2']){
   assert.equal(inferSupply(key,{socPercent:100,inputW:0,outputW:0}),'1');
