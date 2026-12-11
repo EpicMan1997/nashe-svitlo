@@ -453,3 +453,7 @@ Production audit (5 samples) reproduced `incomplete_telemetry`: RIVER 2 was miss
 ### v23: precise SOC cache clock and coherent RIVER 2 fallback
 
 A cached PowerOcean SOC now uses its own observation time, not the power-packet clock; independently timed watts are omitted from the SOC-only cache. RIVER 2 may retain the preceding complete MQTT sample when the next packet contains only unchanged (within 1 percentage point) SOC, strictly inside the original 240-second TTL. It retains the original timestamp and is marked retained; a new power field or material SOC change takes precedence. Missing or expired values still cause incomplete telemetry. This does not resolve inconsistent upstream SOC candidates or force a new packet from a device. The diagnostic distinguishes independent collection cycles rather than repeated reads of one frame.
+
+### RIVER 2 collection window (11.12.26)
+
+In the v23 follow-up audit, PowerOcean had fresh SOC in all three sampled collection cycles. RIVER 2 still lacked total input/output at the final observation of each cycle. Its diagnostic showed inverter and BMS packets without PD totals. The MQTT collector can now listen for up to 55 seconds when the total has not arrived by 25 seconds, within the same two-minute schedule and connection. It checks for completion between packets. Only measured station totals qualify. Original freshness limits apply.

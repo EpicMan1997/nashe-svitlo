@@ -12,7 +12,7 @@ import urllib.error
 from pathlib import Path
 import inspect_po_dec11 as cf
 import deploy_po_evidence as deploy
-from repair_private_powerocean import test_js
+from repair_private_powerocean import replace_once, test_js
 
 MARKER="POWER_OCEAN_SEPARATE_SOC_V1"
 ANCHOR="    if(fields.socPercent&&Math.abs(Date.parse(fields.socPercent.at)-stamp)<=30000){"
@@ -35,6 +35,24 @@ def patch(source):
         raise RuntimeError('unexpected_private_revision')
     if source.count(ANCHOR)!=1 or source.count(HEALTH)!=1:raise RuntimeError('unexpected_private_anchor')
     return source.replace(ANCHOR,BRANCH+ANCHOR,1).replace(HEALTH,'diagnosticVersion:AUDIT_REV,separateSocVersion:1,cacheBackend:',1)
+def extend_river_window(source):
+    # Waiting for a late PD total uses the same subscription and original
+    # measurement timestamps. End at the usual window if totals arrived.
+    marker = 'riverWindowVersion:1'
+    if marker in source:
+        return source
+    if 'const completeRiver=' not in source or "const rec=results[d.key]" not in source:
+        raise RuntimeError('unexpected_river_collector')
+    source = replace_once(source, 'const deadline=Date.now()+25000,next=readerFor(reader,deadline);',
+        'const normalDeadline=Date.now()+25000,deadline=normalDeadline+30000,next=readerFor(reader,deadline);')
+    source = replace_once(source, "u16(30),bytes(0),str(cid)", "u16(60),bytes(0),str(cid)")
+    source = replace_once(source, 'while(Date.now()<deadline){p=await next();',
+        """while(Date.now()<deadline){
+        const river=results['solovky:r2'];
+        if(Date.now()>=normalDeadline&&(!river||completeRiver(river.telemetry)))break;
+        p=await next();""")
+    return replace_once(source, 'separateSocVersion:1,cacheBackend:', 'separateSocVersion:1,'+marker+',cacheBackend:')
+
 def tests(data):
     extra=r"""
 const independent=mk(686,209,477,82,false);
@@ -67,16 +85,16 @@ assert.equal(conflict.devices['home:po'].socObservation,undefined);
 def health():
     req=urllib.request.Request(cf.host+'/health',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
     with cf.opener.open(req,timeout=15) as r:obj=json.loads(r.read(1000000))
-    return {'healthy':obj.get('status') in ('ok','degraded'),'separate_soc_version':obj.get('separateSocVersion'),'sqlite':obj.get('cacheBackend')=='sqlite-do'}
+    return {'healthy':obj.get('status') in ('ok','degraded'),'separate_soc_version':obj.get('separateSocVersion'),'river_window_version':obj.get('riverWindowVersion'),'sqlite':obj.get('cacheBackend')=='sqlite-do'}
 def main():
     configure()
     name,modules=cf.download();original=deploy.executable(modules)
     before=health()
     if not before['healthy'] or not before['sqlite']:raise RuntimeError('private_collector_unhealthy')
     source=original[name][1].decode('utf-8')
-    changed=patch(source).encode()
+    changed=extend_river_window(patch(source)).encode()
     tests(changed)
-    if changed==original[name][1] and before['separate_soc_version']==1:
+    if changed==original[name][1] and before['separate_soc_version']==1 and before['river_window_version']==1:
         print('PRIVATE_SOC_ACTIVE',flush=True);return
     before_bindings=deploy.bindings();before_schedules=deploy.schedules()
     if not before_schedules or not any(n=='PRIVATE_SNAPSHOT_DO' for n,t in before_bindings):raise RuntimeError('private_settings_missing')
@@ -92,11 +110,11 @@ def main():
         else: candidate=latest
         if deploy.bindings()!=before_bindings or deploy.schedules()!=before_schedules:raise RuntimeError('private_settings_changed')
         if deploy.active_version() not in (previous,candidate):raise RuntimeError('concurrent_private_activation')
-        if deploy.active_version()!=candidate or health()['separate_soc_version']!=1:
+        if deploy.active_version()!=candidate or health()['river_window_version']!=1:
             deploy.activate(candidate)
         for _ in range(12):
             after=health()
-            if after['healthy'] and after['sqlite'] and after['separate_soc_version']==1 and deploy.active_version()==candidate:
+            if after['healthy'] and after['sqlite'] and after['separate_soc_version']==1 and after['river_window_version']==1 and deploy.active_version()==candidate:
                 print('PRIVATE_SOC_ACTIVE '+json.dumps(after),flush=True);return
             time.sleep(5)
         raise RuntimeError('private_activation_not_verified')
