@@ -3,6 +3,7 @@ No credentials, source or telemetry values are printed. Existing storage and
 bindings remain unchanged; patch and test before any version activation.
 """
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -54,7 +55,12 @@ assert.equal(conflict.devices['home:po'].socObservation,undefined);
         q=Path(tmp)/'test.cjs';q.write_text(test_js+extra)
         for cmd in (['node','--check',str(p)],['node',str(q),str(p)]):
             r=subprocess.run(cmd,capture_output=True,timeout=20)
-            if r.returncode:raise RuntimeError('private_synthetic_test_failed')
+            if r.returncode:
+                err=r.stderr.decode(errors='replace')
+                kind=next((k for k in ('AssertionError','ReferenceError','SyntaxError','TypeError') if k in err),'other')
+                match=re.search(r'test\.cjs:(\d+):\d+',err)
+                print('PRIVATE_SOC_TEST_FAILURE kind='+kind+' line='+(match.group(1) if match else 'unknown')+' existing_test_lines='+str(len(test_js.splitlines())),flush=True)
+                raise RuntimeError('private_synthetic_test_failed')
     print('PRIVATE_SOC_TESTS_PASSED',flush=True)
 def health():
     req=urllib.request.Request(cf.host+'/health',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
