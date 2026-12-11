@@ -28,18 +28,24 @@ def download():
     mains=[k for k,(_,v) in modules.items() if b'class TelemetryGate' in v and b'/actual-tick' in v and b'/actual-generator' in v]
     if len(mains)!=1:raise RuntimeError('main_not_identified')
     main=mains[0]
-    print('AUDIT_MODULES count='+str(len(modules)))
+    print('AUDIT_MODULES count='+str(len(modules))+' types='+','.join(t for t,d in modules.values())+' main_is_js='+str(main.endswith(('.mjs','.js'))))
     return main,modules
 def fingerprint(modules):return {k:hashlib.sha256(v[1]).hexdigest() for k,v in modules.items()}
 def put(main,modules):
     boundary='ns-'+uuid.uuid4().hex
     chunks=[('--'+boundary+'\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'+json.dumps({'main_module':main})+'\r\n').encode()]
     for k,(typ,data) in modules.items():
-        if k==main:typ='application/javascript+module'
+        if k==main or k.endswith(('.mjs','.js')):typ='application/javascript+module'
+        elif k.endswith('.map'):typ='application/source-map'
         chunks.extend([('--'+boundary+'\r\nContent-Disposition: form-data; name="'+k+'"; filename="'+k+'"\r\nContent-Type: '+typ+'\r\n\r\n').encode(),data,b'\r\n'])
     chunks.append(('--'+boundary+'--\r\n').encode())
-    with opener.open(urllib.request.Request(root+'/content',data=b''.join(chunks),method='PUT',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=35) as r:
-        if json.loads(r.read(1000000)).get('success') is not True:raise RuntimeError('upload_failed')
+    try:
+        with opener.open(urllib.request.Request(root+'/content',data=b''.join(chunks),method='PUT',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=35) as r:
+            if json.loads(r.read(1000000)).get('success') is not True:raise RuntimeError('upload_failed')
+    except urllib.error.HTTPError as e:
+        try: print('DEC11_UPLOAD_CODES '+json.dumps([x.get('code') for x in json.loads(e.read(1000000)).get('errors',[]) if type(x.get('code')) is int]))
+        except Exception:pass
+        raise
 def main():
     name,original=download()
     typ,raw=original[name];source=raw.decode()
