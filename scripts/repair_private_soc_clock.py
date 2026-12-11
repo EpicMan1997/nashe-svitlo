@@ -40,6 +40,8 @@ def tests(data):
 const independent=mk(686,209,477,82,false);
 const socAt=new Date(now-130000).toISOString();
 independent.devices['home:po'].fields.socPercent.at=socAt;
+// The power packet has no simultaneous SOC; only the separate field does.
+delete independent.devices['home:po'].telemetry.socPercent;
 const asyncFrame=stabilizeFrame(empty(),independent,null,now);
 const independentReading=asyncFrame.devices['home:po'];
 assert.equal(independentReading.socPercent,undefined);
