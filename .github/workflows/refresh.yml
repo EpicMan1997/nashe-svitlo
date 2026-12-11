@@ -75,6 +75,30 @@ jobs:
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Verify live Pages app shell matches the release
+        id: live_verify
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          base="${PAGE_URL%/}"
+          test -n "$base"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for attempt in {1..8}; do
+            nonce="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$attempt"
+            if curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' "$base/index.html?verify=$nonce" -o "$tmp/index.html" &&
+               curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' "$base/sw.js?verify=$nonce" -o "$tmp/sw.js" &&
+               cmp -s site/index.html "$tmp/index.html" &&
+               cmp -s site/sw.js "$tmp/sw.js"; then
+              echo "Live HTML and service worker match the deployed files."
+              sha256sum "$tmp/index.html" "$tmp/sw.js"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Live Pages app shell does not match the release."
+          exit 1
       - name: One-time official API model compatibility check
         if: ${{ success() && hashFiles('state/ecoflow_compatibility.json') == '' }}
         continue-on-error: true
