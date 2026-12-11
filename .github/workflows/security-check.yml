@@ -1,8 +1,12 @@
-name: Security preflight
+name: Quality checks
 on:
   workflow_dispatch:
   push:
-    branches: ['security-preflight/**']
+    branches: [main, 'security-preflight/**']
+    paths-ignore: ['state/**']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['state/**']
 permissions:
   contents: read
 jobs:
@@ -18,5 +22,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m pip check
+      - run: node --check site/ecoflow.js
+      - run: node --check site/ecoflow-live.js
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/ecoflow-live.test.cjs tests/site-runtime-smoke.test.cjs tests/page-runtime-smoke.test.cjs cloudflare/ecoflow/worker.test.mjs

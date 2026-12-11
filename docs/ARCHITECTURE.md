@@ -1,0 +1,54 @@
+# Architecture
+
+## System boundaries
+
+Nashe Svitlo has two independent delivery paths:
+
+1. **Schedules:** Python collectors reconcile independent public sources and publish validated JSON and historical data with the static PWA.
+2. **Observations:** a public Cloudflare Worker normalizes supported EcoFlow readings, maintains minute-level supply observations in a Durable Object and exposes a minimal browser-safe interface. The private collector is an external dependency, not a component reproducible from this repository alone.
+
+```mermaid
+flowchart TD
+    Sources[Schedule sources] --> Refresh[scripts/refresh.py]
+    Refresh --> State[(Schedule archives)]
+    State --> Build[Build validation]
+    Official[EcoFlow official API] --> Gateway[Public telemetry gateway]
+    Private[Private telemetry collector] --> Gateway
+    Gateway --> Actual[(Observed supply history)]
+    Gateway --> Browser[Browser and PWA]
+    Actual --> Archive[scripts/actual_history.py]
+    Archive --> State
+    Build --> Pages[GitHub Pages]
+    Pages --> Browser
+```
+
+## Source of truth
+
+| Concern | Source of truth |
+| --- | --- |
+| Published plan | Date- and group-matched source consensus; preliminary/stale status when evidence is insufficient |
+| Current device reading | Timestamped provider telemetry after validation |
+| Actual supply | Per-location inference; explicit owner-confirmed intervals retain separate provenance |
+| Historical analytics | Stored minute observations and plan snapshots, not chart colors |
+| Current UI | Published Pages assets, not an unverified commit |
+| Gateway version | Live health response, not merely uploaded source code |
+
+The frontend may round a displayed interval to 15 minutes or fill an estimated gap. These display operations must not alter raw observations or silently create confirmed statistics. Locations with the same scheduled group retain independent actual histories.
+
+## Reliability
+
+- Source fetches and freshness checks are independent of agreement on outage hours.
+- Network requests use bounded timeouts. Missing or stale telemetry is not a new measurement.
+- The application shell uses a versioned network-first service worker.
+- GitHub Actions runs tests before publication and checks the public files afterwards.
+- Cloudflare deployment must preserve existing bindings, schedules and Durable Object storage, and verify the active inference version.
+
+## Security and privacy
+
+No production credentials belong in the static frontend, repository or logs. API authentication is handled on the server. Public aliases and selected telemetry/history are intentionally visible through the application; the service is not a private household data vault. Review any new published field for privacy impact. See [SECURITY.md](../SECURITY.md).
+
+## Maintenance boundaries
+
+The application intentionally uses a lightweight static frontend and a small set of server-side services. Avoid introducing a framework or database migration merely for cosmetic restructuring. Refactor large modules incrementally behind regression tests. Preserve archive formats and public URLs unless a migration is planned.
+
+Operational notes: [reliable updates](RELIABLE-UPDATES.md), [telemetry gateway](../cloudflare/ecoflow/README.md), [engineering history](PROJECT-HISTORY.md).

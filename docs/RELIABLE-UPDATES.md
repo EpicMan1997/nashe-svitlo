@@ -26,18 +26,19 @@
 
 У [cron-job.org](https://cron-job.org/EN/) → відкрийте існуюче завдання та **Edit** (створюйте нове лише за відсутності старого):
 
-- Title: \`Nashe Svitlo — refresh GitHub\`
-- URL: \`https://api.github.com/repos/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml/dispatches\`
-- Request method: \`POST\`
-- Schedule: **Every 2 minutes** (хвилини 00, 02, 04, …, 58 кожної години)ntent: \`{"ref":"main"}\`
-- Header \`Authorization\`: \`Bearer <YOUR_FINE_GRAINED_TOKEN>\`
-- Header \`Accept\`: \`application/vnd.github+json\`
-- Header \`Content-Type\`: \`application/json\`
-- Header \`X-GitHub-Api-Version\`: \`2026-03-10\` (опціонально)
+- Title: `Nashe Svitlo — refresh GitHub`
+- URL: `https://api.github.com/repos/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml/dispatches`
+- Request method: `POST`
+- Schedule: **Every 2 minutes** (хвилини 00, 02, 04, …, 58 кожної години)
+- Request body / Content: `{"ref":"main"}`
+- Header `Authorization`: `Bearer <YOUR_FINE_GRAINED_TOKEN>`
+- Header `Accept`: `application/vnd.github+json`
+- Header `Content-Type`: `application/json`
+- Header `X-GitHub-Api-Version`: `2026-03-10` (опціонально)
 
 Не передавайте токен через URL, query-параметр або тіло запиту. Використовуйте лише HTTPS. Увімкніть email-сповіщення про **failed runs** та **recovered** у cron-job.org.
 
-GitHub REST API наразі може повернути HTTP **200** із даними запуску; для деяких версій API — **204 No Content**. Обидва коди можуть означати прийнятий запит. \`401\` / \`403\` — помилка прав або токена; \`404\` — хибний шлях або відсутність доступу; \`422\` — некоректне тіло/гілка.
+GitHub REST API наразі може повернути HTTP **200** із даними запуску; для деяких версій API — **204 No Content**. Обидва коди можуть означати прийнятий запит. `401` / `403` — помилка прав або токена; `404` — хибний шлях або відсутність доступу; `422` — некоректне тіло/гілка.
 
 ## 3. Обов'язково перевірити результат
 
@@ -52,11 +53,11 @@ GitHub REST API наразі може повернути HTTP **200** із да�
 ## Чим відрізняються перевірки
 
 - cron-job.org успішно викликає API → GitHub прийняв запит; це **ще не гарантія** завершення workflow і нової публікації.
-- GitHub workflow успішно виконав \`scripts/refresh.py\` і Pages deploy → дані **справді опубліковані**.
+- GitHub workflow успішно виконав `scripts/refresh.py` і Pages deploy → дані **справді опубліковані**.
 - Зелений індикатор графіка → кілька джерел погодилися; це **окремий** показник від давності перевірки.
 - Кільце давності відлічує час **від фактичного опублікованого запуску**, а не від запланованої події.
 
-Підтримка токена з терміном дії та зовнішнього сервісу потрібна. Повної гарантії жоден безкоштовний планувальник не дає, але цей шлях усуває конкретний механізм втрати GitHub \`schedule\`.
+Підтримка токена з терміном дії та зовнішнього сервісу потрібна. Повної гарантії жоден безкоштовний планувальник не дає, але цей шлях усуває конкретний механізм втрати GitHub `schedule`.
 
 
 ## Захист від зсуву дати «Карти світла» (04.12.26)

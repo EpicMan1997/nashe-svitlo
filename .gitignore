@@ -1,0 +1,28 @@
+# Local Python environments and generated caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+# JavaScript tooling
+node_modules/
+.wrangler/
+# Local credentials and machine-specific configuration
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+# Editor / OS artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+# Local build and test outputs
+dist/
+coverage/
+*.log
