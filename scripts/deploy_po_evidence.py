@@ -2,18 +2,24 @@
 cron and Durable Object storage. Roll back on code/health regression.
 No source, credentials, raw telemetry or private binding values in logs.
 """
-import json, re, subprocess, tempfile, time, urllib.request, urllib.error
+import json, re, subprocess, tempfile, time, urllib.request, urllib.error, uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from inspect_po_dec11 import download, fingerprint, put, opener, root, headers, host
 
-def api(path):
-    with opener.open(urllib.request.Request(root+path,headers=headers),timeout=20) as r:
+def api(path, payload=None):
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(
+        root+path, data=data,
+        headers=headers if data is None else {**headers, "Content-Type": "application/json"},
+        method="GET" if data is None else "POST")
+    with opener.open(request,timeout=20) as r:
         response=json.loads(r.read(2000000))
     if response.get('success') is not True:raise RuntimeError('metadata unavailable')
     return response['result']
 
 def health():
-    req=urllib.request.Request(host+'/health',headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
+    req=urllib.request.Request(host+'/health?verify='+str(time.time_ns()),headers={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'})
     with opener.open(req,timeout=15) as r:obj=json.loads(r.read(1000000))
     return {'version':obj.get('actualSupplyVersion'),'healthy':obj.get('status') in ('ok','degraded'),'devices':obj.get('devices') if type(obj.get('devices')) is int else None}
 
@@ -31,6 +37,37 @@ def bindings():
 
 def schedules():
     return sorted(s['cron'] for s in api('/schedules').get('schedules',[]))
+
+def version_id(value):
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        raise RuntimeError("invalid_version_identifier") from None
+
+def active_version():
+    deployments=api('/deployments').get('deployments', [])
+    if not deployments:
+        raise RuntimeError("missing_active_deployment")
+    versions=deployments[0].get('versions', [])
+    # Never silently replace a deliberately configured gradual deployment.
+    if len(versions)!=1 or versions[0].get('percentage')!=100:
+        raise RuntimeError("unexpected_split_deployment")
+    return version_id(versions[0].get('version_id'))
+
+def latest_version():
+    versions=api('/versions').get('items', [])
+    if not versions:
+        raise RuntimeError("missing_uploaded_version")
+    return version_id(versions[0].get('id'))
+
+def activate(version):
+    # Explicitly apply DO code now rather than waiting for an active object
+    # to hibernate. This is a version deployment, not a storage migration.
+    api('/deployments', {
+        'strategy':'percentage',
+        'versions':[{'version_id':version_id(version),'percentage':100}],
+        'code_update_strategy':{'mode':'immediate'},
+    })
 
 def main():
     actual_source=Path('cloudflare/ecoflow/actual.mjs').read_text()
@@ -52,36 +89,68 @@ def main():
     before_bindings=bindings();before_schedules=schedules()
     if not any(n=='TELEMETRY' for n,t in before_bindings):raise RuntimeError('missing telemetry binding')
     if not before_schedules:raise RuntimeError('missing cron')
+    original_active=active_version()
+    original_latest=latest_version()
     updated={name:('application/javascript+module',source)}
-    if fingerprint(original)==fingerprint(updated):
-        print('PO_DEPLOY_ALREADY_CURRENT');return
-    if fingerprint(executable(download()[1]))!=fingerprint(original):raise RuntimeError('concurrent deploy')
-    put(name,updated)
+    same_content=fingerprint(original)==fingerprint(updated)
+    if same_content and before['version']==target and original_active==original_latest:
+        print('GATEWAY_ALREADY_ACTIVE version='+str(target))
+        return
+    if fingerprint(executable(download()[1]))!=fingerprint(original) or active_version()!=original_active or latest_version()!=original_latest:
+        raise RuntimeError('concurrent_deploy')
+    candidate=original_latest if same_content else None
     try:
-        if fingerprint(executable(download()[1]))!=fingerprint(updated):raise RuntimeError('content not verified')
+        if not same_content:
+            put(name,updated)
+            for _ in range(8):
+                uploaded=latest_version()
+                if uploaded!=original_latest:
+                    candidate=uploaded
+                    break
+                time.sleep(2)
+            if candidate is None:
+                raise RuntimeError('uploaded_version_not_visible')
+        if fingerprint(executable(download()[1]))!=fingerprint(updated) or latest_version()!=candidate:
+            raise RuntimeError('content_not_verified')
         if bindings()!=before_bindings:raise RuntimeError('binding_changed')
         if schedules()!=before_schedules:raise RuntimeError('cron_changed')
+        if active_version() not in (original_active,candidate):
+            raise RuntimeError('concurrent_deploy')
         print('GATEWAY_CONTENT_AND_SETTINGS_VERIFIED',flush=True)
-        for attempt in range(20):
+        # A content upload may leave the existing Durable Object on the old
+        # revision. Promote only our fingerprint-verified candidate.
+        activate(candidate)
+        for attempt in range(12):
             time.sleep(5)
             after=health()
             print('GATEWAY_HEALTH_CHECK '+json.dumps({'attempt':attempt+1,**after}),flush=True)
-            if after['healthy'] and after['version']==target:break
-        else:raise RuntimeError('health verification failed')
-        print('PO_DEPLOY_ACTIVE '+json.dumps(after)+' bindings_preserved=true cron_preserved=true')
-        # The minute cron or /health refresh updates history; require real confirmation.
-        # This Dec 11 reference naturally expires from the public three-day window.
-        if time.time()>__import__('datetime').datetime.fromisoformat('2026-12-13T00:00:00+00:00').timestamp():
+            if after['healthy'] and after['version']==target and active_version()==candidate:break
+        else:raise RuntimeError('health_verification_failed')
+        if bindings()!=before_bindings or schedules()!=before_schedules:
+            raise RuntimeError('settings_changed_after_activation')
+        print('GATEWAY_ACTIVE '+json.dumps(after)+' bindings_preserved=true cron_preserved=true')
+        # Historical one-off reference is useful only while in the public window.
+        if datetime.now(timezone.utc)>=datetime.fromisoformat('2026-12-13T00:00:00+00:00'):
             return
-        for _ in range(12):
-            if actual():
-                print('PO_DEPLOY_REFERENCE confirmed_off_minutes=168');return
-            time.sleep(5)
-        # Worker healthy, but reference may await cron. Do not claim history verified.
-        print('PO_DEPLOY_REFERENCE awaiting_collection')
+        if actual():
+            print('GATEWAY_REFERENCE confirmed_off_minutes=168')
+        else:
+            print('::warning::Historical reference not verified; see actual-history diagnostics.')
     except Exception:
-        if fingerprint(executable(download()[1]))==fingerprint(updated):
-            put(name,original);print('PO_DEPLOY_ROLLBACK restored=true')
+        # Roll back live traffic to the exact previous active version, never
+        # overwrite a newer concurrent deployment or change stored data.
+        if candidate is None and not same_content and fingerprint(executable(download()[1]))==fingerprint(updated):
+            candidate=latest_version()
+        if candidate is not None and candidate!=original_active and active_version()==candidate and latest_version()==candidate:
+            activate(original_active)
+            print('GATEWAY_ROLLBACK previous_version_requested=true',flush=True)
+            for _ in range(8):
+                if active_version()==original_active and health()['version']==before['version']:
+                    print('GATEWAY_ROLLBACK verified=true',flush=True)
+                    break
+                time.sleep(3)
+            else:
+                print('::error::Rollback was requested but live health was not verified.')
         raise
 
 if __name__=='__main__':

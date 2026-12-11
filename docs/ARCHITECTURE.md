@@ -52,3 +52,7 @@ No production credentials belong in the static frontend, repository or logs. API
 The application intentionally uses a lightweight static frontend and a small set of server-side services. Avoid introducing a framework or database migration merely for cosmetic restructuring. Refactor large modules incrementally behind regression tests. Preserve archive formats and public URLs unless a migration is planned.
 
 Operational notes: [reliable updates](RELIABLE-UPDATES.md), [telemetry gateway](../cloudflare/ecoflow/README.md), [engineering history](PROJECT-HISTORY.md).
+
+### Gateway release verification
+
+A content upload alone does not prove that the active Durable Object is serving the new implementation. The gateway deployment workflow identifies the previous active version, verifies the uploaded source fingerprint and unchanged configuration, explicitly activates the verified version with the documented immediate Durable Object update strategy, and checks both live inference version and active deployment metadata. A failed activation is rolled back to the previous version when no concurrent change is detected. No storage migration is performed. See [Cloudflare deployment API](https://developers.cloudflare.com/api/workers/deployments/methods/create/).

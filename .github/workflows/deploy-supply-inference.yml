@@ -1,4 +1,4 @@
-name: Deploy supply inference gateway
+name: Deploy EcoFlow gateway
 on:
   push:
     branches: [main]
@@ -6,6 +6,7 @@ on:
       - 'cloudflare/ecoflow/actual.mjs'
       - 'cloudflare/ecoflow/worker.mjs'
       - '.github/workflows/deploy-supply-inference.yml'
+      - 'scripts/deploy_po_evidence.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run gateway tests
-        run: node --test cloudflare/ecoflow/worker.test.mjs
+        run: |
+          node --test cloudflare/ecoflow/worker.test.mjs
+          python3 -m unittest discover -s tests -p test_gateway_deployment.py -v
       - name: Deploy tested gateway and verify live health
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
