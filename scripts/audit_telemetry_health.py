@@ -33,6 +33,10 @@ def summarize(health, frame, private, now):
     allowed=("incomplete_telemetry","incomplete_devices","private_unavailable","private_invalid_data","network","timeout","rate_limited","api_error","invalid_data","missing_secrets","no_readings")
     if problem and problem not in allowed:
         problem="private_http_error" if str(problem).startswith("private_http_") else "other"
+    cached=frame.get("cachedPowerOcean") or {}
+    cached_age=age(cached.get("updatedAt"),now)
+    rows["home:po"]["separate_soc_fresh"]=valid(cached.get("socPercent")) and cached_age is not None and 0<=cached_age<=240
+    rows["home:po"]["separate_soc_age_s"]=round(cached_age) if cached_age is not None else None
     return {"status":health.get("status") if health.get("status") in ("ok","degraded","unavailable") else "unknown","problem":problem,"devices":len(devices),"stations":rows}
 
 def main():

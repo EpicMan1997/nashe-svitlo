@@ -7,6 +7,7 @@ on:
       - 'cloudflare/ecoflow/worker.mjs'
       - '.github/workflows/deploy-supply-inference.yml'
       - 'scripts/deploy_po_evidence.py'
+      - 'scripts/repair_private_soc_clock.py'
   workflow_dispatch:
     inputs:
       verify_only:
@@ -49,6 +50,12 @@ jobs:
               echo "verify_only=false" >> "$GITHUB_OUTPUT"
             fi
           fi
+      - name: Preserve independently timed PowerOcean SOC in private collector
+        if: github.event_name == 'push' && steps.mode.outputs.verify_only != 'true'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/repair_private_soc_clock.py
       - name: Deploy or verify live gateway
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

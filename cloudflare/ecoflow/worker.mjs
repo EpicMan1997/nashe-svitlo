@@ -136,6 +136,21 @@ const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solov
 const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
 const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
+// PowerOcean measures SOC and signed power asynchronously. Keep their clocks
+// independent; a separate SOC observation is never attached to current watts.
+export function independentPowerOceanSoc(raw,now=Date.now()){
+ const r=raw?.socObservation,at=Date.parse(r?.updatedAt??'');
+ if(!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return null;
+ return {socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),source:'private-mqtt',socOnly:true};
+}
+export function powerOceanComplete(reading,cached,now=Date.now()){
+ if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;
+ const at=Date.parse(reading.updatedAt??'');
+ if(!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return false;
+ if(Number.isFinite(reading.socPercent))return true;
+ const stamp=Date.parse(cached?.updatedAt??'');
+ return Boolean(cached&&cached.estimated!==true&&validNumber(cached.socPercent,'socPercent')&&Number.isFinite(stamp)&&stamp<=now&&now-stamp<=PRIVATE_AGE);
+}
 function safeReading(raw,source,now,key,maxAge=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||(['dacha:dp3','home:po'].includes(key)&&raw.estimated===true))return null;
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
@@ -166,7 +181,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
  let best=null;
  const candidates=[prior?.cachedPowerOcean,prior?.privateFrame?.lastKnown?.['home:po'],
   prior?.privateFrame?.devices?.['home:po'],prior?.frame?.devices?.['home:po'],
-  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po']];
+  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po'],independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
  for(const raw of candidates){
   if(raw?.estimated===true)continue;
   const r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
@@ -430,7 +445,7 @@ export class TelemetryGate {
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
       const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],
-        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean]
+        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean,independentPowerOceanSoc(s.privateFrame?.devices?.['home:po'],now)]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
       try{
         let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==19;
@@ -503,7 +518,7 @@ export class TelemetryGate {
       const frame=classified.frame;
       const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
-      if(STATIONS.some(k=>!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
+      if(STATIONS.some(k=>k==='home:po'?!powerOceanComplete(frame.devices[k],cachedPowerOcean,Date.now()):!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
       const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
       try{await this.observeActual(next);}catch{console.warn('actual history unavailable');const po=next.frame?.devices?.['home:po'];if(po)Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'power-stuck'});}
       await this.state.storage.put('state',next);return next;

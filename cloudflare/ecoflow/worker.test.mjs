@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,independentPowerOceanSoc,powerOceanComplete,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -919,4 +919,24 @@ test('PowerOcean stuck vector is superseded by falling and rising SOC, never a p
  assert.equal(unknown.at(-1).mode,'0');
  const change=classifyPowerOceanSamples([...rows,[t+122*60000,0,300,0,-300,90]],t+122*60000);
  assert.equal(change.at(-1).state,'discharging');assert.equal(change.at(-1).frozen,false);
+});
+
+test('PowerOcean independent SOC preserves its clock and never becomes simultaneous power',()=>{
+ const now=Date.now(),powerAt=new Date(now-24000).toISOString(),socAt=new Date(now-130000).toISOString();
+ const raw={gridW:450,homeW:150,batteryW:300,solarW:0,updatedAt:powerAt,socObservation:{socPercent:72,updatedAt:socAt}};
+ const frame=mergeSources({devices:{'home:po':raw}},null,now);
+ assert.equal(frame.devices['home:po'].socPercent,null);
+ assert.equal(frame.devices['home:po'].updatedAt,powerAt);
+ const independent=independentPowerOceanSoc(raw,now);
+ assert.deepEqual(independent,{socPercent:72,updatedAt:socAt,source:'private-mqtt',socOnly:true});
+ const cached=retainPowerOcean(null,{devices:{'home:po':raw}},now);
+ assert.equal(cached.socPercent,72);assert.equal(cached.updatedAt,socAt);
+ assert.equal(cached.inputW,undefined);
+ assert.equal(powerOceanComplete(frame.devices['home:po'],cached,now),true);
+ assert.equal(powerOceanComplete(frame.devices['home:po'],cached,now+120000),false);
+ assert.equal(powerOceanComplete({...frame.devices['home:po'],outputW:undefined},cached,now),false);
+ assert.equal(independentPowerOceanSoc({...raw,socObservation:{socPercent:72,updatedAt:new Date(now+1000).toISOString()}},now),null);
+ assert.equal(independentPowerOceanSoc({...raw,socObservation:{socPercent:72,updatedAt:new Date(now-241000).toISOString()}},now),null);
+ assert.equal(independentPowerOceanSoc({...raw,socObservation:{socPercent:72,updatedAt:socAt,estimated:true}},now),null);
+ assert.equal(powerOceanComplete(frame.devices['home:po'],{...cached,estimated:true},now),false);
 });
