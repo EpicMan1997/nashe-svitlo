@@ -1,0 +1,95 @@
+"""Mobile WebKit regression checks. Does not emulate installation or native iOS."""
+import json
+import shutil
+import tempfile
+import threading
+from datetime import datetime, timedelta
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from playwright.sync_api import sync_playwright
+from harden_app_shell import harden_html
+from offline_audit import Handler
+
+
+def fixture(root):
+    now = datetime.now(ZoneInfo("Europe/Kyiv"))
+    days = {}
+    for offset in (0, 1):
+        day = str(now.date() + timedelta(days=offset))
+        days[day] = dict(date=day, status="normal", sources=[], outages=[])
+    names = dict(dacha="Дача", home="Дім", solovky="Соловки", naumenky="Науменки")
+    locations = {key: dict(name=name, group="1.1", days=days, logs=[])
+                 for key, name in names.items()}
+    data = dict(updated_at=now.isoformat(), days=days, logs=[], locations=locations)
+    (root/"data.json").write_text(json.dumps(data))
+    (root/"ecoflow-live-config.json").write_text('{"enabled":false}')
+    html = root/"index.html"
+    html.write_text(harden_html(html.read_text()))
+
+
+def check_layout(page, width, height):
+    page.set_viewport_size(dict(width=width, height=height))
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(()=>r(true))))")
+    size = page.evaluate("[innerWidth,document.documentElement.scrollWidth]")
+    assert size[0] == width and size[1] <= width + 1, (width, height, size)
+
+
+def check(browser, url, width, height, standalone):
+    ctx = browser.new_context(is_mobile=True, has_touch=True, device_scale_factor=3,
+                              timezone_id="Europe/Kyiv", viewport=dict(width=width, height=height))
+    ctx.set_default_timeout(10000)
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+    if standalone:
+        ctx.add_init_script("Object.defineProperty(navigator,'standalone',{value:true})")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)[:100]))
+    page.goto(url, wait_until="domcontentloaded")
+    page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+    check_layout(page, width, height)
+    for tab in ("tomorrow", "today"):
+        button = page.locator(f'[data-tab="{tab}"]')
+        button.tap()
+        assert button.get_attribute("aria-selected") == "true"
+    for key in ("home", "solovky", "naumenky", "dacha"):
+        page.locator("#locationButton").tap()
+        option = page.locator(f'button[data-location="{key}"]')
+        label = option.inner_text().split()[0]
+        option.tap()
+        page.locator("#locationButton").filter(has_text=label).wait_for()
+        check_layout(page, width, height)
+    for view, panel in (("statistics", "#seasonPanel"), ("schedule", "#scheduleLayout")):
+        page.locator("#viewMenuToggle").tap()
+        page.locator(f'button[data-site-view="{view}"]').tap()
+        page.locator(panel).wait_for()
+        check_layout(page, height, width)
+        check_layout(page, width, height)
+    page.reload(wait_until="domcontentloaded")
+    page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+    assert not errors, errors
+    ctx.close()
+    print("PASS mobile WebKit", width, height, "standalone flag", standalone, flush=True)
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+        root = Path(tmp)/"site"
+        shutil.copytree("site", root)
+        fixture(root)
+        with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=root)) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                browser = p.webkit.launch()
+                for width, height in ((375, 667), (402, 874), (440, 956)):
+                    for standalone in (False, True):
+                        check(browser, f"http://127.0.0.1:{server.server_port}/", width, height, standalone)
+                browser.close()
+            finally:
+                server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
