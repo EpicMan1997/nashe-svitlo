@@ -30,20 +30,25 @@ def exercise(browser, root, url):
         (root/"data.json").write_text(json.dumps(data))
     publish([["00:00","24:00"]])
     page.goto(url,wait_until="domcontentloaded")
-    page.wait_for_function("document.querySelector('#powerNow')?.innerText.includes('Без світла')")
-    page.wait_for_function("!!navigator.serviceWorker.controller")
+    page.locator("#powerNow").filter(has_text="Без світла").wait_for(state="visible",timeout=35000)
+    page.evaluate("""async () => {
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+            await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+        }
+    }""")
     ctx.set_offline(True)
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector("#powerNow")
     assert page.evaluate("navigator.onLine===false")
-    page.wait_for_function("document.querySelector('#powerNow')?.innerText.includes('Графік недоступний')")
+    page.locator("#powerNow").filter(has_text="Графік недоступний").wait_for(state="visible",timeout=35000)
     assert page.evaluate("!!navigator.serviceWorker.controller")
     cached=page.evaluate("async()=> (await Promise.all((await caches.keys()).map(async k=>(await (await caches.open(k)).keys()).map(x=>new URL(x.url).pathname)))).flat()")
     assert not any(p.endswith(".json") for p in cached)
     assert any(p.endswith("ecoflow.js") for p in cached)
     publish([])
     ctx.set_offline(False)
-    page.wait_for_function("document.querySelector('#powerNow')?.innerText.includes('Зі світлом')",timeout=35000)
+    page.locator("#powerNow").filter(has_text="Зі світлом").wait_for(state="visible",timeout=35000)
     assert not errors, errors
     print("PASS offline shell, no cached data, automatic reconnect, updated schedule")
     ctx.close()
