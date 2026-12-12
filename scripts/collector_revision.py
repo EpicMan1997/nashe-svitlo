@@ -17,7 +17,7 @@ def revision(main, modules):
 
 def verify(actual, lock):
     if not lock.is_file():
-        return "untracked"
+        raise RuntimeError("missing_collector_lock")
     if json.loads(lock.read_text()) != actual:
         raise RuntimeError("unreviewed_collector_revision")
     return "verified"

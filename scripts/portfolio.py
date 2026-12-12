@@ -65,6 +65,7 @@ def capture(p, url, out):
     page.goto(url)
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
     page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
+    page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")
     page.screenshot(path=out/"schedule.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
     page.locator('[data-site-view="statistics"]').click()

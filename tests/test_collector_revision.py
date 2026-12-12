@@ -22,7 +22,8 @@ class CollectorTest(unittest.TestCase):
         self.assertNotEqual(pin, revision("dependency", pair))
         with tempfile.TemporaryDirectory() as tmp:
             lock = Path(tmp)/"lock"
-            self.assertEqual(verify(pin, lock), "untracked")
+            with self.assertRaisesRegex(RuntimeError, "missing_collector_lock"):
+                verify(pin, lock)
             lock.write_text(json.dumps(pin))
             self.assertEqual(verify(pin, lock), "verified")
             other["dependency"] = (module[0], b"changed")
