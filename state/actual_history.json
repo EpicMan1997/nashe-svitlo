@@ -1718,12 +1718,12 @@
         "generator": 0,
         "off": 287,
         "off_starts": 8,
-        "on": 1124,
+        "on": 1119,
         "on_starts": 8,
         "plan": {
-          "covered": 1411,
+          "covered": 1406,
           "covered_off": 661,
-          "matched": 987,
+          "matched": 982,
           "total": 690
         },
         "recovered": 169,
@@ -1741,6 +1741,11 @@
           ],
           [
             9,
+            120,
+            "1"
+          ],
+          [
+            125,
             368,
             "1"
           ],
@@ -1820,7 +1825,7 @@
             "1"
           ]
         ],
-        "unknown": 29
+        "unknown": 34
       }
     },
     "solovky": {
