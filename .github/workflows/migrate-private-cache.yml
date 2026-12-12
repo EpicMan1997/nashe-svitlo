@@ -1,8 +1,5 @@
 name: Migrate private telemetry cache to SQLite
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/migrate_private_cache.py']
   workflow_dispatch:
 permissions:
   contents: read

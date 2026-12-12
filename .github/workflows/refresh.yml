@@ -84,15 +84,8 @@ jobs:
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
         run: |
           python scripts/verify_live_release.py
-      - name: One-time official API model compatibility check
-        if: ${{ success() && hashFiles('state/ecoflow_compatibility.json') == '' }}
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          ECOFLOW_ACCESS_KEY: ${{ secrets.ECOFLOW_ACCESS_KEY }}
-          ECOFLOW_SECRET_KEY: ${{ secrets.ECOFLOW_SECRET_KEY }}
-        run: python scripts/ecoflow_compatibility.py
       - name: Persist generated archives and refresh status
+        id: persist_state
         if: ${{ always() && github.ref == 'refs/heads/main' }}
         env:
           TEST_OUTCOME: ${{ steps.unit_tests.outcome }}
@@ -126,11 +119,20 @@ jobs:
           git add state/workflow_health.json
           if [ "$VERIFY_OUTCOME" = success ]; then
             git add state/state.json state/season.json state/actual_history.json
-            if [ -f state/ecoflow_compatibility.json ]; then git add state/ecoflow_compatibility.json; fi
           fi
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): refresh outage archives and status"
-            if ! git push; then
-              echo "::warning::Unable to persist generated archives and status; the published site remains available."
-            fi
+            python scripts/persist_state.py
           fi
+      - name: Preserve failed archive update for recovery
+        if: always() && steps.persist_state.outcome == 'failure' && steps.live_verify.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: archive-recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            state/state.json
+            state/season.json
+            state/actual_history.json
+            state/workflow_health.json
