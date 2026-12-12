@@ -19,7 +19,7 @@ def prepare(root):
         shutil.copyfile(Path("site")/name, root/name)
     html = root/"index.html"
     html.write_text(harden_html(html.read_text()))
-    (root/"ecoflow-live-config.json").write_text('{"enabled":false}')
+    shutil.copyfile("site/ecoflow-live-config.json", root/"ecoflow-live-config.json")
     day = "2026-12-10"
     periods = [["01:00", "03:30"], ["07:30", "10:00"], ["17:00", "20:00"]]
     sources = ["КолиСвітло", "КолиБуде", "Карта світла"]
@@ -32,7 +32,7 @@ def prepare(root):
     segments = [[0,65,"1"],[65,210,"2"],[210,461,"1"],[461,595,"2"],
                 [595,760,"1"],[793,1030,"1"],[1030,1185,"2"],[1185,1440,"1"]]
     yesterday = "2026-12-09"
-    history = dict(plan=dict(plan, date=yesterday), actual=dict(segments=segments, day_minutes=1440),
+    history = dict(plan=dict(plan, date=yesterday, total_minutes=480), actual=dict(segments=segments, day_minutes=1440),
                    changes=[])
     season = dict(season="2026/27", locations={}, history={"dacha": {yesterday: history}})
     (root/"season.json").write_text(json.dumps(season))
@@ -43,6 +43,20 @@ def capture(p, url, out):
     ctx = browser.new_context(viewport={"width":402,"height":820}, device_scale_factor=2,
                               timezone_id="Europe/Kyiv", is_mobile=True, service_workers="block")
     ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+    stamp = "2026-12-10T11:41:48Z"
+    devices = {"dacha:"+k: dict(socPercent=charge, inputW=power, outputW=0,
+                                updatedAt=stamp, source="private-mqtt",
+                                operation="charging" if power else "holding")
+               for k, charge, power in (("dp3", 80, 600), ("d2", 100, 0),
+                                        ("r3pw", 100, 0), ("d3p", 95, 180))}
+    bins = {"2026-12-09": "0"*1320+"1"*62+"2"*58,
+            "2026-12-10": "2"*92+"1"*248+"2"*130+"1"*231+"0"*739}
+    actual = dict(version=1, locations=dict(dacha=dict(days=bins, lastAt=1796902908000)))
+    frame = dict(version=1, mode="worker-poll", connection="ok", mqttEnabled=True,
+                 emittedAt=stamp, mqttCollectionAt=stamp, devices=devices, actual=actual,
+                 availability={key: "readable" for key in devices})
+    ctx.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
+              lambda r: r.fulfill(json=frame, headers={"Access-Control-Allow-Origin":"*"}))
     page = ctx.new_page()
     page.set_default_timeout(10000)
     errors = []
@@ -50,6 +64,7 @@ def capture(p, url, out):
     page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
     page.goto(url)
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+    page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
     page.screenshot(path=out/"schedule.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
     page.locator('[data-site-view="statistics"]').click()
