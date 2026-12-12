@@ -9,6 +9,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/audit_telemetry_health.py'
+      - 'scripts/audit_private_telemetry.py'
+      - 'scripts/collector_revision.py'
+      - 'cloudflare/collector.lock.json'
       - '.github/workflows/telemetry-health.yml'
 permissions:
   contents: read

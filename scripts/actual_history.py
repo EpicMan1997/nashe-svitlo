@@ -89,7 +89,7 @@ def day_record(days,day,plan=None):
     # than four minutes away. Beginning observation during an outage is not a
     # measured outage start. Generator/unknown gaps are not outage events.
     prev=None;prev_index=-999;off_starts=0;on_starts=0
-    for i in range(-4,count):
+    for i in range(-5,count):
         mode=get_minute(days,start+i*MIN) if i<0 else bins[i]
         mode={'4':'1','5':'2'}.get(mode,mode)
         if mode=='3':prev=None;prev_index=-999
@@ -141,6 +141,20 @@ def summarize(records):
             'observed_comparable_off':sum(r['off'] for r in comparable),
             'recent':[{'date':d,**{k:v for k,v in r.items() if k!='segments'}} for d,r in rows[-7:][::-1]]}
 
+def keeps_evidence(old, record):
+    """UTC blocks can be present but contain holes after a partial replay."""
+    if old.get('day_minutes') != record['day_minutes']:
+        return False
+    if record['recovered'] < old.get('recovered', 0):
+        return False
+    if record['unknown'] > old['unknown']:
+        return False
+    covered=bytearray(record['day_minutes'])
+    for a,b,_ in record['segments']:
+        covered[a:b]=bytes([1])*(b-a)
+    return all(0 not in covered[a:b] for a,b,_ in old.get('segments',[]))
+
+
 def archive_frame(archive,frame,plans,season_archive,today):
     if not isinstance(frame,dict) or frame.get('version')!=1 or not isinstance(frame.get('locations'),dict):
         return archive
@@ -163,19 +177,13 @@ def archive_frame(archive,frame,plans,season_archive,today):
                 if key=='home' and day in HOME_REFERENCES:
                     record['reference_source']='building_bot_owner_confirmed'
                 old=records.get(iso)
-                # A truncated/failed source response must not erase older coverage.
                 if old:
-                    if sum(record[k] for k in ('on','off','generator'))<sum(old[k] for k in ('on','off','generator')):
+                    if not keeps_evidence(old,record):
                         continue
-                    # Equal totals can hide loss at the UTC seam. Require every
-                    # formerly observed interval to remain covered on partial input.
-                    start=utc_minute(day)
-                    if start.date().isoformat() not in days or iso not in days:
-                        covered=bytearray(record['day_minutes'])
-                        for a,b,_ in record['segments']:covered[a:b]=bytes([1])*(b-a)
-                        if any(0 in covered[a:b] for a,b,_ in old.get('segments',[])):
-                            continue
-                if old and not record.get('plan'):record['plan']=old.get('plan')
+                    # Only reuse agreement when the compared minutes and states
+                    # are identical. A correction can flip a whole interval.
+                    if record['segments']==old.get('segments') and not record['plan']:
+                        record['plan']=old.get('plan')
                 records[iso]=record
     return archive
 

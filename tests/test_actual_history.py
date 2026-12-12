@@ -104,4 +104,41 @@ class ActualHistoryTests(unittest.TestCase):
         frame.large=True
         with self.assertRaises(ValueError):read_frame(frame)
 
+
+    def test_zero_filled_utc_day_cannot_displace_older_minutes(self):
+        d=date(2026,12,9)
+        old=day_record({'2026-12-08':'0'*1320+'1'*120},d)
+        for size in (120,180):
+            archive={'version':1,'locations':{'solovky':{str(d):old}}}
+            days={'2026-12-08':'0'*1440,str(d):'2'*size+'0'*(1440-size)}
+            frame={'version':1,'locations':{'solovky':{'days':days}}}
+            archive_frame(archive,frame,{},{},d+timedelta(days=1))
+            self.assertEqual(archive['locations']['solovky'][str(d)],old)
+
+    def test_manual_recovery_cannot_be_downgraded_to_inference(self):
+        d=date(2026,12,9)
+        old=day_record({str(d):'5'*1440},d)
+        archive={'version':1,'locations':{'dacha':{str(d):old}}}
+        frame={'version':1,'locations':{'dacha':{'days':{str(d):'1'*1440}}}}
+        archive_frame(archive,frame,{},{},d+timedelta(days=1))
+        self.assertEqual(archive['locations']['dacha'][str(d)],old)
+
+    def test_agreement_requires_same_observations_or_recomputed_plan(self):
+        d=date(2026,12,9)
+        old=day_record({str(d):'1'*1440},d,{'outages':[]})
+        archive={'version':1,'locations':{'dacha':{str(d):old}}}
+        for mode,expected in [('1',old['plan']),('2',None)]:
+            frame={'version':1,'locations':{'dacha':{'days':{str(d):mode*1440}}}}
+            archive_frame(archive,frame,{},{},d+timedelta(days=1))
+            record=archive['locations']['dacha'][str(d)]
+            self.assertEqual(record['plan'],expected)
+            self.assertEqual(record['segments'][0][2],mode)
+
+    def test_midnight_transition_with_four_missing_minutes(self):
+        d=date(2026,12,9)
+        for gap,expected in ((4,1),(5,0)):
+            raw='0'*(1319-gap)+'1'+'0'*gap+'2'*120
+            r=day_record({'2026-12-08':raw},d)
+            self.assertEqual(r['off_starts'],expected)
+
 if __name__=='__main__':unittest.main()

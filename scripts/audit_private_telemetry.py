@@ -7,7 +7,8 @@ from check_powerocean_health import fetch
 def main():
     cf.root=cf.root.replace('/nashe-svitlo-ecoflow','/nashe-svitlo-private')
     dep.root=cf.root
-    name,modules=cf.download()
+    from collector_revision import inspect_active
+    name,modules=inspect_active(cf,dep)
     source=modules[name][1].decode()
     print("COLLECTOR_STRUCTURE "+json.dumps({
         "window_25000_count":len(re.findall(r'\b25000\b',source)),
