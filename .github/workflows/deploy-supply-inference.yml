@@ -5,6 +5,10 @@ on:
     paths:
       - 'cloudflare/ecoflow/actual.mjs'
       - 'cloudflare/ecoflow/worker.mjs'
+      - 'cloudflare/ecoflow/provider.mjs'
+      - 'cloudflare/ecoflow/notifications.mjs'
+      - 'cloudflare/ecoflow/readings.mjs'
+      - 'scripts/bundle_gateway.py'
       - '.github/workflows/deploy-supply-inference.yml'
       - 'scripts/deploy_po_evidence.py'
   workflow_dispatch:
@@ -33,6 +37,7 @@ jobs:
       - name: Run gateway tests
         run: |
           node --test cloudflare/ecoflow/worker.test.mjs
+          python3 scripts/bundle_gateway.py
           python3 -m unittest discover -s tests -p test_gateway_deployment.py -v
       - name: Determine whether gateway source changed
         id: mode
@@ -47,7 +52,7 @@ jobs:
             echo "verify_only=false" >> "$GITHUB_OUTPUT"
           else
             if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then git fetch --no-tags --depth=1 origin "$BEFORE"; fi
-            if git diff --quiet "$BEFORE" HEAD -- cloudflare/ecoflow/actual.mjs cloudflare/ecoflow/worker.mjs; then
+            if git diff --quiet "$BEFORE" HEAD -- cloudflare/ecoflow/actual.mjs cloudflare/ecoflow/worker.mjs cloudflare/ecoflow/provider.mjs cloudflare/ecoflow/notifications.mjs cloudflare/ecoflow/readings.mjs scripts/bundle_gateway.py; then
               echo "verify_only=true" >> "$GITHUB_OUTPUT"
             else
               echo "verify_only=false" >> "$GITHUB_OUTPUT"

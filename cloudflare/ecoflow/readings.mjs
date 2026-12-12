@@ -1,0 +1,122 @@
+import {powerOceanFlow} from './actual.mjs';
+import {ApiError,validNumber,emptyFrame} from './provider.mjs';
+const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
+const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
+const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
+const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
+const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
+// PowerOcean measures SOC and signed power asynchronously. Keep their clocks
+// independent; a separate SOC observation is never attached to current watts.
+export function independentPowerOceanSoc(raw,now=Date.now()){
+ const r=raw?.socObservation,at=Date.parse(r?.updatedAt??'');
+ if(raw?.estimated===true||!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return null;
+ return {socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),source:'private-mqtt',socOnly:true};
+}
+export function powerOceanComplete(reading,cached,now=Date.now()){
+ if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;
+ const at=Date.parse(reading.updatedAt??'');
+ if(!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return false;
+ const socAt=Date.parse(reading.socUpdatedAt??reading.updatedAt);
+ if(Number.isFinite(reading.socPercent)&&Number.isFinite(socAt)&&socAt<=now&&now-socAt<=PRIVATE_AGE)return true;
+ const stamp=Date.parse(cached?.socUpdatedAt??cached?.updatedAt??'');
+ return Boolean(cached&&cached.estimated!==true&&validNumber(cached.socPercent,'socPercent')&&Number.isFinite(stamp)&&stamp<=now&&now-stamp<=PRIVATE_AGE);
+}
+function safeReading(raw,source,now,key,maxAge=null){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.estimated===true)return null;
+ const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
+ if(!Number.isFinite(at)||at>now||now-at>age||(key!=='home:po'&&!validNumber(raw.socPercent,'socPercent')))return null;
+ const r={socPercent:validNumber(raw.socPercent,'socPercent')?raw.socPercent:null,updatedAt:new Date(at).toISOString(),source};
+ for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
+ if(key==='home:po'){
+  // Preserve the semantics of grid import and house consumption; no invented battery watts.
+  if(typeof raw.gridW==='number'&&Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000){r.gridW=raw.gridW;r.inputW=Math.max(0,raw.gridW);}
+  if(typeof raw.homeW==='number'&&Number.isFinite(raw.homeW)&&raw.homeW>=0&&raw.homeW<=30000)r.outputW=raw.homeW;
+ }
+ const i=r.inputW,o=r.outputW;
+ r.operation=Number.isFinite(i)&&Number.isFinite(o)?(i-o>2?'charging':o-i>2?'discharging':'holding'):'unknown';
+ if(key==='home:po'){
+   if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
+   if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
+   const socAt=Date.parse(raw.socUpdatedAt??raw.updatedAt);
+   if(Number.isFinite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000&&r.socPercent!==null)r.socUpdatedAt=new Date(socAt).toISOString();
+   else if(raw.socUpdatedAt)r.socPercent=null;
+   r.operation=powerOceanFlow(r).state;
+   if(r.socPercent===null&&r.operation==='unknown')return null;
+ }
+ return r;
+}
+// Historical cache is intentionally separate from live devices and their short TTL.
+// Persist in the existing DO state write; never change the sample timestamp.
+export function retainPowerOcean(prior,mqtt,now=Date.now()){
+ let best=null;
+ const candidates=[prior?.cachedPowerOcean,prior?.privateFrame?.lastKnown?.['home:po'],
+  prior?.privateFrame?.devices?.['home:po'],prior?.frame?.devices?.['home:po'],
+  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po'],
+  independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
+  independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
+ for(const raw of candidates){
+  if(raw?.estimated===true)continue;
+  let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
+  if(!r||!Number.isFinite(r.socPercent))continue;
+  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt);
+  if(!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE)continue;
+  // The cache is keyed by the SOC observation, not by a newer power sample.
+  // Never attach watts measured at a different timestamp to an SOC-only record.
+  if(socAt!==Date.parse(r.updatedAt)||raw.socOnly===true)
+   r={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),source:'private-mqtt',socOnly:true};
+  if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
+  else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best={...best,...r};
+ }
+ return best;
+}
+// RIVER 2 can send a SOC-only update after a complete packet. Retain the
+// preceding coherent sample within its ORIGINAL TTL, without mixing fields
+// or copying a newer timestamp. Never conceal a genuinely new power sample.
+export function river2CoherentReading(current,prior,now=Date.now()){
+ const p=safeReading(prior,'private-mqtt',now,'solovky:r2');
+ if(!current||current.source!=='private-mqtt'||COMPLETE(current)||!COMPLETE(p)||
+    Number.isFinite(current.inputW)||Number.isFinite(current.outputW)||
+    Date.parse(current.updatedAt)<Date.parse(p.updatedAt)||
+    Math.abs(current.socPercent-p.socPercent)>1)return current;
+ return {...p,retained:true};
+}
+export function mergeSources(privateFrame,officialFrame,now=Date.now()){
+ const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
+ const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');
+ if(Number.isFinite(scheduled)&&scheduled>=now-360000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
+ if(Number.isFinite(collected)&&collected<=now&&collected>=now-360000)frame.mqttCollectionAt=new Date(collected).toISOString();
+ if(privateFrame?.lastKnown&&typeof privateFrame.lastKnown==='object'&&Number.isFinite(collected)&&collected<=now&&now-collected<=360000){
+  frame.lastKnown={};
+  for(const key of STATIONS){
+   const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
+   if(validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
+    frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),discharging:r.discharging};
+  }
+ }
+ for(const key of STATIONS){
+  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key)??(key==='home:po'&&powerOceanFlow(privateFrame?.lastKnown?.[key]).state!=='unknown'?safeReading(privateFrame.lastKnown[key],'private-mqtt',now,key):null);
+  const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
+  // Prefer one coherent MQTT measurement; use an entire official reading only if
+  // MQTT is missing or incomplete and official has the required fields.
+  const history=frame.lastKnown?.[key];
+  const official=history&&o&&Date.parse(o.updatedAt)<Date.parse(history.updatedAt)?null:o;
+  const value=COMPLETE(p)?p:COMPLETE(official)?official:p??official;
+  if(value){frame.devices[key]=value;frame.availability[key]='readable';}
+  else frame.availability[key]=OFFICIAL_KEYS.includes(key)?(officialFrame?.availability?.[key]??'unavailable'):'unavailable';
+ }
+ frame.connection=Object.keys(frame.devices).length?'ok':'unavailable';
+ return frame;
+}
+async function privateSnapshot(env){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const res=await fetch(PRIVATE_URL,{method:'GET',headers:{Authorization:'Bearer '+env.PRIVATE_MQTT_TOKEN},redirect:'manual',signal:controller.signal});
+  if(!res.ok)throw new ApiError('private_http_'+res.status);
+  const frame=await res.json();
+  if(frame?.version!==1||frame.mode!=='private-mqtt'||!frame.devices||typeof frame.devices!=='object'||Array.isArray(frame.devices))throw new ApiError('private_invalid_data');
+  return frame;
+ }catch(e){throw e instanceof ApiError?e:new ApiError('private_unavailable');}
+ finally{clearTimeout(timer);}
+}
+
+export {STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot};

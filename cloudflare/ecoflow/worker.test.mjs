@@ -988,3 +988,40 @@ test('PowerOcean replay preserves exclusions and confirmed minutes across UTC mi
  assert.equal(next.locations.home.days['2026-12-12'].slice(0,3),'520');
  assert.equal(replayPowerOcean(next,rows,now),next);
 });
+
+test('Concurrent history readers share a single load, generator writes update the cached state',async()=>{
+ let reads=0,stored=emptyActual();
+ const storage={async get(){reads++;return structuredClone(stored);},async put(_,v){stored=structuredClone(v);}};
+ const gate=new TelemetryGate({storage},{ACTUAL_ADMIN_TOKEN:'a'.repeat(64)});
+ const request=()=>gate.fetch(new Request('https://internal/actual')).then(r=>r.json());
+ await Promise.all(Array.from({length:20},request));
+ assert.equal(reads,1);
+ const res=await gate.fetch(new Request('https://internal/actual-generator',{
+   method:'POST',headers:{Authorization:'Bearer '+'a'.repeat(64)},body:'{"action":"start"}'}));
+ assert.equal(res.status,200);
+ assert.ok(stored.generatorSince);
+ assert.equal((await request()).generatorSince,stored.generatorSince);
+ assert.equal(reads,1);
+ const cold=new TelemetryGate({storage},{});
+ assert.equal((await cold.history()).generatorSince,stored.generatorSince);
+ assert.equal(reads,2);
+});
+test('A failed read retries and an uncommitted write never becomes visible',async()=>{
+ let reads=0;
+ const gate=new TelemetryGate({storage:{
+  async get(){if(++reads===1)throw Error('read failed');return emptyActual();},
+  async put(){throw Error('write failed');}
+ }},{});
+ await assert.rejects(gate.history(),/read failed/);
+ assert.equal((await gate.history()).generatorSince,null);
+ await assert.rejects(gate.saveHistory({...emptyActual(),generatorSince:1}),/write failed/);
+ assert.equal((await gate.history()).generatorSince,null);
+ assert.equal(reads,3);
+});
+test('Estimated station totals cannot become fresh watts during normalization or cache fallback',()=>{
+ const now=Date.now(),sample={updatedAt:new Date(now).toISOString(),inputW:0,outputW:0,socPercent:60,estimated:true};
+ const devices={'solovky:r2':sample,'solovky:d2':sample};
+ assert.deepEqual(mergeSources({devices},{devices},now).devices,{});
+ assert.equal(independentPowerOceanSoc({...sample,socObservation:{...sample,estimated:false}},now),null);
+ assert.equal(river2CoherentReading(null,sample,now),null);
+});
