@@ -35,7 +35,7 @@ def patch(source):
         raise RuntimeError('unexpected_private_revision')
     if source.count(ANCHOR)!=1 or source.count(HEALTH)!=1:raise RuntimeError('unexpected_private_anchor')
     return source.replace(ANCHOR,BRANCH+ANCHOR,1).replace(HEALTH,'diagnosticVersion:AUDIT_REV,separateSocVersion:1,cacheBackend:',1)
-def extend_river_window(source):
+def river_v1(source):
     # Waiting for a late PD total uses the same subscription and original
     # measurement timestamps. End at the usual window if totals arrived.
     marker = 'riverWindowVersion:1'
@@ -52,6 +52,20 @@ def extend_river_window(source):
         if(Date.now()>=normalDeadline&&(!river||completeRiver(river.telemetry)))break;
         p=await next();""")
     return replace_once(source, 'separateSocVersion:1,cacheBackend:', 'separateSocVersion:1,'+marker+',cacheBackend:')
+
+def extend_river_window(source):
+    """Allow one minute plus jitter for PD totals, without extending cache TTL."""
+    if 'riverWindowVersion:2' in source:
+        return source
+    source = river_v1(source)
+    source = replace_once(source, 'deadline=normalDeadline+30000,next=readerFor(reader,deadline)',
+        'deadline=normalDeadline+45000,next=readerFor(reader,deadline)')
+    source = replace_once(source, 'u16(60),bytes(0),str(cid)', 'u16(80),bytes(0),str(cid)')
+    source = replace_once(source,
+        'if(Date.now()>=normalDeadline&&(!river||completeRiver(river.telemetry)))break;',
+        """if(Date.now()>=normalDeadline&&(!river||completeRiver(river.telemetry)||
+           (Date.now()>=normalDeadline+30000&&!Number.isFinite(river.telemetry?.socPercent))))break;""")
+    return replace_once(source, 'riverWindowVersion:1,cacheBackend:', 'riverWindowVersion:2,cacheBackend:')
 
 def tests(data):
     extra=r"""
@@ -94,7 +108,7 @@ def main():
     source=original[name][1].decode('utf-8')
     changed=extend_river_window(patch(source)).encode()
     tests(changed)
-    if changed==original[name][1] and before['separate_soc_version']==1 and before['river_window_version']==1:
+    if changed==original[name][1] and before['separate_soc_version']==1 and before['river_window_version']==2:
         print('PRIVATE_SOC_ACTIVE',flush=True);return
     before_bindings=deploy.bindings();before_schedules=deploy.schedules()
     if not before_schedules or not any(n=='PRIVATE_SNAPSHOT_DO' for n,t in before_bindings):raise RuntimeError('private_settings_missing')
@@ -110,11 +124,11 @@ def main():
         else: candidate=latest
         if deploy.bindings()!=before_bindings or deploy.schedules()!=before_schedules:raise RuntimeError('private_settings_changed')
         if deploy.active_version() not in (previous,candidate):raise RuntimeError('concurrent_private_activation')
-        if deploy.active_version()!=candidate or health()['river_window_version']!=1:
+        if deploy.active_version()!=candidate or health()['river_window_version']!=2:
             deploy.activate(candidate)
         for _ in range(12):
             after=health()
-            if after['healthy'] and after['sqlite'] and after['separate_soc_version']==1 and after['river_window_version']==1 and deploy.active_version()==candidate:
+            if after['healthy'] and after['sqlite'] and after['separate_soc_version']==1 and after['river_window_version']==2 and deploy.active_version()==candidate:
                 print('PRIVATE_SOC_ACTIVE '+json.dumps(after),flush=True);return
             time.sleep(5)
         raise RuntimeError('private_activation_not_verified')

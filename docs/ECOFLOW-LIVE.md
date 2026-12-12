@@ -457,3 +457,7 @@ A cached PowerOcean SOC now uses its own observation time, not the power-packet 
 ### RIVER 2 collection window (11.12.26)
 
 In the v23 follow-up audit, PowerOcean had fresh SOC in all three sampled collection cycles. RIVER 2 still lacked total input/output at the final observation of each cycle. Its diagnostic showed inverter and BMS packets without PD totals. The MQTT collector can now listen for up to 55 seconds when the total has not arrived by 25 seconds, within the same two-minute schedule and connection. It checks for completion between packets. Only measured station totals qualify. Original freshness limits apply.
+
+### RIVER 2 late totals (12.12.26)
+
+The audit found fresh input/output totals in only one of four cycles while SOC was available. Collector window v2 keeps the same two-minute schedule and connection. At packet boundaries it can stop after 25 seconds with complete totals or after 55 seconds without SOC. The hard deadline is 70 seconds, so a pending read may run to the deadline. Other stations in the same frame can be published up to 15 seconds later. No change to sample timestamps, freshness limits or fallback rules. Compare TELEMETRY_DISTINCT_CYCLES with RIVER2_POWER_ORIGINS before drawing conclusions. For rollback restore the preceding private Worker version and revert the release script together.
