@@ -4,6 +4,7 @@ Uses only public URLs and logs filenames / status, never JSON data or secrets.
 """
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -42,6 +43,30 @@ def verify_once(base, root, nonce, fetch=None):
             mismatches.append(name)
     return mismatches
 
+def measure_schedule(base):
+    """Diagnose conditional GET support without making a CDN optimization a release gate."""
+    def request(headers):
+        url = urllib.parse.urljoin(base, 'data.json') + '?t=' + str(time.time_ns())
+        return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=6)
+    try:
+        with request({}) as response:
+            tag = response.headers.get('ETag')
+            size = len(response.read(8 * 1024 * 1024))
+        if not tag:
+            print("Schedule server returned no validator")
+            return
+        try:
+            with request({'If-None-Match': tag}) as response:
+                print("Schedule repeat GET status", response.status)
+        except urllib.error.HTTPError as error:
+            with error:
+                if error.code != 304:
+                    raise
+                print("Schedule repeat GET status 304, saved bytes", size)
+    except (OSError, ValueError):
+        print("Schedule repeat GET unavailable")
+
+
 def main():
     base = validate_base(os.environ.get("PAGE_URL", ""))
     root = Path("site")
@@ -50,6 +75,8 @@ def main():
         mismatches = verify_once(base, root, f"{run}-{attempt}")
         if not mismatches:
             print("Live application, service worker, assets and schedule data match the validated build.")
+            if os.environ.get("GITHUB_EVENT_NAME") == "push":
+                measure_schedule(base)
             return 0
         print("Unverified files:", ", ".join(mismatches), flush=True)
         if attempt < 8:

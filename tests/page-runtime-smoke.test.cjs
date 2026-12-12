@@ -1110,3 +1110,31 @@ test('generator accounting opens and stays open inside location-tagged EcoFlow r
  assert.equal(key.value,'');assert.equal(auth.hidden,false);
  cancelHandler({target:{closest:()=>r.locations[0]}});assert.equal(auth.hidden,true);
 });
+
+test('conditional schedule polling uses only validated in-memory data and resets after reconnect',async()=>{
+  const r=runDashboard();
+  await new Promise(setImmediate);
+  const poll=r.timers.find(t=>t.ms===15000).fn;
+  const calls=[];
+  const replies=[
+    {ok:true,headers:{get:()=>'"day1"'},json:async()=>r.payload},
+    {ok:false,status:304,json:async()=>assert.fail('304 has no body')},
+    {ok:true,headers:{get:()=>'"day2"'},json:async()=>({...r.payload,revision:2})},
+    {ok:true,json:async()=>r.payload}
+  ];
+  r.context.fetch=async(url,opts)=>{
+    if(!url.startsWith('./data.json'))return {ok:false};
+    calls.push(opts);
+    return replies.shift();
+  };
+  await poll();
+  const count=r.events.length;
+  await poll();
+  assert.equal(r.events.length,count);
+  await poll();
+  assert.ok(r.events.length>count);
+  r.windowEvents.online();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.map(o=>o.headers['If-None-Match']),[undefined,'"day1"','"day1"',undefined]);
+  assert.ok(calls.every(o=>o.cache==='no-store'));
+});
