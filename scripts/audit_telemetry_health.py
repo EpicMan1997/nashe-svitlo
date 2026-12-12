@@ -35,7 +35,7 @@ def summarize(health, frame, private, now):
         problem="private_http_error" if str(problem).startswith("private_http_") else "other"
     cached=frame.get("cachedPowerOcean") or {}
     cached_age=age(cached.get("updatedAt"),now)
-    rows["home:po"]["separate_soc_fresh"]=valid(cached.get("socPercent")) and cached_age is not None and 0<=cached_age<=240
+    rows["home:po"]["separate_soc_fresh"]=cached.get("estimated") is not True and valid(cached.get("socPercent")) and cached_age is not None and 0<=cached_age<=240
     rows["home:po"]["separate_soc_age_s"]=round(cached_age) if cached_age is not None else None
     return {"version":health.get("actualSupplyVersion") if type(health.get("actualSupplyVersion")) is int else None,"status":health.get("status") if health.get("status") in ("ok","degraded","unavailable") else "unknown","problem":problem,"devices":len(devices),"stations":rows}
 
@@ -52,6 +52,19 @@ def river_power_origin(frame, private, row):
     if any(k in missing for k in ("inputW", "outputW")):
         return "cached_or_partial"
     return "collector_and_gateway"
+
+def cycle_totals(cycles):
+    """Count the last selected sample per cycle, using unrounded freshness flags."""
+    powerocean_soc = river2_power = complete = 0
+    for result in cycles.values():
+        complete += result["status"] == "ok"
+        po = result["stations"]["home:po"]
+        direct_soc = po["fresh"] and not po["estimated"] and "socPercent" not in po["missing"]
+        powerocean_soc += direct_soc or po["separate_soc_fresh"]
+        # Includes still-valid cached watts. RIVER2_POWER_ORIGINS reports provenance.
+        river2_power += result["river2_power_origin"] != "missing"
+    return {"count": len(cycles), "complete": complete,
+            "powerocean_soc": powerocean_soc, "river2_power": river2_power}
 
 def main():
     counts=Counter()
@@ -76,7 +89,7 @@ def main():
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
         if n<11: time.sleep(23)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
-    print("TELEMETRY_DISTINCT_CYCLES "+json.dumps({"count":len(cycles),"complete":sum(r["status"]=="ok" for r in cycles.values()),"powerocean_soc":sum(not r["stations"]["home:po"]["missing"] or r["stations"]["home:po"]["separate_soc_fresh"] for r in cycles.values()),"river2_power":sum(not r["stations"]["solovky:r2"]["missing"] for r in cycles.values())}),flush=True)
+    print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
     return 1 if not cycles else 0
 if __name__=="__main__":raise SystemExit(main())
