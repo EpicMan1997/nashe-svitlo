@@ -2,7 +2,7 @@ name: Independent emergency monitor
 on:
   push:
     branches: [main]
-    paths: ['scripts/emergency_feed.py','scripts/refresh.py','.github/workflows/emergency-monitor.yml']
+    paths: ['scripts/emergency_feed.py','scripts/refresh.py','scripts/emergency_notices.py','scripts/schedule_parsers.py','scripts/schedule_decisions.py','.github/workflows/emergency-monitor.yml']
   schedule:
     - cron: '1,6,11,16,21,26,31,36,41,46,51,56 * * * *'
   workflow_dispatch:
