@@ -1,5 +1,6 @@
 """Read-only external checks. Never print response bodies or station data."""
 import json
+import math
 import time
 from datetime import datetime, timezone
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -9,13 +10,19 @@ BASE = "https://epicman1997.github.io/nashe-svitlo/"
 HEALTH = "https://nashe-svitlo-ecoflow.ssolovko.workers.dev/health"
 
 
+SNAPSHOT = HEALTH.removesuffix("health") + "snapshot"
+
+
 class Direct(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
 
 def read(url):
-    request = Request(url, headers={"Cache-Control":"no-cache","User-Agent":"NasheSvitloHealth/1.0"})
+    headers={"Cache-Control":"no-cache","User-Agent":"NasheSvitloHealth/1.0"}
+    if url.startswith(SNAPSHOT+"?"):
+        headers["Origin"]="https://epicman1997.github.io"
+    request = Request(url, headers=headers)
     with build_opener(Direct).open(request, timeout=12) as response:
         body = response.read(2000001)
         if response.status != 200 or len(body)>2000000:
@@ -27,13 +34,58 @@ def age(value, now):
     return (now - datetime.fromisoformat(value.replace("Z","+00:00"))).total_seconds()
 
 
+def measured(row, now, fields, clock="updatedAt"):
+    if not isinstance(row, dict) or row.get("estimated") is True:
+        return False
+    source = row.get("source")
+    if source not in ("private-mqtt", "official-api"):
+        return False
+    try:
+        seconds = age(row.get(clock, row.get("updatedAt")), now)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return False
+    if not 0 <= seconds <= (240 if source == "private-mqtt" else 150):
+        return False
+    for field in fields:
+        v = row.get(field)
+        if type(v) not in (int, float) or not math.isfinite(v):
+            return False
+        if not 0 <= v <= (100 if field == "socPercent" else 30000):
+            return False
+    return True
+
+
+def check_samples(frame, now):
+    if frame.get("version") != 1 or frame.get("mode") != "worker-poll":
+        raise ValueError("snapshot format")
+    if frame.get("mqttEnabled") is not True or not 0 <= age(frame["mqttCollectionAt"], now) <= 360:
+        raise ValueError("collector stalled")
+    devices = frame["devices"]
+    if not isinstance(devices, dict) or not any(
+        measured(row, now, ("inputW","outputW")) or measured(row, now, ("socPercent",),"socUpdatedAt")
+        for row in devices.values()
+    ):
+        raise ValueError("no current measurements")
+    po = devices.get("home:po")
+    charge = (measured(po,now,("socPercent",),"socUpdatedAt") or
+              measured(frame.get("cachedPowerOcean"),now,("socPercent",),"socUpdatedAt"))
+    river = measured(devices.get("solovky:r2"),now,("inputW","outputW"))
+    if not charge:
+        print("::warning::PowerOcean charge missing or expired")
+    if not river:
+        print("::warning::RIVER 2 power missing or expired")
+    return charge, river
+
+
 def check(name, body, now):
     if name=="site":
         if b'id="powerNow"' not in body or b'ecoflow-live.js' not in body:
             raise ValueError("shell")
         return
     data=json.loads(body)
-    if name=="schedule":
+    if name=="samples":
+        check_samples(data,now)
+    elif name=="schedule":
         if not -300<=age(data["updated_at"],now)<=4500:
             raise ValueError("schedule age")
         day=now.astimezone(ZoneInfo("Europe/Kyiv")).date().isoformat()
@@ -50,7 +102,7 @@ def check(name, body, now):
 
 
 def main():
-    pending={"site":BASE,"schedule":BASE+"data.json","gateway":HEALTH}
+    pending={"site":BASE,"schedule":BASE+"data.json","gateway":HEALTH,"samples":SNAPSHOT}
     for attempt in range(2):
         for key,url in list(pending.items()):
             try:

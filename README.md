@@ -8,6 +8,7 @@
 
 [![Production deployment](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml)
 [![Quality checks](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml)
+[![Live availability and freshness](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E)
 ![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8)
@@ -109,6 +110,8 @@ Regression tests cover source conflicts, stale data, schedule boundaries, batter
 - [Mobile regression tests](scripts/mobile_webkit.py) exercise WebKit touch controls in portrait and landscape using synthetic data. Native iOS installation and background behavior require a physical device.
 
 ## Reliability and limitations
+
+The [independent monitor](.github/workflows/live-status.yml) runs twice an hour. It checks the site, schedule, gateway, collector timestamp and individual measurements. A stopped collector or total loss of fresh readings fails the job after a retry. Missing PowerOcean charge or RIVER 2 power produces a separate warning while other stations remain available. Alert delivery depends on GitHub Actions notification settings.
 
 - The application provides information, not an official electricity supply guarantee.
 - Observed supply is inferred from telemetry. Missing measurements may be displayed as clearly documented estimates; raw observations and confirmed statistics remain separate.
