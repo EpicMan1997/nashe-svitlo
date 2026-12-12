@@ -111,6 +111,8 @@ Regression tests cover source conflicts, stale data, schedule boundaries, batter
 
 ## Reliability and limitations
 
+[Restore a daily backup](docs/RESTORE.md) into an isolated directory and compare all three data sets with the source commit.
+
 The [independent monitor](.github/workflows/live-status.yml) runs twice an hour. It checks the site, schedule, gateway, collector timestamp and individual measurements. A stopped collector or total loss of fresh readings fails the job after a retry. Missing PowerOcean charge or RIVER 2 power produces a separate warning while other stations remain available. Alert delivery depends on GitHub Actions notification settings.
 
 - The application provides information, not an official electricity supply guarantee.

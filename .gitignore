@@ -26,3 +26,6 @@ Thumbs.db
 dist/
 coverage/
 *.log
+# Private daily exports and restore drills
+Nashe-Svitlo-*.zip
+restore-check*/
