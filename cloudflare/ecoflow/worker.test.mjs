@@ -1025,3 +1025,56 @@ test('Estimated station totals cannot become fresh watts during normalization or
  assert.equal(independentPowerOceanSoc({...sample,socObservation:{...sample,estimated:false}},now),null);
  assert.equal(river2CoherentReading(null,sample,now),null);
 });
+
+test('independent SOC uses the most recent explicit clock and rejects contradictions',()=>{
+ const now=Date.now(),at=new Date(now-110000).toISOString();
+ const raw={socPercent:80,socUpdatedAt:at,updatedAt:new Date(now).toISOString(),batteryW:300};
+ assert.equal(retainPowerOcean(null,{devices:{'home:po':raw}},now).updatedAt,at);
+ assert.equal(independentPowerOceanSoc({...raw,socObservation:{updatedAt:at,socPercent:79}},now),null);
+ assert.equal(independentPowerOceanSoc({...raw,socChoice:{conflict:true}},now),null);
+ assert.equal(independentPowerOceanSoc(raw,now+131000),null);
+});
+
+test('RIVER 2 ignores older full frames without promoting a cached sample',()=>{
+ const now=Date.now(),iso=d=>new Date(now-d).toISOString();
+ const newer={updatedAt:iso(30000),inputW:50,outputW:0,socPercent:80,source:'private-mqtt'};
+ const delayed={...newer,inputW:0,updatedAt:iso(60000)};
+ assert.deepEqual(river2CoherentReading(delayed,newer,now),{...newer,operation:'charging',retained:true});
+ assert.equal(river2CoherentReading(delayed,{...newer,source:'official-api'},now),delayed);
+ assert.equal(river2CoherentReading(delayed,newer,now+220000),delayed);
+ assert.equal(river2CoherentReading(newer,delayed,now),newer);
+});
+
+test('DELTA 2 history can confirm two genuine power packets without SOC, never a partial or estimate',async()=>{
+ const now=Date.now(),key='solovky:d2';
+ const map=new Map(),gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{});
+ async function sample(age,fields){
+  const data={updatedAt:new Date(now-age).toISOString(),inputW:20,outputW:60,...fields};
+  const frame={devices:{}};
+  await gate.observeActual({frame,privateFrame:{devices:{[key]:data}}});
+  assert.equal(frame.devices[key],undefined);
+  return (await gate.history()).locations.solovky;
+ }
+ for(const bad of [{inputW:null},{inputW:NaN},{estimated:true},{retained:true},{inputW:0,outputW:0},{outputW:25000},{socPercent:-5}])
+  assert.equal(await sample(190000,bad),undefined);
+ assert.equal(await sample(300000,{}),undefined);
+ assert.equal((await sample(175000,{})).confirmed,false);
+ const loc=await sample(20000,{});
+ assert.equal(loc.confirmed,true);
+ assert.equal(loc.mode,'2');
+ assert.ok(Object.values(loc.days).join('').includes('2'));
+ assert.equal(inferSupply(key,{inputW:99999,outputW:0}),null);
+});
+
+test('conflicting charge stays out of live, retained and replay records while valid power survives',()=>{
+ const now=Date.now(),at=new Date(now-5000).toISOString();
+ const raw={updatedAt:at,batteryW:-72,socPercent:65,socObservation:{updatedAt:at,socPercent:60}};
+ const packet={devices:{'home:po':raw}};
+ assert.equal(retainPowerOcean(null,packet,now),null);
+ const po=mergeSources(packet,null,now).devices['home:po'];
+ assert.equal(po.socPercent,null);
+ assert.equal(po.batteryW,-72);
+ const history=mergePowerOceanSamples([], [raw],now);
+ assert.equal(history[0][5],null);
+ assert.equal(history[0][4],-72);
+});

@@ -1,4 +1,4 @@
-import {powerOceanFlow} from './actual.mjs';
+import {powerOceanFlow,conflictingCharge} from './actual.mjs';
 import {ApiError,validNumber,emptyFrame} from './provider.mjs';
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
@@ -8,9 +8,18 @@ const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&N
 // PowerOcean measures SOC and signed power asynchronously. Keep their clocks
 // independent; a separate SOC observation is never attached to current watts.
 export function independentPowerOceanSoc(raw,now=Date.now()){
- const r=raw?.socObservation,at=Date.parse(r?.updatedAt??'');
- if(raw?.estimated===true||!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return null;
- return {socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),source:'private-mqtt',socOnly:true};
+ if(!raw||raw.estimated===true||conflictingCharge(raw))return null;
+ // Some collector revisions carry a separate clock directly on the sample.
+ // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
+ const valid=[];
+ for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
+  const at=Date.parse(r?.updatedAt??'');
+  if(!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)continue;
+  valid.push({at,socPercent:r.socPercent});
+ }
+ valid.sort((a,b)=>b.at-a.at);
+ if(!valid.length||valid.some(r=>r.at===valid[0].at&&r.socPercent!==valid[0].socPercent))return null;
+ return {socPercent:valid[0].socPercent,updatedAt:new Date(valid[0].at).toISOString(),source:'private-mqtt',socOnly:true};
 }
 export function powerOceanComplete(reading,cached,now=Date.now()){
  if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;
@@ -37,6 +46,7 @@ function safeReading(raw,source,now,key,maxAge=null){
  if(key==='home:po'){
    if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
+   if(conflictingCharge(raw))r.socPercent=null;
    const socAt=Date.parse(raw.socUpdatedAt??raw.updatedAt);
    if(Number.isFinite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000&&r.socPercent!==null)r.socUpdatedAt=new Date(socAt).toISOString();
    else if(raw.socUpdatedAt)r.socPercent=null;
@@ -74,9 +84,11 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
 // or copying a newer timestamp. Never conceal a genuinely new power sample.
 export function river2CoherentReading(current,prior,now=Date.now()){
  const p=safeReading(prior,'private-mqtt',now,'solovky:r2');
- if(!current||current.source!=='private-mqtt'||COMPLETE(current)||!COMPLETE(p)||
+ if(!current||current.source!=='private-mqtt'||prior?.source!=='private-mqtt'||!COMPLETE(p))return current;
+ // An older frame can arrive after a newer complete one. Never regress the clock.
+ if(Date.parse(current.updatedAt)<Date.parse(p.updatedAt))return {...p,retained:true};
+ if(COMPLETE(current)||
     Number.isFinite(current.inputW)||Number.isFinite(current.outputW)||
-    Date.parse(current.updatedAt)<Date.parse(p.updatedAt)||
     Math.abs(current.socPercent-p.socPercent)>1)return current;
  return {...p,retained:true};
 }
@@ -89,7 +101,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   frame.lastKnown={};
   for(const key of STATIONS){
    const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
-   if(validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
+   if(!r?.estimated&&!conflictingCharge(r)&&validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
     frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),discharging:r.discharging};
   }
  }

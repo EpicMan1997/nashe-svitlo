@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=25;
+export const SUPPLY_INFERENCE_VERSION=26;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -41,7 +41,7 @@ export function inferSupply(key,r){
  // stopped at the discharge limit. It is not evidence of restored mains.
  if(key==='dacha:dp3'&&dp3AtDischargeLimit(r))return '2';
  const i=r.inputW,o=r.outputW;
- if(!finite(i)||!finite(o)||i<0||o<0)return null;
+ if(!finite(i)||!finite(o)||i<0||o<0||i>20000||o>20000)return null;
  // Owner-confirmed AVR behavior: mains charging >=200 W with no output;
  // holding 0/0 at any SOC; during outage the EB contributes ~half of output.
  // Allow up to 75% internal input (or zero if EB is idle); ambiguous is unknown.
@@ -290,6 +290,12 @@ export function recoverHomeDec7Points(prior,now){
 // Keep all distinct, timestamped power observations, including late partial
 // samples. A newer SOC-only entry must never discard an older power entry.
 // Never use a cache timestamp as a new measurement time.
+export function conflictingCharge(r){
+ const sample=r?.socObservation;
+ return r?.socChoice?.conflict===true||Boolean(sample&&sample.estimated!==true&&
+   finite(sample.socPercent)&&sample.socPercent>=0&&sample.socPercent<=100&&finite(r.socPercent)&&
+   Date.parse(sample.updatedAt)===Date.parse(r.socUpdatedAt??r.updatedAt)&&sample.socPercent!==r.socPercent);
+}
 export function mergePowerOceanSamples(existing,candidates,now){
  const rows=new Map();
  for(const row of existing??[])if(Array.isArray(row)&&row.length>=6&&row.length<=7&&Number.isFinite(row[0]))rows.set(row[0],row);
@@ -297,7 +303,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
   if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true)continue;
-  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt),soc=finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100&&finite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000?r.socPercent:null;
+  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt),soc=!conflictingCharge(r)&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100&&finite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000?r.socPercent:null;
   const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
   if(!row.slice(1,5).some(finite)&&!(r.socOnly===true&&soc!==null))continue;
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);

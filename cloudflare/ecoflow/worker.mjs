@@ -46,6 +46,18 @@ export class TelemetryGate {
       const now=Date.now();
       // PowerOcean history is written by the shared evidence-aware replay.
       const otherReadings={...readings};delete otherReadings['home:po'];
+      // DELTA 2 supply inference needs both watt measurements, not charge.
+      // Only accept a single genuine, positive-flow packet when SOC is absent.
+      // Never fabricate a device card, join packets or assume a missing watt is zero.
+      const deltaKey=TRACKED.solovky;
+      const rawDelta=s.privateFrame?.devices?.[deltaKey];
+      if(!s.frame?.devices?.[deltaKey]&&rawDelta&&rawDelta.socPercent==null&&
+         rawDelta.estimated!==true&&rawDelta.retained!==true&&
+         typeof rawDelta.updatedAt==='string'&&validNumber(rawDelta.inputW,'inputW')&&
+         validNumber(rawDelta.outputW,'outputW')&&(rawDelta.inputW>0||rawDelta.outputW>0)){
+        otherReadings[deltaKey]={updatedAt:rawDelta.updatedAt,inputW:rawDelta.inputW,
+          outputW:rawDelta.outputW,source:'private-mqtt'};
+      }
       let next=updateActual(old,otherReadings,now);
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
