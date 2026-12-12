@@ -3,6 +3,8 @@ Never log actual watts, battery percentage, credentials or payloads.
 """
 from datetime import datetime, timezone
 import json
+import os
+from check_live_status import measured
 import urllib.request
 import urllib.error
 
@@ -26,18 +28,72 @@ def assess(private,public,frame,now):
     stamp=age(po.get('updatedAt'),now)
     cache=age(public.get('powerOceanCachedAt'),now)
     power=numeric(po.get('batteryW')) or (numeric(po.get('inputW')) and numeric(po.get('outputW')) and numeric(po.get('solarW')))
-    good=power and stamp is not None and 0<=stamp<=240 and po.get('operation') in ('charging','holding','discharging')
+    good=po.get("estimated") is not True and power and stamp is not None and 0<=stamp<=240 and po.get('operation') in ('charging','holding','discharging')
     if good:return 'ok',stamp
     if not collector:return 'upstream_no_fresh_power',stamp
     if stamp is not None and stamp>480:return 'gateway_gap',stamp
     if stamp is None and (cache is None or cache>480):return 'gateway_gap',stamp
     return 'awaiting_fresh_gateway_sample',stamp
+def signal_states(private, frame, now):
+    """Only compare the collector and the gateway when their cycle IDs match."""
+    stamp = frame.get("mqttCollectionAt")
+    same = bool(stamp and stamp == private.get("lastAttemptAt"))
+    rows = frame.get("devices") or {}
+    cache = private.get("fieldCacheStatus") or {}
+    po = rows.get("home:po")
+    river = rows.get("solovky:r2")
+
+    def upstream(key, fields):
+        if not same:
+            return "unverified"
+        ages = cache.get(key) or {}
+        values = [ages.get(k) for k in fields]
+        if not all(numeric(v) for v in values):
+            return "unreported"
+        return "present" if all(0 <= v <= 240 for v in values) else "expired"
+
+    power = measured(river,now,("inputW","outputW"))
+    charge = measured(po,now,("socPercent",),"socUpdatedAt")
+    separate = measured(frame.get("cachedPowerOcean"),now,("socPercent",),"socUpdatedAt")
+    return {
+        "po_soc":[upstream("home:po",("socPercent",)),
+                  "direct" if charge else "separate" if separate else "missing"],
+        "river_watts":[upstream("solovky:r2",("inputW","outputW")),
+                       "retained" if power and river.get("retained") is True else
+                       "available" if power else "missing"],
+    }
+
+
+def report_signals(private, frame, now):
+    states = signal_states(private,frame,now)
+    print("SIGNAL_STATES " + json.dumps(states,sort_keys=True))
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path,"a",encoding="utf-8") as summary:
+            print("### Свіжість телеметрії", file=summary)
+            print("| Показник | Поля збирача | Дані шлюзу |", file=summary)
+            print("| --- | --- | --- |", file=summary)
+            labels = {"present":"є в межах 4 хв", "expired":"прострочено",
+                      "unreported":"немає підтвердження", "unverified":"цикли не звірено",
+                      "retained":"попередній свіжий пакет", "available":"є",
+                      "missing":"немає свіжих даних", "direct":"спільний пакет",
+                      "separate":"окремий час виміру"}
+            for key,title in (("po_soc","Заряд PowerOcean"),("river_watts","Потужність RIVER 2")):
+                origin, result = states[key]
+                print(f"| {title} | {labels[origin]} | {labels[result]} |",file=summary)
+
+
 def main():
     try:
         private=fetch('nashe-svitlo-private','health')
         public=fetch('nashe-svitlo-ecoflow','health')
         frame=fetch('nashe-svitlo-ecoflow','snapshot')
-        status,seconds=assess(private,public,frame,datetime.now(timezone.utc))
+        now=datetime.now(timezone.utc)
+        status,seconds=assess(private,public,frame,now)
+        try:
+            report_signals(private,frame,now)
+        except (OSError, TypeError, AttributeError, ValueError, OverflowError):
+            print("::warning::Signal summary unavailable")
         print('PowerOcean health:',status,'sample_age_seconds:',round(seconds) if seconds is not None else 'missing')
         if status=='gateway_gap':
             print('::error::Fresh PowerOcean collector data has not reached the public gateway.')
