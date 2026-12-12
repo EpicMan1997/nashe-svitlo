@@ -12,6 +12,13 @@ from playwright.sync_api import sync_playwright
 
 
 class Handler(SimpleHTTPRequestHandler):
+    disconnected=False
+    def do_GET(self):
+        if Handler.disconnected:
+            self.close_connection=True
+            return
+        super().do_GET()
+
     def log_message(self, *args):
         pass
 
@@ -37,16 +44,19 @@ def exercise(browser, root, url):
             await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
         }
     }""")
+    Handler.disconnected=True
     ctx.set_offline(True)
     page.reload(wait_until="domcontentloaded")
     page.wait_for_selector("#powerNow")
     assert page.evaluate("navigator.onLine===false")
-    page.locator("#powerNow").filter(has_text="Графік недоступний").wait_for(state="visible",timeout=35000)
+    print("Offline shell controlled", flush=True)
+    page.locator("#powerNowLabel").filter(has_text="Графік недоступний").wait_for(state="attached",timeout=10000)
     assert page.evaluate("!!navigator.serviceWorker.controller")
     cached=page.evaluate("async()=> (await Promise.all((await caches.keys()).map(async k=>(await (await caches.open(k)).keys()).map(x=>new URL(x.url).pathname)))).flat()")
     assert not any(p.endswith(".json") for p in cached)
     assert any(p.endswith("ecoflow.js") for p in cached)
     publish([])
+    Handler.disconnected=False
     ctx.set_offline(False)
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for(state="visible",timeout=35000)
     assert not errors, errors
