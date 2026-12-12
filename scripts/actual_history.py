@@ -3,7 +3,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-import requests
+from functools import lru_cache
 
 ROOT=Path(__file__).resolve().parents[1]
 ARCHIVE=ROOT/'state'/'actual_history.json'
@@ -49,11 +49,36 @@ def apply_home_reference(days,day):
             if raw[m]!='3':result[key]=raw[:m]+mode+raw[m+1:]
     return result
 
+def read_bins(days,start,count):
+    chunks=[]
+    while count:
+        offset=start.hour*60+start.minute
+        size=min(count,1440-offset)
+        value=days.get(start.date().isoformat())
+        chunks.append(value[offset:offset+size] if value else '0'*size)
+        start+=size*MIN
+        count-=size
+    return ''.join(chunks)
+
+def clock_minute(value):
+    if value=='24:00':return 1440
+    if not isinstance(value,str) or len(value)!=5 or value[2]!=':' or not value.isascii() or not (value[:2]+value[3:]).isdigit():
+        raise ValueError('invalid time')
+    h,m=int(value[:2]),int(value[3:])
+    if h>=24 or m>=60:raise ValueError('invalid time')
+    return h*60+m
+
+@lru_cache(maxsize=16)
+def local_minutes(start,count):
+    if count==1440:return range(1440)
+    local=((start+i*MIN).astimezone(KYIV) for i in range(count))
+    return tuple(t.hour*60+t.minute for t in local)
+
 def day_record(days,day,plan=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
-    raw_bins=[get_minute(days,start+i*MIN) for i in range(count)]
-    bins=[{'4':'1','5':'2'}.get(v,v) for v in raw_bins]
+    raw_bins=read_bins(days,start,count)
+    bins=raw_bins.translate(str.maketrans('45','12'))
     if not any(v!='0' for v in bins):return None
     runs=[]
     for i,mode in enumerate(bins):
@@ -81,14 +106,14 @@ def day_record(days,day,plan=None):
         try:
             intervals=[]
             for a,b in plan['outages']:
-                aa=int(a[:2])*60+int(a[3:]);bb=int(b[:2])*60+int(b[3:])
+                aa,bb=clock_minute(a),clock_minute(b)
                 if not 0<=aa<bb<=1440:raise ValueError('invalid interval')
                 intervals.append((aa,bb))
             planned=planned_covered=matched=0
-            for i,mode in enumerate(bins):
-                local=(start+i*MIN).astimezone(KYIV)
-                m=local.hour*60+local.minute
-                scheduled=any(a<=m<b for a,b in intervals)
+            schedule=bytearray(1440)
+            for a,b in intervals:schedule[a:b]=bytes([1])*(b-a)
+            for m,mode in zip(local_minutes(start,count),bins):
+                scheduled=bool(schedule[m])
                 planned+=scheduled
                 if mode in ('1','2'):
                     planned_covered+=scheduled
@@ -139,20 +164,38 @@ def archive_frame(archive,frame,plans,season_archive,today):
                     record['reference_source']='building_bot_owner_confirmed'
                 old=records.get(iso)
                 # A truncated/failed source response must not erase older coverage.
-                if old and not (key=='home' and day in HOME_REFERENCES) and sum(record[k] for k in ('on','off','generator'))<sum(old[k] for k in ('on','off','generator')):
-                    continue
+                if old:
+                    if sum(record[k] for k in ('on','off','generator'))<sum(old[k] for k in ('on','off','generator')):
+                        continue
+                    # Equal totals can hide loss at the UTC seam. Require every
+                    # formerly observed interval to remain covered on partial input.
+                    start=utc_minute(day)
+                    if start.date().isoformat() not in days or iso not in days:
+                        covered=bytearray(record['day_minutes'])
+                        for a,b,_ in record['segments']:covered[a:b]=bytes([1])*(b-a)
+                        if any(0 in covered[a:b] for a,b,_ in old.get('segments',[])):
+                            continue
                 if old and not record.get('plan'):record['plan']=old.get('plan')
                 records[iso]=record
     return archive
 
+def read_frame(response):
+    """Cap decoded bytes before parsing, even for compressed/chunked replies."""
+    if response.status_code!=200:raise ValueError('actual unavailable')
+    data=bytearray()
+    for chunk in response.iter_content(chunk_size=8192):
+        if len(data)+len(chunk)>100000:raise ValueError('actual too large')
+        data.extend(chunk)
+    return json.loads(data)
+
 def main():
+    import requests
     today=datetime.now(KYIV).date()
     archive=read_json(ARCHIVE,{'version':1,'locations':{}})
     if archive.get('version')!=1 or not isinstance(archive.get('locations'),dict):raise ValueError('invalid actual history')
     try:
-        r=requests.get(URL,headers={'Origin':ORIGIN},timeout=(4,12),allow_redirects=False)
-        if r.status_code!=200 or len(r.content)>100000:raise ValueError('actual unavailable')
-        frame=r.json()
+        with requests.get(URL,headers={'Origin':ORIGIN},timeout=(4,12),allow_redirects=False,stream=True) as response:
+            frame=read_frame(response)
         archive_frame(archive,frame,read_json(ROOT/'state'/'state.json',{}),
                       read_json(ROOT/'state'/'season.json',{}),today)
     except (requests.RequestException,ValueError,TypeError):

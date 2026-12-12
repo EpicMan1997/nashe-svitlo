@@ -59,4 +59,49 @@ class ActualHistoryTests(unittest.TestCase):
         self.assertEqual(fixed['2026-12-11'][416],'4')
         self.assertEqual(day_record(fixed,d)['off'],168)
         self.assertEqual(day_record(fixed,d)['recovered'],169)
+    def test_partial_reference_frame_cannot_replace_archived_day(self):
+        for d in (date(2026,12,8),date(2026,12,11)):
+            old=day_record({str(d):'1'*1440},d)
+            archive={'version':1,'locations':{'home':{str(d):old}}}
+            for locations in ({},{'home':{'days':{str(d):'bad'}}}):
+                archive_frame(archive,{'version':1,'locations':locations},{},{},d+timedelta(days=1))
+                self.assertEqual(archive['locations']['home'][str(d)],old)
+
+    def test_equal_count_in_different_utc_block_cannot_erase_midnight(self):
+        d=date(2026,12,9)
+        old=day_record({'2026-12-08':'0'*1320+'1'*120},d)
+        archive={'version':1,'locations':{'dacha':{str(d):old}}}
+        frame={'version':1,'locations':{'dacha':{'days':{str(d):'2'*120+'0'*1320}}}}
+        archive_frame(archive,frame,{},{},d+timedelta(days=1))
+        self.assertEqual(archive['locations']['dacha'][str(d)],old)
+
+    def test_invalid_clock_does_not_produce_agreement(self):
+        d=date(2026,12,9)
+        for interval in (['01:60','03:00'],['00x00','24:00'],['00:00','24:01']):
+            self.assertIsNone(day_record({str(d):'1'*1440},d,{'outages':[interval]})['plan'])
+
+    def test_clock_change_plan_minutes_and_segments(self):
+        for d,count in ((date(2026,3,29),1380),(date(2026,10,25),1500)):
+            days={str(d-timedelta(days=1)):'2'*1440,str(d):'2'*1440}
+            r=day_record(days,d,{'outages':[['03:00','04:00']]})
+            self.assertEqual(r['segments'],[[0,count,'2']])
+            self.assertEqual(r['plan']['total'],count-1380)
+            self.assertEqual(r['plan']['matched'],count-1380)
+
+    def test_frame_size_limit_stops_stream_without_reading_tail(self):
+        from actual_history import read_frame
+        class Frame:
+            status_code=200
+            def iter_content(self,chunk_size):
+                yield b'{}'
+                yield b' '*99998
+                if self.large:
+                    yield b'x'
+                    raise AssertionError('read past limit')
+        frame=Frame()
+        frame.large=False
+        self.assertEqual(read_frame(frame),{})
+        frame.large=True
+        with self.assertRaises(ValueError):read_frame(frame)
+
 if __name__=='__main__':unittest.main()

@@ -1003,7 +1003,7 @@ def safe_read(parser, fallback, errors, label, *args):
 def report_recent_health(report,past,stamp,target,today):
     """Bounded actual collection history, not a guessed uptime percentage."""
     if stamp is None or target!=today:return
-    samples=list(past.get('recent_checks',[]))[-23:]
+    samples=list(past.get('recent_checks',[]))[-24:]
     verdict=report.get('status')
     outcome=('parsed' if verdict in ('match','preliminary','unconfirmed','diff') else
              'unpublished' if verdict=='unpublished' else
@@ -1012,7 +1012,7 @@ def report_recent_health(report,past,stamp,target,today):
         samples[-1]=outcome
     else:
         samples.append(outcome)
-    report['recent_checks']=samples
+    report['recent_checks']=samples[-24:]
 
 
 def bude_fallback_page(page,url,group,today,errors):

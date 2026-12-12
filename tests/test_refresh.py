@@ -9,6 +9,17 @@ E=(('08:00','12:00'),('18:30','22:30'))
 B='<h1>Вища Дубечня на 24.10.2026</h1><h3>Графік Черга 3.1</h3>00:00 – 08:00 08:00 – 12:00 12:00 – 18:30 18:30 – 22:30 22:30 – 24:00 Зберегти підчергу'
 K='Сьогодні, 24 жовтня 2026 р. 3.1 Немає світла: 08:00–12:00, 18:30–22:30 3.2 Немає світла: 08:00–12:00'
 KB='Сьогодні, 24 жовтня 2026. Черга 3.1: 08:00–12:00, 18:30–22:30 Черга 3.2: 08:00–12:00'
+class RecentHealthWindowTests(unittest.TestCase):
+    def test_duplicate_refresh_preserves_all_24_recent_attempts(self):
+        from refresh import report_recent_health
+        today=date(2026,12,12)
+        past={'attempted_at':'same','recent_checks':['network']+['parsed']*23}
+        for stamp,expected in [('same',['network']+['parsed']*22+['parse']),('next',['parsed']*23+['parse'])]:
+            report={'status':'unreadable'}
+            report_recent_health(report,past,stamp,today,today)
+            self.assertEqual(report['recent_checks'],expected)
+        self.assertEqual(past['recent_checks'][-1],'parsed')
+
 class DtekEmergencyTests(unittest.TestCase):
  def setup_now(self):
   return datetime(2026,11,1,13,15,tzinfo=ZoneInfo('Europe/Kyiv'))
