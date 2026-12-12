@@ -393,9 +393,9 @@
       },
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -441,9 +441,9 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -490,9 +490,9 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -581,9 +581,9 @@
       },
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -603,9 +603,9 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -625,9 +625,9 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-12T23:40+02:00",
-          "checked_at": "2026-12-12T23:40+02:00",
-          "data_seen_at": "2026-12-12T23:40+02:00",
+          "attempted_at": "2026-12-12T23:51+02:00",
+          "checked_at": "2026-12-12T23:51+02:00",
+          "data_seen_at": "2026-12-12T23:51+02:00",
           "outages": [
             [
               "00:00",
@@ -1063,9 +1063,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -1111,9 +1111,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -1129,7 +1129,7 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "recent_checks": [
                 "parsed",
                 "parsed",
@@ -1160,9 +1160,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -1226,7 +1226,7 @@
           "outages": [
             [
               "00:00",
-              "04:00"
+              "05:00"
             ],
             [
               "11:00",
@@ -1239,12 +1239,12 @@
           ],
           "source_observations": {
             "GPV": {
-              "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
-              "first_seen": "2026-12-12T23:01+02:00"
+              "fingerprint": "[[\"00:00\", \"05:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Powercut": {
-              "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
-              "first_seen": "2026-12-12T22:51+02:00"
+              "fingerprint": "[[\"00:00\", \"05:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Карта світла": {
               "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
@@ -1253,13 +1253,13 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
-                  "04:00"
+                  "05:00"
                 ],
                 [
                   "11:00",
@@ -1275,13 +1275,13 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
-                  "04:00"
+                  "05:00"
                 ],
                 [
                   "11:00",
@@ -1293,14 +1293,14 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "status": "match",
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
@@ -1317,15 +1317,14 @@
               ],
               "partial": [],
               "provider_updated_label": "12.12 22:45",
-              "status": "match",
+              "status": "diff",
               "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
             }
           },
           "source_updated": "",
           "sources": [
             "GPV",
-            "Powercut",
-            "Карта світла"
+            "Powercut"
           ],
           "status": "normal",
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
@@ -1334,6 +1333,45 @@
       "emergency": null,
       "group": "4.1",
       "logs": [
+        {
+          "after": [
+            [
+              "00:00",
+              "05:00"
+            ],
+            [
+              "11:00",
+              "15:30"
+            ],
+            [
+              "20:30",
+              "24:00"
+            ]
+          ],
+          "at": "2026-12-12T23:51+02:00",
+          "before": [
+            [
+              "00:00",
+              "04:00"
+            ],
+            [
+              "11:00",
+              "15:30"
+            ],
+            [
+              "20:30",
+              "24:00"
+            ]
+          ],
+          "date": "2026-12-13",
+          "first_observed_source": null,
+          "kind": "changed",
+          "message": "Змінено графік: 00:00–04:00, 11:00–15:30, 20:30–24:00 → 00:00–05:00, 11:00–15:30, 20:30–24:00",
+          "sources_confirmed": [
+            "GPV",
+            "Powercut"
+          ]
+        },
         {
           "after": [
             [
@@ -2125,9 +2163,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2173,9 +2211,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2191,7 +2229,7 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "recent_checks": [
                 "parsed",
                 "parsed",
@@ -2222,9 +2260,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2286,7 +2324,7 @@
           "group": "10.1",
           "outages": [
             [
-              "06:30",
+              "05:00",
               "11:00"
             ],
             [
@@ -2296,12 +2334,12 @@
           ],
           "source_observations": {
             "GPV": {
-              "fingerprint": "[[\"06:30\", \"11:00\"], [\"15:00\", \"20:30\"]]",
-              "first_seen": "2026-12-12T23:01+02:00"
+              "fingerprint": "[[\"05:00\", \"11:00\"], [\"15:00\", \"20:30\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Powercut": {
-              "fingerprint": "[[\"06:30\", \"11:00\"], [\"15:00\", \"20:30\"]]",
-              "first_seen": "2026-12-12T22:51+02:00"
+              "fingerprint": "[[\"05:00\", \"11:00\"], [\"15:00\", \"20:30\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Карта світла": {
               "fingerprint": "[[\"06:30\", \"11:00\"], [\"15:00\", \"20:30\"]]",
@@ -2310,12 +2348,12 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
-                  "06:30",
+                  "05:00",
                   "11:00"
                 ],
                 [
@@ -2328,12 +2366,12 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
-                  "06:30",
+                  "05:00",
                   "11:00"
                 ],
                 [
@@ -2342,14 +2380,14 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "status": "match",
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "06:30",
@@ -2362,15 +2400,14 @@
               ],
               "partial": [],
               "provider_updated_label": "12.12 22:45",
-              "status": "match",
+              "status": "diff",
               "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/10.1"
             }
           },
           "source_updated": "",
           "sources": [
             "GPV",
-            "Powercut",
-            "Карта світла"
+            "Powercut"
           ],
           "status": "normal",
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/10.1"
@@ -2379,6 +2416,37 @@
       "emergency": null,
       "group": "10.1",
       "logs": [
+        {
+          "after": [
+            [
+              "05:00",
+              "11:00"
+            ],
+            [
+              "15:00",
+              "20:30"
+            ]
+          ],
+          "at": "2026-12-12T23:51+02:00",
+          "before": [
+            [
+              "06:30",
+              "11:00"
+            ],
+            [
+              "15:00",
+              "20:30"
+            ]
+          ],
+          "date": "2026-12-13",
+          "first_observed_source": null,
+          "kind": "changed",
+          "message": "Змінено графік: 06:30–11:00, 15:00–20:30 → 05:00–11:00, 15:00–20:30",
+          "sources_confirmed": [
+            "GPV",
+            "Powercut"
+          ]
+        },
         {
           "after": [
             [
@@ -3146,9 +3214,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -3194,9 +3262,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -3212,7 +3280,7 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "recent_checks": [
                 "parsed",
                 "parsed",
@@ -3243,9 +3311,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "03:30",
@@ -3308,7 +3376,7 @@
           "outages": [
             [
               "00:00",
-              "04:00"
+              "05:00"
             ],
             [
               "11:00",
@@ -3321,12 +3389,12 @@
           ],
           "source_observations": {
             "GPV": {
-              "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
-              "first_seen": "2026-12-12T23:01+02:00"
+              "fingerprint": "[[\"00:00\", \"05:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Powercut": {
-              "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
-              "first_seen": "2026-12-12T22:51+02:00"
+              "fingerprint": "[[\"00:00\", \"05:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
+              "first_seen": "2026-12-12T23:51+02:00"
             },
             "Карта світла": {
               "fingerprint": "[[\"00:00\", \"04:00\"], [\"11:00\", \"15:30\"], [\"20:30\", \"24:00\"]]",
@@ -3335,13 +3403,13 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
-                  "04:00"
+                  "05:00"
                 ],
                 [
                   "11:00",
@@ -3357,13 +3425,13 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
-                  "04:00"
+                  "05:00"
                 ],
                 [
                   "11:00",
@@ -3375,14 +3443,14 @@
                 ]
               ],
               "partial": [],
-              "provider_updated_label": "сьогодні о 22:45",
+              "provider_updated_label": "сьогодні о 23:45",
               "status": "match",
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-12T23:40+02:00",
-              "checked_at": "2026-12-12T23:40+02:00",
-              "data_seen_at": "2026-12-12T23:40+02:00",
+              "attempted_at": "2026-12-12T23:51+02:00",
+              "checked_at": "2026-12-12T23:51+02:00",
+              "data_seen_at": "2026-12-12T23:51+02:00",
               "outages": [
                 [
                   "00:00",
@@ -3399,15 +3467,14 @@
               ],
               "partial": [],
               "provider_updated_label": "12.12 22:45",
-              "status": "match",
+              "status": "diff",
               "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
             }
           },
           "source_updated": "",
           "sources": [
             "GPV",
-            "Powercut",
-            "Карта світла"
+            "Powercut"
           ],
           "status": "normal",
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
@@ -3416,6 +3483,45 @@
       "emergency": null,
       "group": "4.1",
       "logs": [
+        {
+          "after": [
+            [
+              "00:00",
+              "05:00"
+            ],
+            [
+              "11:00",
+              "15:30"
+            ],
+            [
+              "20:30",
+              "24:00"
+            ]
+          ],
+          "at": "2026-12-12T23:51+02:00",
+          "before": [
+            [
+              "00:00",
+              "04:00"
+            ],
+            [
+              "11:00",
+              "15:30"
+            ],
+            [
+              "20:30",
+              "24:00"
+            ]
+          ],
+          "date": "2026-12-13",
+          "first_observed_source": null,
+          "kind": "changed",
+          "message": "Змінено графік: 00:00–04:00, 11:00–15:30, 20:30–24:00 → 00:00–05:00, 11:00–15:30, 20:30–24:00",
+          "sources_confirmed": [
+            "GPV",
+            "Powercut"
+          ]
+        },
         {
           "after": [
             [
