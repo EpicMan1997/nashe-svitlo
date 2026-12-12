@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from audit_telemetry_health import history_quality, river_power_origin
+from audit_telemetry_health import history_quality, river_power_origin, solovky_observation, solovky_summary
 
 
 class HistoryQualityTests(unittest.TestCase):
@@ -30,6 +30,27 @@ class HistoryQualityTests(unittest.TestCase):
         self.assertEqual((today["confirmed"], today["excluded"]), (80,40))
         self.assertEqual(today["invalid_minutes"], 2)
         self.assertEqual(today["unknown"], 2)
+
+    def test_distinguish_ambiguous_power_from_missing_history(self):
+        row = {"source":"private-mqtt", "fresh":True, "estimated":False}
+        data = {"updatedAt":"2026-12-12T15:00:00.000Z"}
+        stamp = int(datetime.fromisoformat(data["updatedAt"].replace("Z","+00:00")).timestamp()*1000)
+        loc = {"lastAt":stamp}
+        frame = {"devices":{"solovky:d2":data},"actual":{"locations":{"solovky":loc}}}
+        for i,o,kind in [(0,0,"decisive"),(199,0,"low_input"),(200,0,"decisive"),
+                         (75,100,"decisive"),(76,100,"mixed_flow"),(None,0,"partial")]:
+            data.update(inputW=i,outputW=o)
+            self.assertEqual(solovky_observation(frame,row),(stamp,kind,"current"))
+        loc["lastAt"] += 1
+        self.assertEqual(solovky_observation(frame,row)[2],"older_sample")
+        loc["lastAt"] -= 2
+        self.assertEqual(solovky_observation(frame,row)[2],"history_behind")
+
+    def test_deduplicate_and_count_only_strict_gaps(self):
+        data = [(t,"decisive","current") for t in (0,0,240000,480001)]
+        summary = solovky_summary(data+[(None,"unavailable","unknown")])
+        self.assertEqual([summary[k] for k in ("distinct","repeats","unavailable","gaps_over_240s")],[3,1,1,1])
+        self.assertEqual(summary["history"],{"current":3})
 
     def test_midnight(self):
         self.assertEqual(self.report({}, "2026-12-11T22:00:00+00:00")["today"]["minutes"], 0)

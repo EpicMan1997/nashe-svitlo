@@ -109,11 +109,48 @@ def history_quality(actual, now):
             }
     return report
 
+def solovky_observation(frame, row):
+    """Compare the DELTA 2 sample clock to the actual history cursor, without logging values."""
+    reading = (frame.get("devices") or {}).get("solovky:d2") or {}
+    if not row["fresh"] or row["estimated"] or row["source"] == "none":
+        return None, "unavailable", "unknown"
+    at = datetime.fromisoformat(reading["updatedAt"].replace("Z", "+00:00"))
+    if at.tzinfo is None:
+        return None, "unavailable", "unknown"
+    stamp = round(at.timestamp()*1000)
+    actual = frame.get("actual") or {}
+    cursor = ((actual.get("locations") or {}).get("solovky") or {}).get("lastAt")
+    position = ("unknown" if not valid(cursor) else "current" if cursor == stamp
+                else "older_sample" if cursor > stamp else "history_behind")
+    # Mirror solovky:d2 thresholds in actual.mjs solely to identify ambiguous samples.
+    i, o = reading.get("inputW"), reading.get("outputW")
+    if not valid(i) or not valid(o) or min(i, o) < 0:
+        kind = "partial"
+    elif o == 0:
+        kind = "decisive" if i == 0 or i >= 200 else "low_input"
+    else:
+        kind = "decisive" if i <= o*0.75 else "mixed_flow"
+    return stamp, kind, position
+
+def solovky_summary(observations):
+    distinct = {}
+    for stamp, kind, position in observations:
+        if stamp is not None:
+            distinct[stamp] = (kind, position)
+    stamps = sorted(distinct)
+    return {"probes":len(observations), "distinct":len(distinct),
+            "repeats":sum(t is not None for t, _, _ in observations)-len(distinct),
+            "unavailable":sum(t is None for t, _, _ in observations),
+            "gaps_over_240s":sum(b-a>240000 for a,b in zip(stamps, stamps[1:])),
+            "evidence":dict(Counter(k for k,_ in distinct.values())),
+            "history":dict(Counter(p for _,p in distinct.values()))}
+
 def main():
     counts=Counter()
     cycles={}
     latest_history=None
     observed_origins={}
+    solovky=[]
     latest_time=None
     for n in range(12):
         try:
@@ -122,6 +159,10 @@ def main():
             try: private=fetch("nashe-svitlo-private","health")
             except Exception: private={}
             result=summarize(health,frame,private,datetime.now(timezone.utc))
+            try:
+                solovky.append(solovky_observation(frame,result["stations"]["solovky:d2"]))
+            except (AttributeError, KeyError, ValueError, TypeError, OverflowError):
+                solovky.append((None, "unavailable", "unknown"))
             if frame.get("actual") is not None:
                 latest_history=frame["actual"]
                 latest_time=datetime.now(timezone.utc)
@@ -138,6 +179,7 @@ def main():
             counts[("probe_error",type(e).__name__)]+=1
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
         if n<11: time.sleep(23)
+    print("SOLOVKY_HISTORY_EVIDENCE "+json.dumps(solovky_summary(solovky)),flush=True)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
     print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
