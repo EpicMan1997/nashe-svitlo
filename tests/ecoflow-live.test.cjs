@@ -473,3 +473,34 @@ test('official grace does not use older fallback or estimated samples and does n
  f.api.acceptFrame(frame({},{lastKnown:{'dacha:dp3':{socPercent:52,discharging:true,updatedAt:new Date(f.now()).toISOString()}}}));
  assert.equal(f.api.graceReading('dacha:dp3'),null);
 });
+
+test('PowerOcean expires charge on its own clock without dropping newer power or caching mixed watts',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const power=new Date(f.now()-215000).toISOString(),soc=new Date(f.now()-235000).toISOString();
+ const po={socPercent:61,socUpdatedAt:soc,updatedAt:power,batteryW:-360,source:'private-mqtt'};
+ const frame={version:1,mode:'worker-poll',connection:'ok',emittedAt:new Date(f.now()).toISOString(),devices:{'home:po':po}};
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>frame}:{ok:false});
+ await f.api.start();
+ assert.equal(f.api.reading('home:po').socPercent,61);
+ assert.equal(f.api.cachedPowerOcean().updatedMs,Date.parse(soc));
+ assert.equal(f.api.cachedPowerOcean().batteryW,null);
+ f.advance(6000);
+ assert.equal(f.api.reading('home:po').socPercent,null);
+ assert.equal(f.api.reading('home:po').batteryW,-360);
+ f.api.acceptFrame({...frame,devices:{'home:po':{...po,socUpdatedAt:'invalid',socPercent:90}}});
+ assert.equal(f.api.cachedPowerOcean().socPercent,61);
+ assert.equal(f.api.reading('home:po').socPercent,null);
+});
+
+test('an estimated RIVER 2 sample does not displace measured watts',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const at=new Date(f.now()).toISOString();
+ const frame=sample=>({version:1,mode:'worker-poll',mqttEnabled:true,connection:'ok',emittedAt:at,devices:{'solovky:r2':sample}});
+ const sample={socPercent:65,updatedAt:at,inputW:20,outputW:0,source:'private-mqtt'};
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>frame(sample)}:{ok:false});
+ await f.api.start();
+ f.api.acceptFrame(frame({...sample,inputW:100,estimated:true}));
+ assert.equal(f.api.reading('solovky:r2').inputW,20);
+});

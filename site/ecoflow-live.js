@@ -96,6 +96,11 @@
       estimated: raw.estimated === true,
       moduleSocPercent: null
     };
+    if(Object.prototype.hasOwnProperty.call(raw,'socUpdatedAt')){
+      result.socUpdatedMs=isoTime(raw.socUpdatedAt);
+      if(result.socUpdatedMs===null||result.socUpdatedMs>Date.now()||
+        Math.abs(result.socUpdatedMs-stamp)>30000)result.socPercent=null;
+    }
     if(Number.isFinite(raw.gridW)&&Math.abs(raw.gridW)<=30000)result.gridW=raw.gridW;
     if (Array.isArray(raw.moduleSocPercent) && raw.moduleSocPercent.length <= 10) {
       const modules = raw.moduleSocPercent.map(pct => number(pct, 0, 100));
@@ -117,7 +122,10 @@
   // Persist only last measured PowerOcean data, not a live state or an estimate.
   function rememberPowerOcean(raw,emittedMs=null,persist=true){
     if(!raw||raw.estimated===true)return false;
-    const r=normaliseReading(raw,emittedMs);
+    const separate=Object.prototype.hasOwnProperty.call(raw,'socUpdatedAt');
+    // A power timestamp must never advance or roll back the SOC clock.
+    const r=normaliseReading(separate&&raw.socUpdatedAt!==raw.updatedAt?
+      {updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:raw,emittedMs);
     if(!r||r.socPercent===null||!Number.isFinite(r.updatedMs)||r.updatedMs>Date.now()||Date.now()-r.updatedMs>=86400000)return false;
     const old=powerOceanHistory;
     if(old&&old.updatedMs>r.updatedMs)return false;
@@ -149,10 +157,17 @@
     const h=lastKnownFor(key);
     return fallbackFresh(value)&&(!h||value.updatedMs>=h.at);
   }
+  function expiredSoc(value){
+    return value?.socUpdatedMs!=null && Date.now()-value.socUpdatedMs>readingAge(value);
+  }
   function reading(key) {
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
-      return workerFresh(primary)?{...primary}:fallbackUsable(key,backup)?{...backup}:null;
+      if(workerFresh(primary)){
+        if(key==='home:po'&&expiredSoc(primary))return {...primary,socPercent:null};
+        return {...primary};
+      }
+      return fallbackUsable(key,backup)?{...backup}:null;
     }
     // Expiry is checked per device, not only by the health of the SSE socket.
     const value = telemetry.get(key);
@@ -196,7 +211,7 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
+    const signature = [status, revision, expiredSoc(workerReadings.get('home:po')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -244,6 +259,7 @@
     let usable=0;
     for(const [key,entry] of Object.entries(raw.devices)){
       if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key)))continue;
+      if(primary&&entry?.estimated===true)continue;
       const value=normaliseReading(entry,emitted);
       if(!value||(value.socPercent===null&&!(primary&&key==='home:po'&&value.estimated!==true&&(Number.isFinite(value.batteryW)||(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)))))||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
       if(!next.has(key)||next.get(key).updatedMs<=value.updatedMs)next.set(key,value);

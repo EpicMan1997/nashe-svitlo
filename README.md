@@ -16,6 +16,13 @@
 
 </div>
 
+<p align="center">
+  <img src="docs/screenshots/schedule.png" width="310" alt="Daily schedule compared with EcoFlow observations and current battery state">
+  <img src="docs/screenshots/history.png" width="310" alt="Historical comparison with outage totals, missing observations and agreement">
+</p>
+
+Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the history chart marks 33 minutes without measurements. Those minutes stay out of the agreement calculation.
+
 ## Overview
 
 Nashe Svitlo is a Ukrainian-language progressive web application built to make electricity outage schedules and backup power information easier to understand. It combines independent schedule sources with EcoFlow telemetry, compares planned and observed supply, and keeps a daily and seasonal history.
@@ -95,6 +102,12 @@ Regression tests cover source conflicts, stale data, schedule boundaries, batter
 | [.github/workflows/](.github/workflows/) | CI, deployment and operational checks |
 | [docs/](docs/) | Architecture, integration guides and historical engineering notes |
 
+### Code map
+
+- [Schedule refresh](scripts/refresh.py) coordinates collection. [Provider parsers](scripts/schedule_parsers.py) scope readings to a queue and date. [Decision rules](scripts/schedule_decisions.py) reconcile conflicting reports and preserve change history. [Emergency notices](scripts/emergency_notices.py) evaluate operator warnings.
+- [Telemetry gateway](cloudflare/ecoflow/worker.mjs) handles requests and storage. [Provider](cloudflare/ecoflow/provider.mjs), [readings](cloudflare/ecoflow/readings.mjs), [supply inference](cloudflare/ecoflow/actual.mjs) and [notifications](cloudflare/ecoflow/notifications.mjs) can be tested independently of production. Run `python scripts/bundle_gateway.py` to test the single-module deployment build.
+- [Mobile regression tests](scripts/mobile_webkit.py) exercise WebKit touch controls in portrait and landscape using synthetic data. Native iOS installation and background behavior require a physical device.
+
 ## Reliability and limitations
 
 - The application provides information, not an official electricity supply guarantee.
@@ -112,9 +125,3 @@ See [Security](SECURITY.md), [Contributing](CONTRIBUTING.md) and [operational hi
 [Відкрити застосунок](https://epicman1997.github.io/nashe-svitlo/). На iPhone у Safari оберіть «Поділитися» → «На початковий екран». На Android скористайтеся пунктом встановлення застосунку в браузері, якщо він доступний.
 
 Проєкт незалежний від ДТЕК та EcoFlow. Детальні інструкції з підтримки й розвитку зібрано в [документації](docs/README.md).
-
-### Code map
-
-- [Schedule refresh](scripts/refresh.py) coordinates collection. [Provider parsers](scripts/schedule_parsers.py) scope readings to a queue and date. [Decision rules](scripts/schedule_decisions.py) reconcile conflicting reports and preserve change history. [Emergency notices](scripts/emergency_notices.py) evaluate operator warnings.
-- [Telemetry gateway](cloudflare/ecoflow/worker.mjs) handles requests and storage. [Provider](cloudflare/ecoflow/provider.mjs), [readings](cloudflare/ecoflow/readings.mjs), [supply inference](cloudflare/ecoflow/actual.mjs) and [notifications](cloudflare/ecoflow/notifications.mjs) can be tested independently of production. Run `python scripts/bundle_gateway.py` to test the single-module deployment build.
-- [Mobile regression tests](scripts/mobile_webkit.py) exercise WebKit touch controls in portrait and landscape using synthetic data. Native iOS installation and background behavior require a physical device.
