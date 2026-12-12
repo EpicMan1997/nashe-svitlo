@@ -461,3 +461,9 @@ In the v23 follow-up audit, PowerOcean had fresh SOC in all three sampled collec
 ### RIVER 2 late totals (12.12.26)
 
 The audit found fresh input/output totals in only one of four cycles while SOC was available. Collector window v2 keeps the same two-minute schedule and connection. At packet boundaries it can stop after 25 seconds with complete totals or after 55 seconds without SOC. The hard deadline is 70 seconds, so a pending read may run to the deadline. Other stations in the same frame can be published up to 15 seconds later. No change to sample timestamps, freshness limits or fallback rules. Compare TELEMETRY_DISTINCT_CYCLES with RIVER2_POWER_ORIGINS before drawing conclusions. For rollback restore the preceding private Worker version and revert the release script together.
+
+### Gateway v24 and actual history quality (12.12.26)
+
+When packets share a power timestamp, the first valid SOC and its own timestamp stay together, including implicit timestamps and zero charge. Missing power fields can still be supplemented. Existing stored samples are not rewritten. Frozen power analysis advances through sorted SOC observations while retaining the same 45-minute lookback and 30-second alignment tolerance.
+
+ACTUAL_HISTORY_QUALITY uses the last snapshot with history. It reports completed Kyiv minutes for yesterday and today, with separate automatic, confirmed, generator-excluded and unknown bins. Missing or malformed UTC blocks count as unknown. This measures coverage, not correctness of inferred supply. No extra device requests. RIVER2_CYCLE_PATHS shows the set of observed origins per cycle including expiry, without implying temporal order. Retained readings are not new packets. Rollback uses the preceding active gateway version and a source revert. No schema migration.

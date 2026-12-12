@@ -3,7 +3,8 @@ import json
 import math
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from check_powerocean_health import fetch, age
 
 STATIONS=("dacha:dp3","dacha:d2","dacha:d3p","dacha:r3pw","home:po","solovky:d2","solovky:r2","naumenky:d2")
@@ -49,6 +50,8 @@ def river_power_origin(frame, private, row):
     missing = (private.get("river2") or {}).get("missing")
     if not isinstance(missing, list):
         return "unverified"
+    if (frame.get("devices", {}).get("solovky:r2") or {}).get("retained") is True:
+        return "retained"
     if any(k in missing for k in ("inputW", "outputW")):
         return "cached_or_partial"
     return "collector_and_gateway"
@@ -66,9 +69,52 @@ def cycle_totals(cycles):
     return {"count": len(cycles), "complete": complete,
             "powerocean_soc": powerocean_soc, "river2_power": river2_power}
 
+def history_quality(actual, now):
+    """Aggregate the last complete Kyiv day and completed minutes today from UTC bins."""
+    if not isinstance(actual, dict) or not isinstance(actual.get("locations"), dict):
+        raise ValueError("missing history")
+    zone = ZoneInfo("Europe/Kyiv")
+    midnight = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = midnight.astimezone(timezone.utc)
+    yesterday = (midnight - timedelta(days=1)).astimezone(timezone.utc)
+    end = now.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    report = {}
+    for place in ("dacha", "home", "solovky"):
+        days = actual["locations"].get(place, {}).get("days", {})
+        report[place] = {}
+        for period, start, stop in (("yesterday", yesterday, today), ("today", today, end)):
+            cursor, chunks, absent, invalid = start, [], 0, 0
+            while cursor < stop:
+                utc_day = cursor.replace(hour=0, minute=0)
+                until = min(stop, utc_day + timedelta(days=1))
+                offset = cursor.hour * 60 + cursor.minute
+                size = int((until - cursor).total_seconds() // 60)
+                bins = days.get(cursor.date().isoformat())
+                if bins is None:
+                    absent += size
+                    chunks.append("0" * size)
+                elif not isinstance(bins, str) or len(bins) != 1440 or set(bins) - set("012345"):
+                    invalid += size
+                    chunks.append("0" * size)
+                else:
+                    chunks.append(bins[offset:offset + size])
+                cursor = until
+            series = "".join(chunks)
+            counts = Counter(series)
+            report[place][period] = {
+                "minutes": len(series), "inferred": counts["1"] + counts["2"],
+                "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
+                "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,
+                "longest_gap": max(map(len, "".join("0" if c == "0" else " " for c in series).split()), default=0)
+            }
+    return report
+
 def main():
     counts=Counter()
     cycles={}
+    latest_history=None
+    observed_origins={}
+    latest_time=None
     for n in range(12):
         try:
             health=fetch("nashe-svitlo-ecoflow","health")
@@ -76,10 +122,14 @@ def main():
             try: private=fetch("nashe-svitlo-private","health")
             except Exception: private={}
             result=summarize(health,frame,private,datetime.now(timezone.utc))
+            if frame.get("actual") is not None:
+                latest_history=frame["actual"]
+                latest_time=datetime.now(timezone.utc)
             counts[(result["status"],str(result["problem"]))]+=1
             stamp=frame.get("mqttCollectionAt")
             if stamp:
                 result["river2_power_origin"] = river_power_origin(frame, private, result["stations"]["solovky:r2"])
+                observed_origins.setdefault(stamp, set()).add(result["river2_power_origin"])
                 previous = cycles.get(stamp)
                 if result["river2_power_origin"] != "unverified" or previous is None:
                     cycles[stamp]=result
@@ -91,5 +141,14 @@ def main():
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
     print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
+    print("RIVER2_CYCLE_PATHS "+json.dumps(Counter(
+        "+".join(sorted(seen)) for seen in observed_origins.values())), flush=True)
+    try:
+        report = history_quality(latest_history, latest_time)
+        print("ACTUAL_HISTORY_QUALITY "+json.dumps(report), flush=True)
+        if any(period["invalid_minutes"] for loc in report.values() for period in loc.values()):
+            print("::warning::Invalid UTC minute bins in actual history", flush=True)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        print("::warning::Actual history unavailable for quality audit", flush=True)
     return 1 if not cycles else 0
 if __name__=="__main__":raise SystemExit(main())

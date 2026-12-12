@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=23;
+export const SUPPLY_INFERENCE_VERSION=24;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -303,7 +303,13 @@ export function mergePowerOceanSamples(existing,candidates,now){
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);
   const prev=rows.get(at);
   // Equal timestamp: supplement absent fields; keep SOC and its clock together.
-  if(prev){const merged=row.map((x,i)=>prev[i]??x);if(prev.length===7&&merged.length===6)merged.push(prev[6]);rows.set(at,merged);}
+  if(prev){
+   const merged=prev.slice(0,6).map((v,i)=>v??row[i]);
+   // Six fields imply SOC was sampled at the power timestamp.
+   const observation=prev[5]!=null?prev:row;
+   if(observation.length===7)merged.push(observation[6]);
+   rows.set(at,merged);
+  }
   else rows.set(at,row);
  }
  return [...rows.values()].sort((a,b)=>a[0]-b[0]).slice(-1440);
@@ -327,14 +333,18 @@ export function classifyPowerOceanSamples(samples,now){
  const power=rows.filter(r=>r.slice(1,5).some(finite));
  const signature=r=>JSON.stringify(r.slice(1,5));
  const result=[];
+ // Power runs and SOC points are ordered. Never scan expired points again.
+ let socStart=0;
  for(let a=0;a<power.length;){
   let b=a+1;const sig=signature(power[a]);
   while(b<power.length&&signature(power[b])===sig&&power[b][0]-power[b-1][0]<=GAP)b++;
   const frozen=b-a>=3&&power[b-1][0]-power[a][0]>=PO_FREEZE;
   let direction=null,evidenceAt=null,anchor=null,previous=null,pending=null,fullSince=null,events=[];
   if(frozen){
-   for(const [t,v] of soc){
-    if(t<power[a][0]-PO_SOC_GAP||t>power[b-1][0]+30000)continue;
+   while(socStart<soc.length&&soc[socStart][0]<power[a][0]-PO_SOC_GAP)socStart++;
+   for(let j=socStart;j<soc.length;j++){
+    const [t,v]=soc[j];
+    if(t>power[b-1][0]+30000)break;
     if(previous&&t-previous[0]>PO_SOC_GAP){direction=null;evidenceAt=null;anchor=null;pending=null;fullSince=null;}
     if(!anchor||t-anchor[0]>PO_SOC_GAP)anchor=[t,v];
     const delta=v-anchor[1],nearFull=v>=98.5&&anchor[1]>=98.5&&Math.abs(delta)<1.5;

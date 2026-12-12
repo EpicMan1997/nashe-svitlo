@@ -964,3 +964,27 @@ test('RIVER 2 retains a coherent still-fresh sample only when the next update ha
  assert.equal(river2CoherentReading(newPower,old,now),newPower);
  assert.equal(river2CoherentReading(undefined,old,now),undefined);
 });
+
+test('PowerOcean duplicate packets preserve the chosen SOC and its clock as one observation',()=>{
+ const t=Date.parse('2026-12-12T00:00:01Z'), iso=ms=>new Date(ms).toISOString();
+ const next={updatedAt:iso(t),socUpdatedAt:iso(t-20000),socPercent:81,homeW:100};
+ const prior=[t,150,null,0,50,80];
+ const merge=row=>mergePowerOceanSamples([row],[next],t+10000)[0];
+ assert.deepEqual(merge(prior),[t,150,100,0,50,80]);
+ assert.deepEqual(merge([...prior,t-3000]),[t,150,100,0,50,80,t-3000]);
+ assert.deepEqual(merge([...prior.slice(0,5),null]),[t,150,100,0,50,81,t-20000]);
+ assert.deepEqual(merge([...prior.slice(0,5),0]),[t,150,100,0,50,0]);
+ assert.deepEqual(merge(merge(prior)),merge(prior));
+ assert.equal(prior[2],null);
+});
+
+test('PowerOcean replay preserves exclusions and confirmed minutes across UTC midnight',()=>{
+ const t=Date.parse('2026-12-11T23:58:00Z'),now=t+240000;
+ const prior=emptyActual();
+ prior.locations.home={days:{'2026-12-11':'0'.repeat(1438)+'34','2026-12-12':'5'+'0'.repeat(1439)}};
+ const rows=[0,1,2,3,4].map(m=>[t+m*60000,0,330+m,0,-330-m,50]);
+ const next=replayPowerOcean(prior,rows,now);
+ assert.equal(next.locations.home.days['2026-12-11'].slice(-2),'34');
+ assert.equal(next.locations.home.days['2026-12-12'].slice(0,3),'520');
+ assert.equal(replayPowerOcean(next,rows,now),next);
+});
