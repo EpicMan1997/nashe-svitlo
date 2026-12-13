@@ -606,3 +606,51 @@ test('DELTA Pro 3 drops a separately expired charge without hiding fresh watts',
  assert.equal(f.api.reading(key),null);
  assert.equal(f.api.graceReading(key),null);
 });
+
+test('PowerOcean separate SOC expires by its own timestamp while live watts and history remain independent',async()=>{
+ const key='home:po';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{updatedAt:at(10),source:'private-mqtt',batteryW:-400}}));
+ f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(239),socPercent:0,socOnly:true,source:'private-mqtt'}});
+ const cache=f.api.cachedPowerOcean();
+ assert.equal(cache.freshCharge,true);
+ assert.equal(cache.socPercent,0);
+ assert.equal(cache.batteryW,null);
+ assert.equal(f.api.reading(key).socPercent,null);
+ let changed=0;
+ f.api.subscribe(()=>changed++);
+ f.advance(2000);
+ f.intervals[0].fn();
+ assert.ok(changed>0);
+ assert.equal(f.api.cachedPowerOcean().freshCharge,false);
+ assert.equal(f.api.cachedPowerOcean().socPercent,0);
+ assert.equal(f.api.reading(key).batteryW,-400);
+});
+
+test('a browser-only record cannot become a verified PowerOcean measurement on restart',async()=>{
+ const storage=new Map(), f=fixture(storage);
+ storage.set('nashe-svitlo-powerocean-history-v1',JSON.stringify({updatedAt:new Date(f.now()-2000).toISOString(),socPercent:75,freshCharge:true}));
+ f.configure({enabled:true,mode:'worker',snapshotUrl:'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot',fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ f.setSnapshotResponder(async()=>({ok:false}));
+ await f.api.start();
+ assert.equal(f.api.cachedPowerOcean().freshCharge,false);
+});
+
+test('PowerOcean conflict blocks an older direct charge from resurfacing until a newer reading arrives',async()=>{
+ const key='home:po';
+ const {f,at,frame}=await independentClockFixture(at=>({[key]:{updatedAt:at(100),socPercent:51,source:'private-mqtt',batteryW:120}}));
+ f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(60),socOnly:true,socPercent:52,source:'private-mqtt'},
+  lastKnown:{[key]:{updatedAt:at(60),socPercent:53,discharging:false}}});
+ assert.equal(f.api.cachedPowerOcean(),null);
+ assert.equal(f.api.reading(key).socPercent,null);
+ assert.equal(f.api.reading(key).batteryW,120);
+ f.api.acceptFrame({...frame,devices:{[key]:{updatedAt:at(5),socPercent:54,source:'private-mqtt',batteryW:122}}});
+ assert.equal(f.api.reading(key).socPercent,54);
+});
+
+test('cached PowerOcean charge with no source or invalid provenance is never verified',async()=>{
+ const {f,frame,at}=await independentClockFixture(()=>({}));
+ for(const extra of [{},{estimated:true,source:'private-mqtt'},{source:'official-api'}]){
+  f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(30),socOnly:true,socPercent:70,...extra}});
+  assert.notEqual(f.api.cachedPowerOcean()?.freshCharge,true);
+ }
+});

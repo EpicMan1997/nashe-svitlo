@@ -2745,3 +2745,9 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 #ecoflow #eco-tab-ecoflow .eco-ocean-stale-soc .eco-system-combined-percent{color:#fde68a}
 #ecoflow #eco-tab-ecoflow .eco-ocean-stale-soc .eco-charge-track i{background:#b9a56b;animation:none}
 #ecoflow #eco-tab-ecoflow .eco-ocean-soc-age{display:block;color:#d7c69a;font-size:11px;margin-top:4px}
+
+#ecoflow #eco-tab-ecoflow .eco-cached-powerocean .eco-cached-tag.eco-soc-verified{
+  color:#bae6fd;background:#153449;border-color:#416b85
+}
+#ecoflow #eco-tab-ecoflow .eco-soc-verified .eco-ocean-soc-age{color:#bae6fd}
+#ecoflow #eco-tab-ecoflow .eco-soc-verified .eco-charge-track i{animation:none}

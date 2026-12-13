@@ -24,6 +24,8 @@
   let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null, actualHistory=null,actualSignature='';
   const POWER_OCEAN_CACHE_KEY='nashe-svitlo-powerocean-history-v1';
   let powerOceanHistory=null, powerOceanHistoryLoaded=false, disputedSocMs=-1;
+  // Keep provenance in memory. A restored local record is history only.
+  let verifiedPowerOceanMs=null;
   let riverCharge=null;
   function rememberRiverCharge(raw,emitted){
     if(raw?.source!=='private-mqtt'||raw.estimated===true)return;
@@ -168,7 +170,8 @@
       try{rememberPowerOcean(JSON.parse(host.localStorage?.getItem(POWER_OCEAN_CACHE_KEY)||'null'),null,false);}catch(_){}
     }
     const r=powerOceanHistory;
-    return r&&Date.now()-r.updatedMs<86400000&&r.updatedMs<=Date.now()?{...r}:null;
+    if(!r||Date.now()-r.updatedMs>=86400000||r.updatedMs>Date.now())return null;
+    return {...r,freshCharge:r.updatedMs===verifiedPowerOceanMs&&Date.now()-r.updatedMs<=240000};
   }
   function lastKnownFor(key){
     if(mode!=='worker'||serverHistory===null||Date.now()-workerFrameMs>WORKER_MAX_AGE_MS)return undefined;
@@ -190,7 +193,7 @@
           return {...primary,socPercent:null,runtimeMinutes:null,chargeMinutes:null};
         if(key==='home:po'){
           const stamp=primary.socUpdatedMs??primary.updatedMs;
-          if(expiredSoc(primary)||stamp===disputedSocMs||
+          if(expiredSoc(primary)||stamp<=disputedSocMs||
             (powerOceanHistory?.updatedMs>stamp&&Number.isFinite(primary.socPercent)))
             return {...primary,socPercent:null};
         }
@@ -242,7 +245,8 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), expiredSoc(workerReadings.get('dacha:dp3')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
+    const history=cachedPowerOcean();
+    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), expiredSoc(workerReadings.get('dacha:dp3')), history?.updatedMs??'', history?.freshCharge, ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -295,6 +299,15 @@
       const candidate=normaliseReading(po,emitted);
       if(candidate&&workerFresh(candidate)&&candidate.updatedMs<=emitted+60000)
         changed=rememberPowerOcean(po,emitted)||changed;
+      // Only a genuine, clocked gateway observation can verify the cached
+      // value. The frame timestamp and a local cache hit are insufficient.
+      for(const sample of [cache, po]){
+        if(sample?.source!=='private-mqtt'||sample.estimated===true||!powerOceanHistory)continue;
+        const stamp=isoTime(sample.socUpdatedAt??sample.updatedAt);
+        if(stamp!==null&&stamp<=emitted&&stamp===powerOceanHistory.updatedMs&&
+            sample.socPercent===powerOceanHistory.socPercent&&stamp>disputedSocMs)
+          verifiedPowerOceanMs=stamp;
+      }
       if(changed)revision++;
     }
     if(raw.connection==='unavailable'){refreshStatus();return false;}

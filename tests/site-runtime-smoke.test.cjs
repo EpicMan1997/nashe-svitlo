@@ -1122,3 +1122,24 @@ test('live graph follows gateway supply inference independently of battery flow'
  r.supplyMode='2';assert.equal(m.window.NasheSvitloActualFlow(key).state,'discharging');
  r.source='official-api';assert.equal(m.window.NasheSvitloActualFlow(key),null);
 });
+
+test('an independently verified PowerOcean charge has its own label and never enables forecasts',()=>{
+ const key='home:po', now=Date.now();
+ let refresh, power={updatedMs:now,source:'private-mqtt',inputW:0,outputW:290,batteryW:-290,socPercent:null};
+ const c={socPercent:64,updatedMs:now-80000,freshCharge:true};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),
+  reading:k=>k===key?power:null,statusFor:k=>k===key&&power?'live':'waiting',cachedPowerOcean:()=>c,
+  subscribe(fn){refresh=fn;},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ assert.match(html(),/Заряд · окремий вимір/);
+ assert.match(html(),/64%/);
+ assert.doesNotMatch(html(),/eco-ocean-stale-soc|eco-autonomy-runtime|eco-charge-forecast/);
+ power=null;refresh();
+ assert.match(html(),/Тільки заряд/);
+ assert.doesNotMatch(html(),/Застарілі дані|eco-autonomy-runtime/);
+ assert.equal(m.get('eco-location-charge-value').textContent,'—');
+ c.freshCharge=false;refresh();
+ assert.match(html(),/Застарілі дані/);
+ assert.doesNotMatch(html(),/Тільки заряд/);
+});
