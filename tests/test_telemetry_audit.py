@@ -64,5 +64,47 @@ class HistoryQualityTests(unittest.TestCase):
         self.assertEqual(river_power_origin(frame,private,row),"missing")
 
 
+class EvidenceTests(unittest.TestCase):
+    def sample(self, retained=False, missing=False, paired=True, offset=0, soc=240, cache=None):
+        from audit_telemetry_health import cycle_evidence, summarize
+        from datetime import timedelta
+        now = datetime.fromisoformat("2026-12-13T03:00:00+00:00")
+        def clock(seconds):
+            return (now-timedelta(seconds=seconds)).isoformat()
+        river = dict(inputW=0, outputW=0, updatedAt=clock(offset), retained=retained,
+                     source="private-mqtt", socPercent=80)
+        po = dict(updatedAt=clock(0), socUpdatedAt=clock(soc), socPercent=73, source="private-mqtt")
+        frame = dict(mqttCollectionAt=clock(0), devices={"home:po":po, "solovky:r2":river})
+        if missing:
+            del river["inputW"]
+        if cache is not None:
+            frame["cachedPowerOcean"] = dict(updatedAt=clock(cache), socPercent=72)
+        private = dict(lastAttemptAt=clock(0 if paired else 10), river2={"missing":[]})
+        result = summarize({},frame,private,now)
+        result["river2_power_origin"] = river_power_origin(frame,private,result["stations"]["solovky:r2"])
+        return cycle_evidence(frame,private,result,now)
+
+    def test_repeated_clocks_and_equal_watts(self):
+        from audit_telemetry_health import evidence_counts
+        counts = evidence_counts({0:self.sample(),1:self.sample(),2:self.sample(offset=1)})
+        self.assertEqual(counts["river2_distinct_paired"],2)
+        self.assertEqual(counts["powerocean_distinct_soc"],1)
+        self.assertNotIn("2026",str(counts))
+
+    def test_collector_has_watts_while_gateway_missing_or_retained(self):
+        from audit_telemetry_health import evidence_counts
+        counts = evidence_counts({0:self.sample(missing=True),1:self.sample(retained=True),
+                                  2:self.sample(paired=False),3:self.sample(offset=240.001)})
+        self.assertEqual(counts["river2_collector_gateway"],
+                         {"both/missing":2,"both/retained":1,"unverified/unverified":1})
+        self.assertEqual(counts["river2_distinct_paired"],0)
+
+    def test_soc_has_own_ttl_and_conflict_guard(self):
+        self.assertEqual(self.sample(soc=240)[3],"direct")
+        self.assertEqual(self.sample(soc=240.001)[3:4],("missing",))
+        self.assertEqual(self.sample(soc=-1,cache=15)[3],"separate")
+        self.assertEqual(self.sample(soc=10,cache=10)[3:],("conflict",None))
+
+
 if __name__ == "__main__":
     unittest.main()

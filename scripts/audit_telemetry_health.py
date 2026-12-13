@@ -56,6 +56,57 @@ def river_power_origin(frame, private, row):
         return "cached_or_partial"
     return "collector_and_gateway"
 
+def cycle_evidence(frame, private, result, now):
+    """Keep exact observation clocks in memory only. A cycle is not a measurement."""
+    devices = frame.get("devices") or {}
+    river = devices.get("solovky:r2") or {}
+    stamp = frame.get("mqttCollectionAt")
+    missing = (private.get("river2") or {}).get("missing")
+    collector = "unverified"
+    if stamp and stamp == private.get("lastAttemptAt") and isinstance(missing, list):
+        collector = "partial_or_missing" if any(k in missing for k in ("inputW", "outputW")) else "both"
+    origin = result["river2_power_origin"]
+    river_at = None
+    if origin == "collector_and_gateway":
+        elapsed = age(river.get("updatedAt"), now)
+        if elapsed is not None and 0 <= elapsed <= 240:
+            river_at = datetime.fromisoformat(river["updatedAt"].replace("Z", "+00:00"))
+    po = devices.get("home:po") or {}
+    cached = frame.get("cachedPowerOcean") or {}
+    candidates = []
+    for source, reading in (("direct", po), ("separate", cached)):
+        value = reading.get("socPercent")
+        if reading.get("estimated") is True or not valid(value) or not 0 <= value <= 100:
+            continue
+        clock = reading.get("socUpdatedAt", reading.get("updatedAt"))
+        elapsed = age(clock, now)
+        if elapsed is not None and 0 <= elapsed <= 240:
+            candidates.append((datetime.fromisoformat(clock.replace("Z", "+00:00")), source, value))
+    if not candidates:
+        return collector, origin, river_at, "missing", None
+    newest = max(t for t, _, _ in candidates)
+    current = [(source, value) for t, source, value in candidates if t == newest]
+    if len({v for _, v in current}) > 1:
+        return collector, origin, river_at, "conflict", None
+    return collector, origin, river_at, current[0][0], newest
+
+
+def evidence_counts(selected):
+    """Report paired paths and distinct clocks without logging timestamps or readings."""
+    paths, soc = Counter(), Counter()
+    watts_seen, soc_seen = set(), set()
+    for collector, origin, river_at, source, soc_at in selected.values():
+        paths[collector + "/" + origin] += 1
+        soc[source] += 1
+        if river_at is not None:
+            watts_seen.add(river_at)
+        if soc_at is not None:
+            soc_seen.add(soc_at)
+    return {"cycles": len(selected), "river2_collector_gateway": dict(paths),
+            "river2_distinct_paired": len(watts_seen), "powerocean_soc_sources": dict(soc),
+            "powerocean_distinct_soc": len(soc_seen)}
+
+
 def cycle_totals(cycles):
     """Count the last selected sample per cycle, using unrounded freshness flags."""
     powerocean_soc = river2_power = complete = 0
@@ -63,7 +114,8 @@ def cycle_totals(cycles):
         complete += result["status"] == "ok"
         po = result["stations"]["home:po"]
         direct_soc = po["fresh"] and not po["estimated"] and "socPercent" not in po["missing"]
-        powerocean_soc += direct_soc or po["separate_soc_fresh"]
+        powerocean_soc += (result["soc_evidence"] in ("direct", "separate") if "soc_evidence" in result
+                           else direct_soc or po["separate_soc_fresh"])
         # Includes still-valid cached watts. RIVER2_POWER_ORIGINS reports provenance.
         river2_power += result["river2_power_origin"] != "missing"
     return {"count": len(cycles), "complete": complete,
@@ -148,6 +200,7 @@ def solovky_summary(observations):
 def main():
     counts=Counter()
     cycles={}
+    selected={}
     latest_history=None
     observed_origins={}
     solovky=[]
@@ -158,7 +211,8 @@ def main():
             frame=fetch("nashe-svitlo-ecoflow","snapshot")
             try: private=fetch("nashe-svitlo-private","health")
             except Exception: private={}
-            result=summarize(health,frame,private,datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            result=summarize(health,frame,private,now)
             try:
                 solovky.append(solovky_observation(frame,result["stations"]["solovky:d2"]))
             except (AttributeError, KeyError, ValueError, TypeError, OverflowError):
@@ -173,6 +227,8 @@ def main():
                 observed_origins.setdefault(stamp, set()).add(result["river2_power_origin"])
                 previous = cycles.get(stamp)
                 if result["river2_power_origin"] != "unverified" or previous is None:
+                    selected[stamp] = cycle_evidence(frame, private, result, now)
+                    result["soc_evidence"] = selected[stamp][3]
                     cycles[stamp]=result
             print("TELEMETRY_AUDIT "+json.dumps(result,sort_keys=True),flush=True)
         except Exception as e:
@@ -182,6 +238,7 @@ def main():
     print("SOLOVKY_HISTORY_EVIDENCE "+json.dumps(solovky_summary(solovky)),flush=True)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
     print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)
+    print("MEASUREMENT_EVIDENCE "+json.dumps(evidence_counts(selected)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
     print("RIVER2_CYCLE_PATHS "+json.dumps(Counter(
         "+".join(sorted(seen)) for seen in observed_origins.values())), flush=True)
