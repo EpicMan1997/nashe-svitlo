@@ -1123,3 +1123,21 @@ test('historical generator edits preserve live tracking and delayed readings',()
  assert.deepEqual({...live,days:{}},loc);
  assert.equal(observeSupply(live,{updatedAt:iso(30000),inputW:0,outputW:100},'dacha:dp3',now).lastAt,now-30000);
 });
+
+test('PowerOcean lastKnown watts never become live or replay evidence via the cache',()=>{
+ const now=Date.now(),updatedAt=new Date(now-5000).toISOString(),key='home:po';
+ const history={updatedAt,socPercent:0,gridW:500,homeW:100,batteryW:400,solarW:0,inputW:500,outputW:100};
+ const packet={emittedAt:updatedAt,devices:{},lastKnown:{[key]:history}};
+ assert.equal(mergeSources(packet,null,now).devices[key],undefined);
+ for(const [prior,mqtt] of [[null,packet],[{privateFrame:packet},null],[{cachedPowerOcean:history},null],[{frame:{devices:{[key]:history}}},null]]){
+  const cache=retainPowerOcean(prior,mqtt,now);
+  assert.equal(cache.socPercent,0);
+  assert.equal(cache.updatedAt,updatedAt);
+  assert.equal(cache.gridW,undefined);
+  assert.deepEqual(mergePowerOceanSamples([], [cache],now),[[now-5000,null,null,null,null,0]]);
+ }
+ const live={...packet,devices:{[key]:{...history,gridW:205}}};
+ assert.equal(mergeSources(live,null,now).devices[key].gridW,205);
+ assert.equal(retainPowerOcean(null,live,now).gridW,205);
+ assert.equal(retainPowerOcean(null,{lastKnown:{[key]:{...history,estimated:true}}},now),null);
+});

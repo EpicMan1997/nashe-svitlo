@@ -60,9 +60,12 @@ function safeReading(raw,source,now,key,maxAge=null){
 // Persist in the existing DO state write; never change the sample timestamp.
 export function retainPowerOcean(prior,mqtt,now=Date.now()){
  let best=null;
- const candidates=[prior?.cachedPowerOcean,prior?.privateFrame?.lastKnown?.['home:po'],
-  prior?.privateFrame?.devices?.['home:po'],prior?.frame?.devices?.['home:po'],
-  mqtt?.lastKnown?.['home:po'],mqtt?.devices?.['home:po'],
+ // Only raw device samples have known power provenance. Legacy merged
+ // frames and caches may have inherited lastKnown watts before v28.
+ const chargeOnly=r=>r?{...r,socOnly:true}:null;
+ const candidates=[chargeOnly(prior?.cachedPowerOcean),chargeOnly(prior?.privateFrame?.lastKnown?.['home:po']),
+  prior?.privateFrame?.devices?.['home:po'],chargeOnly(prior?.frame?.devices?.['home:po']),
+  chargeOnly(mqtt?.lastKnown?.['home:po']),mqtt?.devices?.['home:po'],
   independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
   independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
  for(const raw of candidates){
@@ -76,7 +79,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   if(socAt!==Date.parse(r.updatedAt)||raw.socOnly===true)
    r={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),source:'private-mqtt',socOnly:true};
   if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
-  else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best={...best,...r};
+  else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best=best.socOnly?r:best;
  }
  return best;
 }
@@ -107,7 +110,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   }
  }
  for(const key of STATIONS){
-  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key)??(key==='home:po'&&powerOceanFlow(privateFrame?.lastKnown?.[key]).state!=='unknown'?safeReading(privateFrame.lastKnown[key],'private-mqtt',now,key):null);
+  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
   // Prefer one coherent MQTT measurement; use an entire official reading only if
   // MQTT is missing or incomplete and official has the required fields.
