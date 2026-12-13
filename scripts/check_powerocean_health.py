@@ -4,7 +4,7 @@ Never log actual watts, battery percentage, credentials or payloads.
 from datetime import datetime, timezone
 import json
 import os
-from check_live_status import measured, powerocean_charge_source
+from check_live_status import delta_pro_signals, measured, powerocean_charge_source
 import urllib.request
 import urllib.error
 
@@ -51,9 +51,12 @@ def signal_states(private, frame, now):
             return "unreported"
         return "present" if all(0 <= v <= 240 for v in values) else "expired"
 
+    delta = delta_pro_signals(frame, now)
     power = measured(river,now,("inputW","outputW"))
     charge = powerocean_charge_source(frame, now)
     return {
+        "dp3_soc":[upstream("dacha:dp3",("socPercent",)), delta["charge"]],
+        "dp3_watts":[upstream("dacha:dp3",("inputW","outputW")), delta["power"]],
         "po_soc":[upstream("home:po",("socPercent",)),
                   charge],
         "river_watts":[upstream("solovky:r2",("inputW","outputW")),
@@ -71,12 +74,13 @@ def report_signals(private, frame, now):
             print("### Свіжість телеметрії", file=summary)
             print("| Показник | Поля збирача | Дані шлюзу |", file=summary)
             print("| --- | --- | --- |", file=summary)
-            labels = {"present":"є в межах 4 хв", "expired":"прострочено",
+            labels = {"fallback":"резервний API", "present":"є в межах 4 хв", "expired":"прострочено",
                       "unreported":"немає підтвердження", "unverified":"цикли не звірено",
                       "retained":"попередній свіжий пакет", "available":"є",
                       "missing":"немає свіжих даних", "direct":"спільний пакет",
                       "separate":"окремий час виміру", "conflict":"різні значення на один час"}
-            for key,title in (("po_soc","Заряд PowerOcean"),("river_watts","Потужність RIVER 2")):
+            for key,title in (("dp3_soc","Заряд DELTA Pro 3"), ("dp3_watts","Потужність DELTA Pro 3"),
+                              ("po_soc","Заряд PowerOcean"), ("river_watts","Потужність RIVER 2")):
                 origin, result = states[key]
                 print(f"| {title} | {labels[origin]} | {labels[result]} |",file=summary)
 

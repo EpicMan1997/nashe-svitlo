@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from check_powerocean_health import fetch, age
+from check_live_status import delta_pro_signals
 
 STATIONS=("dacha:dp3","dacha:d2","dacha:d3p","dacha:r3pw","home:po","solovky:d2","solovky:r2","naumenky:d2")
 FIELDS=("socPercent","inputW","outputW")
@@ -105,6 +106,32 @@ def evidence_counts(selected):
     return {"cycles": len(selected), "river2_collector_gateway": dict(paths),
             "river2_distinct_paired": len(watts_seen), "powerocean_soc_sources": dict(soc),
             "powerocean_distinct_soc": len(soc_seen)}
+
+
+def delta_observation(frame, now):
+    """Use separate observation clocks, never gateway response time."""
+    row = (frame.get("devices") or {}).get("dacha:dp3") or {}
+    states = delta_pro_signals(frame, now)
+    observation = {}
+    for field, status in states.items():
+        stamp = row.get("updatedAt")
+        if field == "charge":
+            stamp = row.get("socUpdatedAt", stamp)
+        instant = None if status == "missing" else datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        observation[field] = (status, instant)
+    return observation
+
+
+def delta_coverage(samples):
+    """Count independent cycles and measurement clocks without publishing device data."""
+    result = {"cycles": len(samples)}
+    for field in ("charge", "power"):
+        readings = [sample[field] for sample in samples.values()]
+        result[field] = dict(Counter(status for status, _ in readings))
+        result[field]["distinct"] = len({t for _, t in readings if t is not None})
+    result["both"] = sum(all(sample[k][1] is not None for k in ("charge", "power"))
+                         for sample in samples.values())
+    return result
 
 
 def cycle_totals(cycles):
@@ -240,6 +267,7 @@ def main():
     latest_history=None
     observed_origins={}
     solovky=[]
+    delta_samples = {}
     latest_time=None
     for n in range(12):
         try:
@@ -259,6 +287,8 @@ def main():
             counts[(result["status"],str(result["problem"]))]+=1
             stamp=frame.get("mqttCollectionAt")
             if stamp:
+                # The last DP3 observation in each cycle is independent of RIVER 2 pairing.
+                delta_samples[stamp] = delta_observation(frame, now)
                 result["river2_power_origin"] = river_power_origin(frame, private, result["stations"]["solovky:r2"])
                 observed_origins.setdefault(stamp, set()).add(result["river2_power_origin"])
                 previous = cycles.get(stamp)
@@ -271,6 +301,7 @@ def main():
             counts[("probe_error",type(e).__name__)]+=1
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
         if n<11: time.sleep(23)
+    print("DELTA_PRO_3_COVERAGE "+json.dumps(delta_coverage(delta_samples)), flush=True)
     print("SOLOVKY_HISTORY_EVIDENCE "+json.dumps(solovky_summary(solovky)),flush=True)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)
     print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)

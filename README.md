@@ -123,7 +123,7 @@ See the [documentation index](docs/README.md) for operations, recovery and integ
 
 [Project progress](docs/PROGRESS.md) · [Restore a daily backup](docs/RESTORE.md) into an isolated directory and compare all three data sets with the source commit.
 
-The [independent monitor](.github/workflows/live-status.yml) runs twice an hour. It checks the site, schedule, gateway, collector timestamp and individual measurements. A stopped collector or total loss of fresh readings fails the job after a retry. Missing PowerOcean charge or RIVER 2 power produces a separate warning while other stations remain available. Alert delivery depends on GitHub Actions notification settings.
+The [independent monitor](.github/workflows/live-status.yml) runs twice an hour. It checks the site, schedule, gateway, collector timestamp and individual measurements. A stopped collector, a complete loss of fresh readings or loss of both DELTA Pro 3 signals fails the job after a retry. Its charge and watt pair are checked independently, even when other devices respond. Missing PowerOcean charge or RIVER 2 power produces a separate warning while other stations remain available. Alert delivery depends on GitHub Actions notification settings.
 
 - The application provides information, not an official electricity supply guarantee.
 - Observed supply is inferred from telemetry. Missing measurements may be displayed as clearly documented estimates; raw observations and confirmed statistics remain separate.

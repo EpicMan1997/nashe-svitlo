@@ -8,6 +8,8 @@ Make focused changes, preserve existing data formats, and add regression tests f
 
 ## Code conventions
 
+Use the repository [EditorConfig](.editorconfig) for new code. Avoid unrelated formatting changes in existing files. The [pull request template](.github/pull_request_template.md) covers testing, release dependencies and recovery.
+
 - Match the surrounding style. Keep data collection in Python, gateway logic in the Worker and rendering in the static client.
 - Keep missing readings distinct from zero. Preserve measurement times across retries and cached responses. Cover stale and partial payloads in tests.
 - Keep startup independent of live telemetry. Use deferred scripts for optional features and respect reduced motion for interface transitions.

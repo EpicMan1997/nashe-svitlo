@@ -555,3 +555,54 @@ test('partial history cannot erase a loaded day, valid corrections still replace
  accept('2'.repeat(1439));assert.equal(current(),'1'.repeat(1440));
  accept('0'.repeat(1440));assert.equal(current(),'0'.repeat(1440));
 });
+
+test('first DELTA Pro 3 reading reaches subscribers before the optional fallback resolves', async()=>{
+ const f=fixture(), url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const at=new Date(f.now()).toISOString(), key='dacha:dp3';
+ const frame={version:1,mode:'worker-poll',mqttEnabled:true,connection:'ok',emittedAt:at,
+  devices:{[key]:{source:'private-mqtt',updatedAt:at,socPercent:0,inputW:0,outputW:0}}};
+ let finish;
+ const fallback=new Promise(resolve=>{finish=resolve;});
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>frame}:fallback);
+ const received=[];
+ f.api.subscribe(()=>{if(f.api.reading(key))received.push([f.now(),f.api.summary().checking]);});
+ const started=f.api.start();
+ for(let i=0;i<40&&f.snapshotCalls.length<2;i++)await Promise.resolve();
+ assert.equal(f.snapshotCalls.length,2);
+ assert.deepEqual(received,[[Date.parse(at),true]]);
+ finish({ok:false});
+ await started;
+ assert.equal(received.length,1);
+ assert.equal(f.api.summary().checking,false);
+ assert.equal(f.api.summary().checkResult,'ok');
+});
+
+test('DELTA Pro 3 keeps a coherent packet on an incomplete duplicate, never across clocks', async()=>{
+ const key='dacha:dp3';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{
+   updatedAt:at(10),source:'private-mqtt',inputW:0,outputW:120,socPercent:55}}));
+ const emit=sample=>f.api.acceptFrame({...frame,devices:{[key]:{source:'private-mqtt',socPercent:55,...sample}}});
+ emit({updatedAt:at(10),inputW:0});
+ assert.equal(f.api.reading(key).outputW,120);
+ emit({updatedAt:at(10),inputW:40});
+ assert.equal(f.api.reading(key).inputW,40);
+ assert.equal(f.api.reading(key).outputW,null);
+ emit({updatedAt:at(8),inputW:0,outputW:130});
+ emit({updatedAt:at(6)});
+ assert.equal(f.api.reading(key).outputW,null);
+ assert.equal(f.api.reading(key).inputW,null);
+});
+
+test('DELTA Pro 3 drops a separately expired charge without hiding fresh watts', async()=>{
+ const key='dacha:dp3';
+ const {f}=await independentClockFixture(at=>({[key]:{
+  updatedAt:at(220),socUpdatedAt:at(239),source:'private-mqtt',inputW:0,outputW:150,socPercent:60}}));
+ assert.equal(f.api.reading(key).socPercent,60);
+ f.advance(2000);
+ assert.equal(f.api.reading(key).socPercent,null);
+ assert.equal(f.api.reading(key).outputW,150);
+ f.advance(19000);
+ assert.equal(f.api.reading(key),null);
+ assert.equal(f.api.graceReading(key),null);
+});

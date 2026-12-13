@@ -186,6 +186,8 @@
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
       if(workerFresh(primary)){
+        if(key==='dacha:dp3'&&expiredSoc(primary))
+          return {...primary,socPercent:null,runtimeMinutes:null,chargeMinutes:null};
         if(key==='home:po'){
           const stamp=primary.socUpdatedMs??primary.updatedMs;
           if(expiredSoc(primary)||stamp===disputedSocMs||
@@ -213,6 +215,7 @@
       [workerReadings.get(key),readingAge(workerReadings.get(key))],
       [fallbackReadings.get(key),PUBLISHED_MAX_AGE_MS]
     ].filter(([r,ttl])=>r&&r.estimated!==true&&Number.isFinite(r.socPercent)&&
+      !(key==='dacha:dp3'&&r.socUpdatedMs!=null&&r.socUpdatedMs!==r.updatedMs&&expiredSoc(r))&&
       now-r.updatedMs>ttl&&now-r.updatedMs<=ttl+DEVICE_GRACE_MS);
     const history=lastKnownFor(key);
     const latest=candidates.filter(([r])=>!history||r.updatedMs>=history.at)
@@ -239,11 +242,21 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
+    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), expiredSoc(workerReadings.get('dacha:dp3')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
     }
+  }
+  // A retransmission may omit watts. Keep the complete original only if
+  // every reported field agrees and both packets identify the same sample.
+  function incompleteDeltaRepeat(prior,value,raw) {
+    if(!prior||prior.source!=='private-mqtt'||value.source!==prior.source||
+      prior.updatedMs!==value.updatedMs||prior.socUpdatedMs!==value.socUpdatedMs||
+      raw.socOnly===true||!Number.isFinite(prior.inputW)||!Number.isFinite(prior.outputW))return false;
+    if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW))return false;
+    return ['socPercent','inputW','outputW','operation','flowVersion','supplyMode','batteryW',
+      'solarW','chargeMinutes','runtimeMinutes'].every(k=>raw[k]===undefined||raw[k]===prior[k]);
   }
   function acceptWorkerFrame(raw, source) {
     if(!enabled||!raw||raw.version!==1||raw.mode!==(source==='worker'?'worker-poll':'scheduled')||!raw.devices||typeof raw.devices!=='object'||Array.isArray(raw.devices))return false;
@@ -294,7 +307,9 @@
       if(primary&&entry?.estimated===true)continue;
       const value=normaliseReading(entry,emitted);
       if(!value||(value.socPercent===null&&!(primary&&key==='home:po'&&value.estimated!==true&&(Number.isFinite(value.batteryW)||(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)))))||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
-      if(!next.has(key)||next.get(key).updatedMs<=value.updatedMs)next.set(key,value);
+      const prior=next.get(key);
+      if((!prior||prior.updatedMs<=value.updatedMs)&&
+        !(primary&&key==='dacha:dp3'&&incompleteDeltaRepeat(prior,value,entry)))next.set(key,value);
       usable++;
     }
     const allowed=new Set(['unavailable','unsupported','unassigned','readable','not_listed','api_error','invalid_data','rate_limited']);
@@ -376,6 +391,12 @@
       primaryOk=acceptWorkerFrame(await boundedJson(snapshotUrl,25000),'worker');
     }catch(_){}
     lastError=primaryOk?null:'worker-unavailable';
+    // The check indicator can finish later. Do not block the first real
+    // readings on its animation or a slow backup for an unrelated station.
+    if(checkId===1&&primaryOk&&pendingNotify&&!hidden()){
+      pendingNotify=false;
+      notify({kind:'initial'});
+    }
     if(!primaryOk||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
       try{
         fallbackOk=acceptWorkerFrame(await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000),'fallback');
@@ -391,7 +412,7 @@
     const id=++checkId;
     checkStartedMs=Date.now();checkFinishedMs=null;checkResult=null;resultUntilMs=null;
     pollActive=true;pendingNotify=false;
-    // Publish primary and fallback together after the minimum visible check.
+    // Later checks publish primary and fallback together after the minimum visible check.
     snapshotInFlight=(async()=>{
       let ok=false;
       try {

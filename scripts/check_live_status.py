@@ -55,6 +55,31 @@ def measured(row, now, fields, clock="updatedAt"):
     return True
 
 
+def delta_pro_signals(frame, now):
+    """Validate charge and a coherent watt pair independently of other stations."""
+    row = (frame.get("devices") or {}).get("dacha:dp3")
+    if not isinstance(row, dict):
+        return {"charge": "missing", "power": "missing"}
+    origin = "fallback" if row.get("source") == "official-api" else "available"
+    if row.get("retained") is True:
+        origin = "retained"
+    charge = measured(row, now, ("socPercent",), "socUpdatedAt")
+    power = (row.get("socOnly") is not True and measured(row, now, ("inputW", "outputW"))
+             and max(row["inputW"], row["outputW"]) <= 20000)
+    return {"charge": origin if charge else "missing", "power": origin if power else "missing"}
+
+
+def check_delta_pro(frame, now):
+    states = delta_pro_signals(frame, now)
+    print("DELTA Pro 3", json.dumps(states, sort_keys=True))
+    if all(v == "missing" for v in states.values()):
+        print("::warning::DELTA Pro 3 has no current charge or watt pair")
+        raise ValueError("DELTA Pro 3 unavailable")
+    for field, state in states.items():
+        if state == "missing":
+            print(f"::warning::DELTA Pro 3 {field} missing or expired")
+
+
 def powerocean_charge_source(frame, now):
     """Compare independent SOC clocks, without reporting readings or timestamps."""
     direct = (frame.get("devices") or {}).get("home:po")
@@ -131,6 +156,7 @@ def check(name, body, now):
     data=json.loads(body)
     if name=="samples":
         check_samples(data,now)
+        check_delta_pro(data,now)
         check_actual(data.get("actual"),now)
     elif name=="schedule":
         if not -300<=age(data["updated_at"],now)<=4500:
