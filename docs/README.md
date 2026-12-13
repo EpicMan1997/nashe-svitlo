@@ -7,6 +7,10 @@ Start with the [project overview](../README.md) and [architecture](ARCHITECTURE.
 | Document | Scope |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | Components, data flow, reliability and release boundaries |
+| [Mobile performance](PERFORMANCE.md) | Reproducible cold and repeat startup measurements |
+| [Changelog](../CHANGELOG.md) | User-facing releases and version history |
+| [Priorities and progress](PROGRESS.md) | Current direction and remaining audit items |
+| [Recovery](RESTORE.md) | Backup verification and restore procedure |
 | [Contributing](../CONTRIBUTING.md) | Local development and quality gates |
 | [Release instructions](../AGENTS.md) | Required verification before reporting completion |
 | [Reliable updates](RELIABLE-UPDATES.md) | Scheduler and operational recovery |

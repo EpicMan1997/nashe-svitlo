@@ -25,6 +25,10 @@ node --test tests/*.test.cjs cloudflare/ecoflow/worker.test.mjs
 
 The automated preflight runs without deployment credentials. The production pipeline separately validates generated data and verifies published files.
 
+## Browser checks
+
+Follow the [mobile benchmark guide](docs/PERFORMANCE.md) for the local Chrome setup. For WebKit, install the browser with `python -m playwright install webkit` and run `python scripts/mobile_webkit.py`. Native installation and background behavior still require an iPhone.
+
 ## Releases
 
 - Use clear commit messages describing the change.

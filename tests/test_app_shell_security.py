@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -16,8 +19,11 @@ class AppShellSecurityTests(unittest.TestCase):
         self.assertEqual(harden_html(output), output)
         self.assertNotEqual(output, harden_html(raw.replace("alert(1)", "alert(2)")))
 
-    def test_actual_app_has_two_hashed_inline_scripts(self):
+    def test_actual_app_has_three_hashed_inline_scripts(self):
         raw = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
         output = harden_html(raw)
-        self.assertEqual(output.count("'sha256-"), 2)
+        inline = re.findall(r"<script>(.*?)</script>", raw, re.S)
+        self.assertEqual(len(inline), 3)
+        expected = [base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() for body in inline]
+        self.assertEqual(re.findall(r"'sha256-([^']+)'", output), expected)
         self.assertIn('name="referrer" content="no-referrer"', output)

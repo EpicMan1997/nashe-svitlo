@@ -319,9 +319,10 @@ function dp3AtDischargeLimit(r){
     const indicator=root.querySelector('.eco-status');
     const timer=indicator?.querySelector('.eco-poll-timer');
     if(!timer)return;
-    const state=pollPresentation(live?.summary(),Date.now(),localPollResult);
-    if(timer.textContent!==state.text)timer.textContent=state.text||'…';
     const summary=live?.summary();
+    const state=pollPresentation(summary,Date.now(),localPollResult);
+    const text=state.text||'…';
+    if(timer.textContent!==text)timer.textContent=text;
     const retryLabel=state.text.startsWith('↻')||state.text.startsWith('!');
     const label=summary?.mqttEnabled?(retryLabel?(summary.checking?'Триває перевірка даних':'До наступної перевірки кешу: '+state.text.slice(2)):(summary.nextCollectionEstimated?'Орієнтовно до збору MQTT: ':'До збору MQTT: ')+state.text):state.text;
     if(indicator.getAttribute('aria-label')!==label)indicator.setAttribute('aria-label',label);
@@ -1345,7 +1346,7 @@ function dp3AtDischargeLimit(r){
     playEnergyEntrance(activeEcoLocation,true);
   });
   // Local clock only; transport owns the polling schedule.
-  window.setInterval?.(renderPollIndicator,200);
+  window.setInterval?.(renderPollIndicator,500);
   window.addEventListener('svitlo:location-change', e => {
     const id=e.detail?.id;
     if(!Object.prototype.hasOwnProperty.call(demoInventory,id))return;

@@ -39,7 +39,7 @@ The frontend may round a displayed interval to 15 minutes or fill an estimated g
 
 - Source fetches and freshness checks are independent of agreement on outage hours.
 - Network requests use bounded timeouts. Missing or stale telemetry is not a new measurement.
-- The application shell uses a versioned network-first service worker.
+- HTML comes from the network first. Offline navigation uses the last fully installed shell. Exact versioned styles and scripts can use that shell’s cache. Schedule and telemetry requests always require the network. See the [startup measurements](PERFORMANCE.md).
 - GitHub Actions runs tests before publication and checks the public files afterwards.
 - Cloudflare deployment must preserve existing bindings, schedules and Durable Object storage, and verify the active inference version.
 

@@ -13,7 +13,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E)
 ![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8)
 
-[**Live application**](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](docs/README.md)
+[**Live application**](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
 
 </div>
 
@@ -23,6 +23,14 @@
 </p>
 
 Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the history chart marks 33 minutes without measurements. Those minutes stay out of the agreement calculation.
+
+## Engineering highlights
+
+| Challenge | Implementation | Evidence |
+| --- | --- | --- |
+| Slow repeat visits on mobile | Start the schedule request during HTML transfer and reuse versioned assets | [Seven-run comparison](docs/PERFORMANCE.md) · repeat status took 270 ms vs 417 ms in local Chromium |
+| Conflicting schedules | Reconcile provider reports by date and supply group | [Decision rules](scripts/schedule_decisions.py) · [Regression tests](tests/test_refresh.py) |
+| Incomplete battery reports | Track missing measurements separately from zero and keep unknown periods visible | [Supply inference](cloudflare/ecoflow/actual.mjs) · [Gateway tests](cloudflare/ecoflow/worker.test.mjs) |
 
 ## Overview
 
@@ -90,6 +98,8 @@ node --test tests/*.test.cjs cloudflare/ecoflow/worker.test.mjs
 ```
 
 Regression tests cover source conflicts, stale data, schedule boundaries, battery telemetry, inference rules, historical statistics, PWA behavior and UI rendering. Deployment verifies the generated files against the public website. A successful Pages deployment does not by itself establish the health of every upstream source.
+
+See the [documentation index](docs/README.md) for operations, recovery and integration details.
 
 ## Repository layout
 

@@ -1,6 +1,6 @@
-/* Network-first app shell. Keep outage data and UI assets fresh, with offline fallback. */
-const SHELL_CACHE = "nashe-svitlo-static-v185";
-const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=185", "./ecoflow-live.js?v=185", "./ecoflow.js?v=185"];
+/* Network-first HTML and live data. Only versioned UI assets may bypass the network. */
+const SHELL_CACHE = "nashe-svitlo-static-v186";
+const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=186", "./ecoflow-live.js?v=186", "./ecoflow.js?v=186"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(STATIC)).then(() => self.skipWaiting()));
 });
@@ -22,28 +22,33 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request, {cache: "no-store"}).then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.put("./", copy)));
-        }
-        return response;
-      }).catch(async () => (await caches.match("./")) || Response.error())
-    );
+    // Keep the installed HTML and its assets together until the next
+    // installation succeeds, even if a newer navigation is interrupted.
+    event.respondWith(fetch(request, {cache: "no-store"}).catch(async () =>
+      (await caches.match("./", {cacheName: SHELL_CACHE})) || Response.error()
+    ));
     return;
   }
   if (url.pathname.endsWith("/ecoflow.css") || url.pathname.endsWith("/ecoflow.js") || url.pathname.endsWith("/ecoflow-live.js")) {
-    // Network-first: a previous service worker must never pin old charging arrows or layouts.
-    event.respondWith(
-      fetch(request, {cache: "no-store"}).then(response => {
-        if (response.ok) {
+    // Only reuse exact URLs from this installed release. A newer document
+    // can arrive before this worker is replaced. Never substitute older JS.
+    const current = STATIC.some(path => new URL(path, self.registration.scope).href === url.href);
+    event.respondWith((async () => {
+      if (current && request.cache !== "reload" && request.cache !== "no-store") {
+        const cached = await caches.match(request, {cacheName: SHELL_CACHE}).catch(() => null);
+        if (cached) return cached;
+      }
+      try {
+        const response = await fetch(request, {cache: "no-store"});
+        if (response.ok && current) {
           const copy = response.clone();
           event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.put(request, copy)));
         }
         return response;
-      }).catch(async () => (await caches.match(request)) || Response.error())
-    );
+      } catch {
+        return (await caches.match(request)) || Response.error();
+      }
+    })());
     return;
   }
   if (STATIC.some(path => url.pathname.endsWith(path.split("?")[0].slice(1)))) {
