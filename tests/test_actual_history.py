@@ -157,8 +157,6 @@ class ActualHistoryTests(unittest.TestCase):
             r=day_record({'2026-12-08':raw},d)
             self.assertEqual(r['off_starts'],expected)
 
-if __name__=='__main__':unittest.main()
-
 class WithdrawalTests(unittest.TestCase):
     def test_only_explicit_powerocean_withdrawals_replace_inference(self):
         d=date(2026,12,12)
@@ -171,3 +169,15 @@ class WithdrawalTests(unittest.TestCase):
         result=archive['locations']['home'][key]
         self.assertEqual((result['on'],result['off'],result['generator'],result['recovered']),(2,1,1,2))
         self.assertEqual(result['segments'][0],[121,122,'1'])
+
+    def test_invalid_masks_cannot_retract_archive(self):
+        d=date(2026,12,12)
+        key=str(d)
+        for mask in ['1'*1439,'2'*1440,'1'*1441,None,True]:
+            old=day_record({key:'1'*1440},d)
+            archive={'locations':{'home':{key:old}}}
+            loc={'days':{key:'0'*1440},'withdrawn':{key:mask}}
+            archive_frame(archive,{'version':1,'locations':{'home':loc}},{},{},d+timedelta(days=1))
+            self.assertEqual(archive['locations']['home'][key],old)
+
+if __name__=='__main__':unittest.main()

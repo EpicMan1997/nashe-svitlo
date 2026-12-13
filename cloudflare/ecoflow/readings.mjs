@@ -59,7 +59,7 @@ function safeReading(raw,source,now,key,maxAge=null){
 // Historical cache is intentionally separate from live devices and their short TTL.
 // Persist in the existing DO state write; never change the sample timestamp.
 export function retainPowerOcean(prior,mqtt,now=Date.now()){
- let best=null;
+ let best=null,disputed=false;
  // Only raw device samples have known power provenance. Legacy merged
  // frames and caches may have inherited lastKnown watts before v28.
  const chargeOnly=r=>r?{...r,socOnly:true}:null;
@@ -78,23 +78,32 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   // Never attach watts measured at a different timestamp to an SOC-only record.
   if(socAt!==Date.parse(r.updatedAt)||raw.socOnly===true)
    r={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),source:'private-mqtt',socOnly:true};
-  if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt))best=r;
-  else if(r.updatedAt===best.updatedAt&&r.socPercent===best.socPercent)best=best.socOnly?r:best;
+  if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt)){best=r;disputed=false;}
+  else if(r.updatedAt===best.updatedAt){
+   if(r.socPercent!==best.socPercent)disputed=true;
+   else if(best.socOnly)best=r;
+  }
  }
- return best;
+ return disputed?null:best;
 }
 // RIVER 2 can send a SOC-only update after a complete packet. Retain the
 // preceding coherent sample within its ORIGINAL TTL, without mixing fields
 // or copying a newer timestamp. Never conceal a genuinely new power sample.
 export function river2CoherentReading(current,prior,now=Date.now()){
  const p=safeReading(prior,'private-mqtt',now,'solovky:r2');
- if(!current||current.source!=='private-mqtt'||prior?.source!=='private-mqtt'||!COMPLETE(p))return current;
+ if(!current||current.estimated===true||current.source!=='private-mqtt'||prior?.source!=='private-mqtt'||!COMPLETE(p))return current;
  // An older frame can arrive after a newer complete one. Never regress the clock.
  if(Date.parse(current.updatedAt)<Date.parse(p.updatedAt))return {...p,retained:true};
  if(COMPLETE(current)||
     Number.isFinite(current.inputW)||Number.isFinite(current.outputW)||
     Math.abs(current.socPercent-p.socPercent)>1)return current;
- return {...p,retained:true};
+ // Preserve the newer independent charge for clients still open when watts expire.
+ // Only the original coherent sample is used for energy and runtime calculations.
+ const result={...p,retained:true};
+ const observation=safeReading(current,'private-mqtt',now,'solovky:r2');
+ if(observation&&Date.parse(observation.updatedAt)>Date.parse(p.updatedAt))
+  result.socObservation={socPercent:observation.socPercent,updatedAt:observation.updatedAt};
+ return result;
 }
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;

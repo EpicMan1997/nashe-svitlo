@@ -23,7 +23,22 @@
   let fallbackUrl = null;
   let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null, actualHistory=null,actualSignature='';
   const POWER_OCEAN_CACHE_KEY='nashe-svitlo-powerocean-history-v1';
-  let powerOceanHistory=null, powerOceanHistoryLoaded=false;
+  let powerOceanHistory=null, powerOceanHistoryLoaded=false, disputedSocMs=-1;
+  let riverCharge=null;
+  function rememberRiverCharge(raw,emitted){
+    if(raw?.source!=='private-mqtt'||raw.estimated===true)return;
+    for(const sample of [raw,raw.retained===true?raw.socObservation:null]){
+      if(!sample||sample.estimated===true)continue;
+      const at=isoTime(sample.updatedAt),soc=number(sample.socPercent,0,100);
+      if(at===null||soc===null||at>emitted||at>Date.now()||Date.now()-at>240000)continue;
+      if(!riverCharge||at>riverCharge.updatedMs)
+        riverCharge=normaliseReading({updatedAt:sample.updatedAt,socPercent:soc,source:'private-mqtt'},emitted);
+    }
+  }
+  function riverChargeOnly(key){
+    return key==='solovky:r2'&&workerFresh(riverCharge)&&!workerFresh(workerReadings.get(key))&&
+      riverCharge.updatedMs>(workerReadings.get(key)?.updatedMs??0);
+  }
   let workerAvailability = {}, fallbackAvailability = {}, workerSignature = '', fallbackSignature = '';
   let workerFrameMs = 0, fallbackFrameMs = 0;
   let mode = 'stream';
@@ -129,7 +144,13 @@
       {updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:raw,emittedMs);
     if(!r||r.socPercent===null||!Number.isFinite(r.updatedMs)||r.updatedMs>Date.now()||Date.now()-r.updatedMs>=86400000)return false;
     const old=powerOceanHistory;
-    if(old&&old.updatedMs>r.updatedMs)return false;
+    if(r.updatedMs<=disputedSocMs||old&&old.updatedMs>r.updatedMs)return false;
+    if(old&&old.updatedMs===r.updatedMs&&old.socPercent!==r.socPercent){
+      disputedSocMs=r.updatedMs;
+      powerOceanHistory=null;
+      try{host.localStorage?.removeItem(POWER_OCEAN_CACHE_KEY);}catch(_){}
+      return true;
+    }
     if(old&&old.updatedMs===r.updatedMs&&old.socPercent===r.socPercent){
       for(const field of ['inputW','outputW','batteryW','solarW'])if(r[field]===null)r[field]=old[field];
     }
@@ -165,9 +186,15 @@
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
       if(workerFresh(primary)){
-        if(key==='home:po'&&expiredSoc(primary))return {...primary,socPercent:null};
+        if(key==='home:po'){
+          const stamp=primary.socUpdatedMs??primary.updatedMs;
+          if(expiredSoc(primary)||stamp===disputedSocMs||
+            (powerOceanHistory?.updatedMs>stamp&&Number.isFinite(primary.socPercent)))
+            return {...primary,socPercent:null};
+        }
         return {...primary};
       }
+      if(riverChargeOnly(key))return {...riverCharge};
       return fallbackUsable(key,backup)?{...backup}:null;
     }
     // Expiry is checked per device, not only by the health of the SSE socket.
@@ -195,7 +222,7 @@
   function statusFor(key) {
     if (!enabled) return 'preview';
     if(mode==='worker') {
-      if(workerFresh(workerReadings.get(key))) return 'live';
+      if(workerFresh(workerReadings.get(key))||riverChargeOnly(key)) return 'live';
       if(fallbackUsable(key,fallbackReadings.get(key))) return 'published';
       return workerReadings.has(key)||fallbackReadings.has(key)?'stale':'waiting';
     }
@@ -212,7 +239,7 @@
     const freshCount = DEVICE_KEYS.filter(key => ['live','published'].includes(statusFor(key))).length;
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
-    const signature = [status, revision, expiredSoc(workerReadings.get('home:po')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
+    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), cachedPowerOcean()?.updatedMs??'', ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -243,9 +270,13 @@
       }else{nextCollectionMs=null;nextCollectionEstimated=false;mqttCollectionMs=null;collectionChangedMs=null;}
     }
     if(primary){
+      rememberRiverCharge(raw.devices['solovky:r2'],emitted);
       cachedPowerOcean(); // Load the prior browser record before comparing timestamps.
-      let changed=rememberPowerOcean(raw.cachedPowerOcean);
-      changed=rememberPowerOcean(raw.lastKnown?.['home:po'])||changed;
+      const cache=raw.cachedPowerOcean;
+      let changed=rememberPowerOcean(cache?.socOnly===true?
+        {socPercent:cache.socPercent,updatedAt:cache.socUpdatedAt??cache.updatedAt,estimated:cache.estimated}:cache);
+      const known=raw.lastKnown?.['home:po'];
+      if(known)changed=rememberPowerOcean({socPercent:known.socPercent,updatedAt:known.socUpdatedAt??known.updatedAt,estimated:known.estimated})||changed;
       const po=raw.devices['home:po'];
       // Cache genuine live samples only if their original timestamp passes live checks.
       const candidate=normaliseReading(po,emitted);
@@ -457,12 +488,25 @@
   function acceptActual(raw){
     if(!raw||raw.version!==1||!raw.locations||typeof raw.locations!=='object')return;
     const locations={};
+    // A partial response cannot erase valid UTC days. A valid all-zero day is an explicit correction.
+    const end=Math.floor(Date.now()/86400000)*86400000;
+    function recent(previous,incoming,pattern){
+      const out={};
+      for(let i=2;i>=0;i--){
+        const day=new Date(end-i*86400000).toISOString().slice(0,10);
+        const value=incoming?.[day];
+        if(typeof value==='string'&&pattern.test(value))out[day]=value;
+        else if(previous?.[day])out[day]=previous[day];
+      }
+      return out;
+    }
     for(const key of ['dacha','home','solovky']){
-      const days=Object.fromEntries(Object.entries(raw.locations[key]?.days??{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&typeof v==='string'&&/^[012345]{1440}$/.test(v)).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3));
-      const coverage=Object.fromEntries(Object.entries(raw.locations[key]?.coverage??{}).filter(([d,v])=>/^\d{4}-\d\d-\d\d$/.test(d)&&typeof v==='string'&&/^[01]{1440}$/.test(v)).sort((a,b)=>a[0].localeCompare(b[0])).slice(-3));
+      const prior=actualHistory?.locations?.[key];
+      const days=recent(prior?.days,raw.locations[key]?.days,/^[012345]{1440}$/);
+      const coverage=recent(prior?.coverage,raw.locations[key]?.coverage,/^[01]{1440}$/);
       locations[key]={days,lastAt:number(raw.locations[key]?.lastAt,0,Date.now()+60000),coverageAt:number(raw.locations[key]?.coverageAt,0,Date.now()+60000),coverage};
     }
-    const next={version:1,locations,generatorSince:number(raw.generatorSince,0,Date.now()+60000)};
+    const next={version:1,locations,generatorSince:Object.hasOwn(raw,'generatorSince')?number(raw.generatorSince,0,Date.now()+60000):actualHistory?.generatorSince??null};
     const sig=JSON.stringify(next);
     if(sig===actualSignature)return;
     actualSignature=sig;actualHistory=next;

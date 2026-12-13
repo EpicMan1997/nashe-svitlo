@@ -1191,3 +1191,23 @@ test('dense days keep independent charge and power clocks even 50 seconds apart'
  const raw={updatedAt:new Date(t+60000).toISOString(),socUpdatedAt:new Date(t).toISOString(),socPercent:68,gridW:400,homeW:400};
  assert.deepEqual(mergePowerOceanSamples([],[raw],t+70000)[0],[t,null,null,null,null,68]);
 });
+
+test('RIVER 2 preserves the newer SOC without extending old watt or runtime validity',()=>{
+ const now=Date.now(),at=seconds=>new Date(now-seconds*1000).toISOString();
+ const full={source:'private-mqtt',updatedAt:at(230),socPercent:56,inputW:0,outputW:20,runtimeMinutes:200};
+ const partial={source:'private-mqtt',updatedAt:at(30),socPercent:55};
+ const saved=river2CoherentReading(partial,full,now);
+ assert.deepEqual(saved.socObservation,{socPercent:55,updatedAt:at(30)});
+ assert.equal(saved.socPercent,56);assert.equal(saved.updatedAt,at(230));
+ assert.equal(river2CoherentReading(partial,saved,now+11000),partial);
+ const invalid=river2CoherentReading({...partial,updatedAt:at(-20)},full,now);
+ assert.equal(invalid.socObservation,undefined);
+});
+test('PowerOcean cache rejects competing charge values for the same instant and recovers on a newer one',()=>{
+ const now=Date.now(),updatedAt=new Date(now-5000).toISOString();
+ const prior={cachedPowerOcean:{socPercent:62,updatedAt}};
+ const mqtt={devices:{'home:po':{socPercent:63,updatedAt,batteryW:-250}}};
+ assert.equal(retainPowerOcean(prior,mqtt,now),null);
+ mqtt.devices['home:po'].updatedAt=new Date(now).toISOString();
+ assert.equal(retainPowerOcean(prior,mqtt,now).socPercent,63);
+});

@@ -504,3 +504,54 @@ test('an estimated RIVER 2 sample does not displace measured watts',async()=>{
  f.api.acceptFrame(frame({...sample,inputW:100,estimated:true}));
  assert.equal(f.api.reading('solovky:r2').inputW,20);
 });
+
+async function independentClockFixture(makeDevices,extras={}){
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const base=f.now(),at=s=>new Date(base-s*1000).toISOString();
+ const frame={version:1,mode:'worker-poll',mqttEnabled:true,connection:'ok',emittedAt:at(0),devices:makeDevices(at),...extras};
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>frame}:{ok:false});
+ await f.api.start();
+ return {f,frame,at};
+}
+test('RIVER 2 falls back to the independent SOC after old watts expire, then expires that SOC too',async()=>{
+ const key='solovky:r2';
+ const {f,at}=await independentClockFixture(at=>({[key]:{
+  updatedAt:at(239),source:'private-mqtt',inputW:0,outputW:25,socPercent:80,retained:true,runtimeMinutes:500,
+  socObservation:{updatedAt:at(100),socPercent:79,inputW:999,outputW:123,runtimeMinutes:99}}}));
+ assert.equal(f.api.reading(key).outputW,25);
+ f.advance(2000);
+ const charge=f.api.reading(key);
+ assert.equal(charge.updatedMs,Date.parse(at(100)));assert.equal(charge.socPercent,79);
+ for(const k of ['inputW','outputW','runtimeMinutes'])assert.equal(charge[k],null);
+ assert.equal(charge.operation,'unknown');assert.equal(f.api.statusFor(key),'live');
+ f.advance(139000);assert.equal(f.api.reading(key),null);
+});
+test('RIVER 2 never promotes estimated or future SOC after watt expiry',async()=>{
+ for(const invalid of [{estimated:true},{future:true},{socPercent:101}]){
+  const {f}=await independentClockFixture(at=>({'solovky:r2':{updatedAt:at(239),source:'private-mqtt',inputW:0,outputW:20,socPercent:80,retained:true,
+    socObservation:{updatedAt:at(invalid.future?-10:1),socPercent:79,...invalid}}}));
+  f.advance(2000);assert.equal(f.api.reading('solovky:r2'),null);
+ }
+});
+test('PowerOcean same-time conflict clears browser cache and charge only, leaving genuine watts',async()=>{
+ const key='home:po';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{updatedAt:at(90),source:'private-mqtt',batteryW:90,socPercent:70}}));
+ f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(90),socPercent:71}});
+ assert.equal(f.api.cachedPowerOcean(),null);assert.equal(f.api.reading(key).socPercent,null);
+ assert.equal(f.api.reading(key).batteryW,90);
+ f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(2),socPercent:73,batteryW:999,socOnly:true}});
+ assert.equal(f.api.cachedPowerOcean().socPercent,73);
+ assert.equal(f.api.cachedPowerOcean().batteryW,null);
+ assert.equal(f.api.reading(key).socPercent,null);
+});
+
+test('partial history cannot erase a loaded day, valid corrections still replace it',async()=>{
+ const {f,frame,at}=await independentClockFixture(at=>({'home:po':{updatedAt:at(3),source:'private-mqtt',batteryW:50,socPercent:50}}));
+ const day=at(0).slice(0,10);
+ const accept=bins=>f.api.acceptFrame({...frame,actual:{version:1,locations:{home:{days:{[day]:bins}}}}});
+ const current=()=>f.api.actual().locations.home.days[day];
+ accept('1'.repeat(1440));assert.equal(current(),'1'.repeat(1440));
+ accept('2'.repeat(1439));assert.equal(current(),'1'.repeat(1440));
+ accept('0'.repeat(1440));assert.equal(current(),'0'.repeat(1440));
+});

@@ -2,7 +2,7 @@
 import json
 import math
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
@@ -95,6 +95,34 @@ def check_samples(frame, now):
     return charge, river
 
 
+def check_actual(actual, now):
+    """Validate public minute bins independently of station count and transport health."""
+    if not isinstance(actual,dict) or type(actual.get("version")) is not int or actual["version"]!=1:
+        raise ValueError("history format")
+    locations=actual.get("locations")
+    if not isinstance(locations,dict):
+        raise ValueError("missing history")
+    today=now.astimezone(timezone.utc).date()
+    for key in ("home","dacha","solovky"):
+        loc=locations.get(key)
+        if not isinstance(loc,dict) or not isinstance(loc.get("days"),dict):
+            raise ValueError("location history unavailable")
+        for field,allowed in (("days","012345"),("coverage","01")):
+            values=loc.get(field,{})
+            if not isinstance(values,dict):
+                raise ValueError("history field")
+            for day,bins in values.items():
+                if date.fromisoformat(day).isoformat()!=day or date.fromisoformat(day)>today:
+                    raise ValueError("history date")
+                if not isinstance(bins,str) or len(bins)!=1440 or set(bins)-set(allowed):
+                    raise ValueError("history bins")
+        # Include yesterday when checking a window that crosses UTC midnight.
+        offset=now.astimezone(timezone.utc).hour*60+now.minute
+        bins="".join(loc["days"].get(str(today-timedelta(days=i)),"0"*1440) for i in (1,0))
+        if not set(bins[1440+offset-60:1440+offset])-{"0"}:
+            print("::warning::No classified minutes in the last hour for "+key)
+
+
 def check(name, body, now):
     if name=="site":
         if b'id="powerNow"' not in body or b'ecoflow-live.js' not in body:
@@ -103,6 +131,7 @@ def check(name, body, now):
     data=json.loads(body)
     if name=="samples":
         check_samples(data,now)
+        check_actual(data.get("actual"),now)
     elif name=="schedule":
         if not -300<=age(data["updated_at"],now)<=4500:
             raise ValueError("schedule age")

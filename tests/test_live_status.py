@@ -28,3 +28,22 @@ class MonitorTests(unittest.TestCase):
             check("gateway",data,now+timedelta(minutes=16))
         with self.assertRaises(ValueError):
             check("site",b"maintenance",now)
+
+    def test_history_shape_and_midnight_warning(self):
+        from check_live_status import check_actual
+        from contextlib import redirect_stdout
+        from io import StringIO
+        now=datetime(2026,12,13,0,10,tzinfo=timezone.utc)
+        previous='2026-12-12'
+        loc={"days":{previous:'0'*1439+'1'}}
+        data={"version":1,"locations":dict.fromkeys(("home","dacha","solovky"),loc)}
+        with redirect_stdout(StringIO()) as out:
+            check_actual(data,now)
+        self.assertEqual(out.getvalue(),"")
+        with redirect_stdout(StringIO()) as out:
+            check_actual(data,now+timedelta(hours=1))
+        self.assertEqual(out.getvalue().count("::warning::"),3)
+        for field,raw in [('coverage','2'*1440),('days','0'*1439),('days','x'*1440)]:
+            data['locations']['home']={**loc,field:{previous:raw}}
+            with self.assertRaises(ValueError):
+                check_actual(data,now)
