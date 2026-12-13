@@ -32,6 +32,7 @@ export function powerOceanComplete(reading,cached,now=Date.now()){
 }
 function safeReading(raw,source,now,key,maxAge=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.estimated===true)return null;
+ if(raw.socOnly===true)raw={socPercent:raw.socPercent,updatedAt:raw.updatedAt,socUpdatedAt:raw.socUpdatedAt,socChoice:raw.socChoice,socObservation:raw.socObservation};
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
  if(!Number.isFinite(at)||at>now||now-at>age||(key!=='home:po'&&!validNumber(raw.socPercent,'socPercent')))return null;
  const r={socPercent:validNumber(raw.socPercent,'socPercent')?raw.socPercent:null,updatedAt:new Date(at).toISOString(),source};

@@ -33,6 +33,22 @@ class ActualHistoryTests(unittest.TestCase):
         self.assertIsNone(day_record({},date(2026,12,5)))
         for d,n in [(date(2026,3,29),1380),(date(2026,10,25),1500)]:
             self.assertEqual(int((utc_minute(d+timedelta(days=1))-utc_minute(d)).total_seconds()/60),n)
+    def test_partial_correction_merges_without_losing_evidence(self):
+        d=date(2026,12,10)
+        days={'2026-12-09':'1'*1440,str(d):'1'*1440}
+        old=day_record(days,d,{'outages':[]})
+        records={str(d):old}
+        archive={'locations':{'dacha':records}}
+        frame={'version':1,'locations':{'dacha':{'days':days}}}
+        days[str(d)]='1'*180+'5'*120+'1'*1017+'0'+'1'*122
+        archive_frame(archive,frame,{},{},d+timedelta(days=1))
+        r=records[str(d)]
+        self.assertEqual((r['off'],r['recovered'],r['unknown'],r['off_starts'],r['on_starts']),(120,120,0,1,1))
+        self.assertIsNone(r['plan'])
+        days[str(d)]='1'*1440
+        archive_frame(archive,frame,{},{},d+timedelta(days=1))
+        self.assertEqual(records[str(d)],r)
+
     def test_completed_days_only_and_corrections(self):
         d=date(2026,12,6)
         frame={'version':1,'locations':{'dacha':{'days':{'2026-12-05':'2'*60+'0'*1380}}}}

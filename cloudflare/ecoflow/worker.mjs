@@ -37,8 +37,8 @@ export class TelemetryGate {
       const readings={};
       for(const key of Object.values(TRACKED)){
         const chosen=s.frame?.devices?.[key];
-        const original=chosen?.source==='private-mqtt'?(s.privateFrame?.devices?.[key]??(key==='home:po'?s.privateFrame?.lastKnown?.[key]:null)):s.officialFrame?.devices?.[key]??chosen;
-        if(chosen&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
+        const original=chosen?.source==='private-mqtt'?(s.privateFrame?.devices?.[key]):s.officialFrame?.devices?.[key]??chosen;
+        if(chosen&&chosen.source!=='official-api'&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
           readings[key]={...original,source:chosen.source,
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
@@ -86,7 +86,16 @@ export class TelemetryGate {
             if(!dayKeys.has(day))samples.push(...(await this.state.storage.get('po-raw-v1:'+day)??[]));
           }
         }
-        if(replayNeeded)next=replayPowerOcean(next,samples,now);
+        if(replayNeeded){
+          // Classify with the preceding UTC day's tail, but never rewrite that context.
+          const normal=old.locations?.home?.rawReplayVersion===19;
+          const start=Math.floor(now/86400000)*86400000-(normal?1:8)*86400000;
+          if(normal){
+            const context=await this.state.storage.get('po-raw-v1:'+new Date(start-86400000).toISOString().slice(0,10));
+            for(const row of context??[])if(row[0]>=start-3600000&&row[0]<start)samples.push(row);
+          }
+          next=replayPowerOcean(next,samples,now,start);
+        }
         const po=s.frame?.devices?.['home:po'];
         if(po){
           const at=Date.parse(po.updatedAt),recent=classifyPowerOceanSamples(samples.filter(r=>r[0]>=now-3*3600000),now);
@@ -165,7 +174,7 @@ export class TelemetryGate {
     const prior=await this.state.storage.get(TELEGRAM_KEY)??{};
     const raw=s.frame?.devices?.[TELEGRAM_STATION];
     const original=raw?.source==='private-mqtt'?s.privateFrame?.devices?.[TELEGRAM_STATION]:s.officialFrame?.devices?.[TELEGRAM_STATION];
-    const genuine=original?.estimated===true?null:raw;
+    const genuine=original?.estimated===true||raw?.source==='official-api'?null:raw;
     const destination=await hmac(this.env.TELEGRAM_BOT_TOKEN.trim(),'nashe-svitlo/telegram-destination/v1:'+this.env.TELEGRAM_CHAT_ID.trim());
     const now=Date.now();
     const observation=telegramRequestedSync(prior,telegramDecision(prior,genuine,now,destination),genuine,now,destination,this.env.TELEGRAM_CARD_SYNC);

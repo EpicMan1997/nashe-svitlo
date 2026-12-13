@@ -1078,3 +1078,48 @@ test('conflicting charge stays out of live, retained and replay records while va
  assert.equal(history[0][5],null);
  assert.equal(history[0][4],-72);
 });
+
+test('unverified quota, reserve cutoff and small battery loads cannot establish mains',()=>{
+ const r={socPercent:60,inputW:0,outputW:40,flowVersion:1,operation:'holding'};
+ assert.equal(inferSupply('dacha:dp3',r),null);
+ assert.equal(inferSupply('dacha:dp3',{...r,inputW:300,source:'official-api'}),null);
+ assert.equal(inferSupply('solovky:d2',{...r,socPercent:5,outputW:0}),null);
+ assert.equal(normalize({params:{estimated:true,cmsBattSoc:50}},'dp3','stamp'),null);
+});
+
+test('SOC-only history cannot carry cached watts or overwrite independent power',()=>{
+ const t=Date.now(),r={updatedAt:new Date(t).toISOString(),socOnly:true,socPercent:60,gridW:400,batteryW:45};
+ assert.deepEqual(mergePowerOceanSamples([], [r],t),[[t,null,null,null,null,60]]);
+ assert.deepEqual(mergePowerOceanSamples([[t,200,100,0,100,null]], [r],t),[[t,200,100,0,100,60]]);
+});
+
+test('a charge rise before a frozen vector cannot supply that run',()=>{
+ const t=Date.parse('2026-12-12T10:00Z'),rows=[[-20,50],[-10,50.6]].map(([m,v])=>[t+m*60000,null,null,null,null,v]);
+ for(let i=0;i<=45;i++)rows.push([t+i*60000,250,100,0,150,null]);
+ assert.deepEqual(classifyPowerOceanSamples(rows,t+46*60000).map(x=>x.mode),Array(46).fill('0'));
+});
+
+test('UTC rollover uses the prior freeze without rewriting context minutes',()=>{
+ const t=Date.parse('2026-12-12T00:00Z'),rows=Array.from({length:16},(_,i)=>[t+(i-10)*60000,300,100,0,200,null]);
+ const old={...emptyActual(),locations:{home:{days:{'2026-12-11':'2'.repeat(1440),'2026-12-12':'1'.repeat(1440)}}}};
+ const days=replayPowerOcean(old,rows,t+86400000,t).locations.home.days;
+ assert.equal(days['2026-12-11'].slice(-10),'2222222222');
+ assert.equal(days['2026-12-12'].slice(0,7),'0000001');
+});
+
+test('dense PowerOcean day preserves the first and last observed minutes',()=>{
+ const t=Date.parse('2026-12-12T00:00Z');
+ const rows=Array.from({length:2880},(_,i)=>[t+i*30000,300,100,0,200,null]);
+ const kept=mergePowerOceanSamples(rows,[],t+86400000);
+ assert.equal(kept.length,1440);
+ assert.ok(kept.every(([at],i)=>Math.floor((at-t)/60000)===i));
+});
+
+test('historical generator edits preserve live tracking and delayed readings',()=>{
+ const now=Date.parse('2026-12-12T14:00Z'),iso=ms=>new Date(now-ms).toISOString();
+ const loc={mode:'2',confirmed:true,lastAt:now-90000,coverageAt:now-90000,runStart:now-900000,days:{}};
+ const p=generatorAction({locations:{dacha:loc}},{action:'exclude',from:iso(86400000),to:iso(86000000)},now);
+ const live=p.locations.dacha;
+ assert.deepEqual({...live,days:{}},loc);
+ assert.equal(observeSupply(live,{updatedAt:iso(30000),inputW:0,outputW:100},'dacha:dp3',now).lastAt,now-30000);
+});

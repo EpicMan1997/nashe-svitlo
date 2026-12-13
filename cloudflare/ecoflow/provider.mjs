@@ -64,6 +64,7 @@ function validNumber(value,field){
 export function normalize(raw,kind,stamp) {
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
   const blob=raw.params&&typeof raw.params==='object'?raw.params:raw.data&&typeof raw.data==='object'?(raw.data.params??raw.data):raw;
+  if(raw.estimated===true||raw.data?.estimated===true||blob?.estimated===true)return null;
   const reading={updatedAt:stamp};
   for(const [field,paths] of Object.entries(FIELDS[kind])) {
     for(const path of paths){const val=nestedGet(blob,path);if(validNumber(val,field)){reading[field]=field==='socPercent'?Math.round(val*10)/10:val;break;}}
@@ -112,12 +113,13 @@ async function collect(env){
   }
   let problem=null;
   for(const [key,{serial,kind}] of mapped){
+    if(list.some(d=>d.sn===serial&&[false,0,'0'].includes(d.online))){frame.availability[key]='unavailable';continue;}
     if(duplicates.has(key)){frame.availability[key]='invalid_data';continue;}
     try{
       const quota=await requestApi(env,QUOTA,{sn:serial});
       const reading=normalize(quota,kind,new Date().toISOString());
       if(!reading){frame.availability[key]='invalid_data';problem=problem??'invalid_data';continue;}
-      frame.devices[key]=reading;frame.availability[key]='readable';
+      frame.devices[key]={...reading,source:'official-api'};frame.availability[key]='readable';
     }catch(err){
       const reason=err instanceof ApiError?err.kind:'api_error';
       frame.availability[key]=reason==='rate_limited'?'rate_limited':'api_error';

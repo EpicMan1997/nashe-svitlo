@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=26;
+export const SUPPLY_INFERENCE_VERSION=27;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -32,7 +32,7 @@ export function dp3AtDischargeLimit(r){
  return r?.estimated!==true&&Number.isFinite(r?.socPercent)&&r.socPercent>=0&&r.socPercent<=6&&r.inputW===0&&r.outputW===0;
 }
 export function inferSupply(key,r){
- if(!r||r.estimated===true)return null;
+ if(!r||r.estimated===true||r.source==='official-api'||r.socOnly===true)return null;
  if(key==='home:po'){
   const state=r.poEvidenceVersion===1?r.operation:powerOceanFlow(r).state;
   return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
@@ -43,14 +43,17 @@ export function inferSupply(key,r){
  const i=r.inputW,o=r.outputW;
  if(!finite(i)||!finite(o)||i<0||o<0||i>20000||o>20000)return null;
  // Owner-confirmed AVR behavior: mains charging >=200 W with no output;
- // holding 0/0 at any SOC; during outage the EB contributes ~half of output.
+ // holding 0/0 above the reserve; during outage the EB contributes ~half of output.
  // Allow up to 75% internal input (or zero if EB is idle); ambiguous is unknown.
  if(key==='solovky:d2'){
+  if(dp3AtDischargeLimit(r))return null;
   if(o===0&&(i===0||i>=200))return '1';
   if(o>0&&i<=o*0.75)return '2';
   return null;
  }
  if(i<=10&&(o-i>=50||(key==='dacha:dp3'&&r.flowVersion===1&&r.operation==='discharging'&&o-i>=30)))return '2';
+ // Below the charge ceiling, holding does not establish mains at zero input.
+ if(key==='dacha:dp3'&&finite(r.socPercent)&&r.socPercent<98&&i<=10&&(i<=2||o-i>2))return null;
  if(i>=30&&i-o>=-10)return '1';
  // Count small positive inputs with a non-discharging balance as supplied.
  // DP3 uses the same trusted, timestamp-matched hysteresis state as the card.
@@ -89,7 +92,8 @@ function reset(p,now){return {...p,lastAt:Math.max(p?.lastAt??0,now),mode:null,r
 export function observeSupply(p,raw,key,now,excluded=false){
  p=p??{};
  const at=Date.parse(raw?.updatedAt??'');
- const maxAge=raw?.source==='official-api'?150000:GAP;
+ if(raw?.source==='official-api')return p;
+ const maxAge=GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
  const mode=excluded?null:inferSupply(key,raw);
  const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12)&&(key!=='solovky:d2'||p.solovkyFlowVersion===2);
@@ -304,7 +308,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
   const at=Date.parse(r?.updatedAt??'');
   if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true)continue;
   const socAt=Date.parse(r.socUpdatedAt??r.updatedAt),soc=!conflictingCharge(r)&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100&&finite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000?r.socPercent:null;
-  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
+  const row=r.socOnly===true?[at,null,null,null,null,soc]:[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
   if(!row.slice(1,5).some(finite)&&!(r.socOnly===true&&soc!==null))continue;
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);
   const prev=rows.get(at);
@@ -318,7 +322,18 @@ export function mergePowerOceanSamples(existing,candidates,now){
   }
   else rows.set(at,row);
  }
- return [...rows.values()].sort((a,b)=>a[0]-b[0]).slice(-1440);
+ const sorted=[...rows.values()].sort((a,b)=>a[0]-b[0]);
+ if(sorted.length<=1440)return sorted;
+ // Preserve every occupied UTC minute before spending capacity on repeat samples.
+ const primary=new Map(),extra=[];
+ for(const row of sorted){
+  const minute=Math.floor(row[0]/MIN),prev=primary.get(minute);
+  if(prev&&prev.slice(1,5).some(finite)&&!row.slice(1,5).some(finite)){extra.push(row);continue;}
+  if(prev)extra.push(prev);
+  primary.set(minute,row);
+ }
+ const spare=Math.max(0,1440-primary.size);
+ return [...primary.values(),...(spare?extra.slice(-spare):[])].sort((a,b)=>a[0]-b[0]).slice(-1440);
 }
 // PowerOcean-specific evidence. Identical power vectors for >=8 min are not
 // independent proof of supply. SOC points retain their own time, including
@@ -381,7 +396,7 @@ export function classifyPowerOceanSamples(samples,now){
     while(eventIndex<events.length&&events[eventIndex].at<=at+30000)event=events[eventIndex++];
     // This installation has no active PV; do not infer mains from SOC
     // while measured solar power is significant.
-    if(event&&at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
+    if(event&&event.at>=power[a][0]-30000&&at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
@@ -404,7 +419,7 @@ export function recoverHomeDec11Bot(prior,now){
  }
  return changed?{...p,locations:{...p.locations,home:{...loc,days}}}:p;
 }
-export function replayPowerOcean(prior,samples,now){
+export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days};
  let last=null,changed=false,completedAt=loc.rawReplayAt??0;
  const put=(start,end,mode)=>{
@@ -416,7 +431,7 @@ export function replayPowerOcean(prior,samples,now){
  };
  for(const sample of classifyPowerOceanSamples(samples,now)){
   const {at,mode}=sample;
-  if(!finite(at)||at>now||at<now-KEEP||last&&at<=last.at)continue;
+  if(!finite(at)||at>now||at<writeFrom||at<now-KEEP||last&&at<=last.at)continue;
   if(mode===null){last=null;continue;}
   const minute=Math.floor(at/MIN)*MIN;
   // At least one observed sample per bin. Never fill a future minute.
@@ -452,7 +467,9 @@ export function generatorAction(prior,action,now){
   if(!finite(start)||!finite(end)||start<now-7*DAY||end>now||end<=start)throw Error('invalid_period');
  }else throw Error('invalid_action');
  const days=fill(prune(loc.days,now),Math.max(Math.floor(start/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(end/MIN)*MIN,'3',true);
- return {...p,generatorSince:action.action==='stop'?null:since,locations:{...p.locations,dacha:{...reset(loc,now),days}}};
+ const past=action.action==='exclude'&&finite(loc.lastAt)&&end<=loc.lastAt;
+ const tracking=past?loc:reset(loc,action.action==='stop'?now:end);
+ return {...p,generatorSince:action.action==='stop'?null:since,locations:{...p.locations,dacha:{...tracking,days}}};
 }
 export function publicActual(prior,now,days=3){
  const p=prior??emptyActual(),first=dateKey(now-(days-1)*DAY),locations={};

@@ -74,10 +74,12 @@ def local_minutes(start,count):
     local=((start+i*MIN).astimezone(KYIV) for i in range(count))
     return tuple(t.hour*60+t.minute for t in local)
 
-def day_record(days,day,plan=None):
+def day_record(days,day,plan=None,old=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
     raw_bins=read_bins(days,start,count)
+    if old and old.get('day_minutes')==count:
+        raw_bins=merge_observations(old,raw_bins,start)
     bins=raw_bins.translate(str.maketrans('45','12'))
     if not any(v!='0' for v in bins):return None
     runs=[]
@@ -102,6 +104,12 @@ def day_record(days,day,plan=None):
     record={'day_minutes':count,'on':on,'off':off,'generator':generator,
             'unknown':count-on-off-generator,'off_starts':off_starts,'recovered':raw_bins.count('4')+raw_bins.count('5'),
             'on_starts':on_starts,'segments':runs,'plan':None}
+    if record['recovered']:
+        confirmed=record['confirmed']=[]
+        for i,v in enumerate(raw_bins):
+            if v not in '45':continue
+            if confirmed and confirmed[-1][1:]==[i,v]:confirmed[-1][1]+=1
+            else:confirmed.append([i,i+1,v])
     if isinstance(plan,dict) and isinstance(plan.get('outages'),list):
         try:
             intervals=[]
@@ -139,7 +147,25 @@ def summarize(records):
             'agreement':round(matched*100/compare_minutes,1) if compare_minutes else None,
             'planned_covered_off':sum(r['plan']['covered_off'] for r in comparable),
             'observed_comparable_off':sum(r['off'] for r in comparable),
-            'recent':[{'date':d,**{k:v for k,v in r.items() if k!='segments'}} for d,r in rows[-7:][::-1]]}
+            'recent':[{'date':d,**{k:v for k,v in r.items() if k not in ('segments','confirmed')}} for d,r in rows[-7:][::-1]]}
+
+def merge_observations(old, fresh, start):
+    """Unknown bins are gaps, not explicit retractions. Require overlapping evidence."""
+    previous=['0']*len(fresh)
+    for a,b,mode in old['segments']:
+        previous[a:b]=[mode]*(b-a)
+    for a,b,mode in old.get('confirmed',[]):
+        previous[a:b]=[mode]*(b-a)
+    # A missing UTC block must not be replaced by unrelated observations
+    # from the other side of midnight. Require overlap in each populated block.
+    split=1440-start.hour*60-start.minute
+    for lo,hi in ((0,split),(split,len(fresh))):
+        if any(v!='0' for v in previous[lo:hi]) and not any(
+                previous[i]!='0' and fresh[i]!='0' for i in range(lo,hi)):
+            return fresh  # coverage guard below rejects this frame
+    return ''.join(prior if new=='0' or (prior in '45' and new in '12') else new
+                   for prior,new in zip(previous,fresh))
+
 
 def keeps_evidence(old, record):
     """UTC blocks can be present but contain holes after a partial replay."""
@@ -172,11 +198,12 @@ def archive_frame(archive,frame,plans,season_archive,today):
                 for season in season_archive.get('seasons',{}).values():
                     candidate=season.get('locations',{}).get(key,{}).get(iso)
                     if candidate:plan=candidate;break
-            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan)
+            old=records.get(iso)
+            if old and not days:continue
+            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan,old)
             if record:
                 if key=='home' and day in HOME_REFERENCES:
                     record['reference_source']='building_bot_owner_confirmed'
-                old=records.get(iso)
                 if old:
                     if not keeps_evidence(old,record):
                         continue
