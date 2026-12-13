@@ -488,9 +488,20 @@
   async function start() {
     if(started)return;started=true;
     try {
-      const response = await fetch('./ecoflow-live-config.json', { cache: 'no-store' });
-      if (!response.ok) throw new Error('Configuration unavailable');
-      const config = await response.json();
+      const early = host.initialEcoFlowConfig;
+      delete host.initialEcoFlowConfig;
+      let config = early ? await early : null;
+      if (!config) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller && setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch('./ecoflow-live-config.json', { cache: 'no-store', signal: controller?.signal });
+          if (!response.ok) throw new Error('Configuration unavailable');
+          config = await response.json();
+        } finally {
+          if (controller) clearTimeout(timer);
+        }
+      }
       if (config.enabled !== true) { status = 'preview'; notify(); return; }
       mode = config.mode === 'worker' ? 'worker' : config.mode === 'published' ? 'published' : 'stream';
       if (!validUrl(config.snapshotUrl) || (mode === 'stream' && !validUrl(config.streamUrl)))

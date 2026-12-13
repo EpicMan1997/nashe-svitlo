@@ -47,7 +47,7 @@ function fixture(storage=new Map()) {
   };
   vm.runInNewContext(script, context);
   return {
-    api: window.NasheSvitloEcoFlowLive,
+    host: window, api: window.NasheSvitloEcoFlowLive,
     socket, now: () => time, advance: value => { time += value; },
     configure: value => { config = value; },
     intervals, snapshotCalls, document: window.document, documentEvents,
@@ -672,4 +672,27 @@ test('RIVER 2 never promotes an SOC using the clock of its parent power packet',
   socObservation:{updatedAt:at(1),socUpdatedAt:at(300),socPercent:79}}}));
  f.advance(2000);
  assert.equal(f.api.reading(key),null);
+});
+
+test('early config is consumed once and a disabled gateway stays disabled', async () => {
+  const f = fixture();
+  f.host.initialEcoFlowConfig = Promise.resolve({enabled:false});
+  await f.api.start();
+  assert.equal(f.api.summary().status, 'preview');
+  assert.equal('initialEcoFlowConfig' in f.host, false);
+  assert.equal(f.snapshotCalls.length, 0);
+});
+test('a failed early config can recover through normal startup', async () => {
+  const f = fixture();
+  f.host.initialEcoFlowConfig = Promise.resolve(null);
+  await f.api.start();
+  assert.equal(f.socket.length, 1);
+});
+test('early config still enforces the worker allowlist', async () => {
+  const f = fixture();
+  f.host.initialEcoFlowConfig = Promise.resolve({enabled:true, mode:'worker',
+    snapshotUrl:'https://example.test/snapshot',fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+  await f.api.start();
+  assert.equal(f.api.summary().status, 'error');
+  assert.equal(f.snapshotCalls.length, 0);
 });

@@ -45,3 +45,18 @@ Version 1.2.16 removes indentation from generated public JSON. The collector sti
 The gzip columns use Python compression level 6 for comparison. Actual transfers depend on HTTP compression, validators and new records. Seasonal history loads on demand. It is not part of the default schedule payload.
 
 The release validator prints payload sizes without disclosing readings. The browser also shares one pending statistics request across rapid view changes. The first successful station response can update the UI while the check indicator and optional backup request are still running.
+
+## EcoFlow configuration
+
+In 1.2.20 a visible page starts one low-priority request for local configuration while the HTML streams. Only the validated configuration can start gateway traffic. The early request has an eight-second timeout including body parsing. On failure the normal startup path makes one bounded retry.
+
+Seven-run mobile medians with a 120 ms delay also applied to configuration. Configuration time ends at the browser's responseEnd. Actual station readings depend on the gateway.
+
+| Metric | 1.2.19 | 1.2.20 |
+| --- | ---: | ---: |
+| First visit, configuration received | 470 ms | 254 ms |
+| Repeat visit, configuration received | 384 ms | 262 ms |
+| First visit, schedule status in DOM | 341 ms | 333 ms |
+| Repeat visit, schedule status in DOM | 265 ms | 276 ms |
+
+The audit checks one configuration request and one schedule request per successful navigation. Small differences in schedule timing are sensitive to the 32 KiB chunk boundary in this simulation.

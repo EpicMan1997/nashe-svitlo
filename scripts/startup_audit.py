@@ -22,7 +22,7 @@ class DelayedHandler(Handler):
     def do_GET(self):
         path = urlsplit(self.path).path
         self.hits.append(path)
-        if path in ("/", "/data.json", "/ecoflow.js", "/ecoflow-live.js", "/ecoflow.css"):
+        if path in ("/", "/data.json", "/ecoflow-live-config.json", "/ecoflow.js", "/ecoflow-live.js", "/ecoflow.css"):
             time.sleep(0.12)
         super().do_GET()
 
@@ -58,14 +58,24 @@ def sample(browser, url, verify_cache):
             if (!navigator.serviceWorker.controller)
                 await new Promise(r=>navigator.serviceWorker.addEventListener("controllerchange",r,{once:true}));
         }""")
+        page.evaluate("""async () => {
+            for (let i=0; i<100; i++) {
+                if (performance.getEntriesByType('resource').some(e => e.name.endsWith('/ecoflow-live-config.json'))) return;
+                await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            throw new Error('Configuration request missing');
+        }""")
         entry = page.evaluate(r"""() => {
             const resources = performance.getEntriesByType('resource');
             const data = resources.filter(e => new URL(e.name).pathname === '/data.json');
+            const config = resources.filter(e => new URL(e.name).pathname === '/ecoflow-live-config.json');
             const assets = resources.filter(e => /ecoflow(-live)?\.(css|js)\?/.test(e.name));
             return {status_ms:performance.getEntriesByName('status-ready')[0].startTime,
+                    config_ms:config[0].responseEnd, config_requests:config.length,
                     schedule_ms:data[0].startTime, requests:data.length,
                     assets:assets.length, assets_ms:Math.max(...assets.map(e=>e.responseEnd))};
         }""")
+        assert entry["config_requests"] == 1, entry
         assert entry["requests"] == 1 and entry["assets"] == 3, entry
         entry["asset_gets"] = sum(DelayedHandler.hits.count("/" + name) for name in
                                    ("ecoflow.js", "ecoflow-live.js", "ecoflow.css"))
