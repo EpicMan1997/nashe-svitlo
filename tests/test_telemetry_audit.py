@@ -46,6 +46,24 @@ class HistoryQualityTests(unittest.TestCase):
         loc["lastAt"] -= 2
         self.assertEqual(solovky_observation(frame,row)[2],"history_behind")
 
+    def test_solovky_excludes_poll_clocks_and_ambiguous_reserve(self):
+        row = {"source":"private-mqtt", "fresh":True, "estimated":False}
+        data = {"updatedAt":"2026-12-13T12:00:00Z", "inputW":0, "outputW":0}
+        frame = {"devices":{"solovky:d2":data}}
+        for charge, expected in [(0,"reserve"), (6,"reserve"), (6.1,"decisive")]:
+            data["socPercent"] = charge
+            self.assertEqual(solovky_observation(frame,row)[1], expected)
+        data.update(socPercent=5, inputW=200)
+        self.assertEqual(solovky_observation(frame,row)[1], "decisive")
+        data.update(inputW=20001)
+        self.assertEqual(solovky_observation(frame,row)[1], "partial")
+        data.update(inputW=0, outputW=100, socOnly=True)
+        self.assertEqual(solovky_observation(frame,row)[1], "partial")
+        data.update(socOnly=False)
+        self.assertEqual(solovky_observation(frame,row)[1], "decisive")
+        row["source"] = "official-api"
+        self.assertEqual(solovky_observation(frame,row), (None,"unavailable","unknown"))
+
     def test_deduplicate_and_count_only_strict_gaps(self):
         data = [(t,"decisive","current") for t in (0,0,240000,480001)]
         summary = solovky_summary(data+[(None,"unavailable","unknown")])

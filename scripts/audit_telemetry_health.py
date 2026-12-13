@@ -164,7 +164,8 @@ def history_quality(actual, now):
 def solovky_observation(frame, row):
     """Compare the DELTA 2 sample clock to the actual history cursor, without logging values."""
     reading = (frame.get("devices") or {}).get("solovky:d2") or {}
-    if not row["fresh"] or row["estimated"] or row["source"] == "none":
+    # An official API poll time is not a DELTA 2 observation clock.
+    if not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
         return None, "unavailable", "unknown"
     at = datetime.fromisoformat(reading["updatedAt"].replace("Z", "+00:00"))
     if at.tzinfo is None:
@@ -176,8 +177,12 @@ def solovky_observation(frame, row):
                 else "older_sample" if cursor > stamp else "history_behind")
     # Mirror solovky:d2 thresholds in actual.mjs solely to identify ambiguous samples.
     i, o = reading.get("inputW"), reading.get("outputW")
-    if not valid(i) or not valid(o) or min(i, o) < 0:
+    soc = reading.get("socPercent")
+    if (reading.get("socOnly") is True or not valid(i) or not valid(o)
+            or min(i, o) < 0 or max(i, o) > 20000):
         kind = "partial"
+    elif i == o == 0 and valid(soc) and 0 <= soc <= 6:
+        kind = "reserve"
     elif o == 0:
         kind = "decisive" if i == 0 or i >= 200 else "low_input"
     else:
