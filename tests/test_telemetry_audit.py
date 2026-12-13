@@ -124,5 +124,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(self.sample(soc=10,cache=10)[3:],("conflict",None))
 
 
+class CoverageTest(unittest.TestCase):
+    def test_cycle_summary_separates_cached_expiry_from_absent_and_unverified(self):
+        from audit_telemetry_health import cycle_paths
+        observations={1:{"unverified","collector_and_gateway"},2:{"cached_or_partial","missing"},
+                      3:{"missing"},4:{"retained"},5:{"unverified"}}
+        self.assertEqual(cycle_paths(observations),dict(cycles=5,measured=1,cached=2,
+                          missing=1,intermittent=1,unverified=1))
+
+
 if __name__ == "__main__":
     unittest.main()

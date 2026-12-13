@@ -202,6 +202,24 @@ def solovky_summary(observations):
             "evidence":dict(Counter(k for k,_ in distinct.values())),
             "history":dict(Counter(p for _,p in distinct.values()))}
 
+def cycle_paths(observations):
+    """Summarize paired coverage over the whole cycle, including expiry mid-cycle."""
+    classes = Counter()
+    for seen in observations.values():
+        if "collector_and_gateway" in seen:
+            label="measured"
+        elif seen & {"cached_or_partial","retained"}:
+            label="cached"
+        elif "missing" in seen:
+            label="missing"
+        else:
+            label="unverified"
+        classes[label]+=1
+        if label in ("measured","cached") and "missing" in seen:
+            classes["intermittent"]+=1
+    return {"cycles":len(observations),**classes}
+
+
 def main():
     counts=Counter()
     cycles={}
@@ -245,6 +263,7 @@ def main():
     print("TELEMETRY_DISTINCT_CYCLES "+json.dumps(cycle_totals(cycles)),flush=True)
     print("MEASUREMENT_EVIDENCE "+json.dumps(evidence_counts(selected)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
+    print("RIVER2_CYCLE_COVERAGE "+json.dumps(cycle_paths(observed_origins)),flush=True)
     print("RIVER2_CYCLE_PATHS "+json.dumps(Counter(
         "+".join(sorted(seen)) for seen in observed_origins.values())), flush=True)
     try:
