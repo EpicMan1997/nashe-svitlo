@@ -654,3 +654,22 @@ test('cached PowerOcean charge with no source or invalid provenance is never ver
   assert.notEqual(f.api.cachedPowerOcean()?.freshCharge,true);
  }
 });
+
+test('RIVER 2 marks a retained pair, never a fresh zero, as a preceding measurement',async()=>{
+ const key='solovky:r2';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{
+  updatedAt:at(50),source:'private-mqtt',socPercent:100,inputW:0,outputW:0,retained:true}}));
+ assert.equal(f.api.reading(key).retained,true);
+ assert.equal(f.api.reading(key).updatedMs,Date.parse(at(50)));
+ f.api.acceptFrame({...frame,devices:{[key]:{...frame.devices[key],updatedAt:at(1),retained:false}}});
+ assert.equal(f.api.reading(key).retained,false);
+});
+
+test('RIVER 2 never promotes an SOC using the clock of its parent power packet',async()=>{
+ const key='solovky:r2';
+ const {f}=await independentClockFixture(at=>({[key]:{
+  updatedAt:at(239),source:'private-mqtt',socPercent:80,inputW:0,outputW:20,retained:true,
+  socObservation:{updatedAt:at(1),socUpdatedAt:at(300),socPercent:79}}}));
+ f.advance(2000);
+ assert.equal(f.api.reading(key),null);
+});

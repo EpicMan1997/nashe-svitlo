@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ProjectLinks(unittest.TestCase):
     def test_public_documentation_points_to_existing_files(self):
         for name in ("README.md", "CONTRIBUTING.md", "docs/README.md",
-                     "docs/PERFORMANCE.md", "docs/ARCHITECTURE.md", "CHANGELOG.md"):
+                     "docs/PERFORMANCE.md", "docs/TELEMETRY.md", "docs/ARCHITECTURE.md", "CHANGELOG.md"):
             doc = ROOT / name
             content = doc.read_text(encoding="utf-8")
             links = re.findall(r'\]\(([^)\s]+)\)|<img\s+src="([^"]+)"', content)

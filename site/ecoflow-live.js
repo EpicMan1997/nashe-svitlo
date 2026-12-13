@@ -31,10 +31,11 @@
     if(raw?.source!=='private-mqtt'||raw.estimated===true)return;
     for(const sample of [raw,raw.retained===true?raw.socObservation:null]){
       if(!sample||sample.estimated===true)continue;
-      const at=isoTime(sample.updatedAt),soc=number(sample.socPercent,0,100);
+      const clock=Object.prototype.hasOwnProperty.call(sample,'socUpdatedAt')?sample.socUpdatedAt:sample.updatedAt;
+      const at=isoTime(clock),soc=number(sample.socPercent,0,100);
       if(at===null||soc===null||at>emitted||at>Date.now()||Date.now()-at>240000)continue;
       if(!riverCharge||at>riverCharge.updatedMs)
-        riverCharge=normaliseReading({updatedAt:sample.updatedAt,socPercent:soc,source:'private-mqtt'},emitted);
+        riverCharge=normaliseReading({updatedAt:clock,socPercent:soc,source:'private-mqtt'},emitted);
     }
   }
   function riverChargeOnly(key){
@@ -112,6 +113,7 @@
       poPowerStuck: raw.poPowerStuck===true,
       poEvidenceReason: ['power','soc-trend','soc-full','power-stuck'].includes(raw.poEvidenceReason)?raw.poEvidenceReason:null,
       estimated: raw.estimated === true,
+      retained: raw.source==='private-mqtt'&&raw.retained===true,
       moduleSocPercent: null
     };
     if(Object.prototype.hasOwnProperty.call(raw,'socUpdatedAt')){

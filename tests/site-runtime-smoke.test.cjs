@@ -393,13 +393,13 @@ test('charge animation interpolates only received endpoints and respects reduced
  const {captureChargeLabels,animateChargeChanges}=window.testCharge;
  const step=time=>{const batch=[...callbacks.values()];callbacks.clear();batch.forEach(fn=>fn(time));};
  let old=captureChargeLabels(grid);n=label('dacha:dp3',42);
- animateChargeChanges(grid,old);assert.equal(n.textContent,'40%');step(0);step(700);
+ animateChargeChanges(grid,old);assert.equal(n.textContent,'40%');step(0);step(180);
  assert.ok(Number(n.dataset.ecoSocShown)>40&&Number(n.dataset.ecoSocShown)<42);
- step(1400);assert.equal(n.textContent,'42%');assert.equal(fill.style.width,'42%');assert.equal(callbacks.size,0);
+ step(360);assert.equal(n.textContent,'42%');assert.equal(fill.style.width,'42%');assert.equal(callbacks.size,0);
  old=captureChargeLabels(grid);n=label('dacha:dp3',42);animateChargeChanges(grid,old);assert.equal(callbacks.size,0);
- old=captureChargeLabels(grid);n=label('dacha:dp3',38);animateChargeChanges(grid,old);step(1000);step(1700);
+ old=captureChargeLabels(grid);n=label('dacha:dp3',38);animateChargeChanges(grid,old);step(1000);step(1180);
  assert.ok(Number(n.dataset.ecoSocShown)<42&&Number(n.dataset.ecoSocShown)>38);
- step(2400);assert.equal(n.textContent,'38%');
+ step(1360);assert.equal(n.textContent,'38%');
  old=captureChargeLabels(grid);n=label('solovky:d2',80);animateChargeChanges(grid,old);assert.equal(callbacks.size,0);assert.equal(n.textContent,'80%');
  old=captureChargeLabels(grid);n=label('solovky:d2',81);reduced=true;animateChargeChanges(grid,old);assert.equal(callbacks.size,0);assert.equal(n.textContent,'81%');
 });
@@ -428,8 +428,8 @@ test('numeric animation handles watts, Wh and minutes with no duplicate animatio
  animateChargeChanges(grid,old);
  assert.equal(list[0].textContent,'100 W');
  assert.equal(get('ecoflow').classList.contains('is-telemetry-animating'),true);
- step(0);step(700);assert.ok(Number(list[0].dataset.ecoSocShown)>100&&Number(list[0].dataset.ecoSocShown)<300);
- step(1400);assert.equal(list[0].textContent,'300 W');assert.match(list[1].textContent,/1[\s\u00a0\u202f]200 Wh/);assert.equal(list[2].textContent,'1 год 30 хв');
+ step(0);step(180);assert.ok(Number(list[0].dataset.ecoSocShown)>100&&Number(list[0].dataset.ecoSocShown)<300);
+ step(360);assert.equal(list[0].textContent,'300 W');assert.match(list[1].textContent,/1[\s\u00a0\u202f]200 Wh/);assert.equal(list[2].textContent,'1 год 30 хв');
  assert.equal(get('ecoflow').classList.contains('is-telemetry-animating'),false);
  const same=captureChargeLabels(grid);animateChargeChanges(grid,same);assert.equal(callbacks.size,0);
 });
@@ -833,7 +833,7 @@ test('entrance waits for each visible bar, survives redraws and runs only once',
  assert.equal(observer.targets.has(unknown),false);
  observer.emit(up,0);observer.emit(up,.2);assert.equal(calls.length,0);
  observer.emit(up,1);assert.equal(calls.length,1);assert.equal(calls[0].frames[0].width,'0%');
- assert.equal(calls[0].options.duration,1150);assert.equal(calls[0].options.delay,undefined);
+ assert.equal(calls[0].options.duration,420);assert.equal(calls[0].options.delay,undefined);
  assert.equal(up.dataset.energyEntrance,undefined);
  observer.emit(up,1);assert.equal(calls.length,1);
  // Background telemetry replaces an off-screen card before it enters.
@@ -1142,4 +1142,27 @@ test('an independently verified PowerOcean charge has its own label and never en
  c.freshCharge=false;refresh();
  assert.match(html(),/Застарілі дані/);
  assert.doesNotMatch(html(),/Тільки заряд/);
+});
+
+test('RIVER 2 shows charge without inventing direction or runtime when watts are missing',()=>{
+ const key='solovky:r2';
+ let refresh;
+ const row={source:'private-mqtt',updatedMs:Date.now(),socPercent:76,
+  inputW:null,outputW:null,runtimeMinutes:43,operation:'discharging'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),
+  reading:k=>k===key?row:null,statusFor:k=>k===key?'live':'waiting',subscribe(fn){refresh=fn;},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'solovky'}});
+ const card=()=>m.get('eco-devices').innerHTML.split('aria-label="RIVER 2,')[1].split('</article>')[0];
+ assert.match(card(),/76%/);
+ assert.match(card(),/Тільки заряд/);
+ assert.doesNotMatch(card(),/Розряджається|Вистачить|43 хв/);
+ row.inputW=0;refresh();
+ assert.match(card(),/Неповні дані/);
+ assert.doesNotMatch(card(),/Розряджається|Вистачить|43 хв/);
+ row.outputW=20;row.retained=true;refresh();
+ assert.match(card(),/Попередній вимір/);
+ assert.match(card(),/20 W/);
+ row.retained=false;refresh();
+ assert.doesNotMatch(card(),/Попередній вимір|Тільки заряд|Неповні дані/);
+ assert.match(card(),/Розряджається/);
 });

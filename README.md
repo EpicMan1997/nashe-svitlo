@@ -32,7 +32,7 @@ Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the
 | --- | --- | --- |
 | Slow repeat visits on mobile | Start the schedule request during HTML transfer and reuse versioned assets | [Seven-run comparison](docs/PERFORMANCE.md) · repeat status took 270 ms vs 417 ms in local Chromium |
 | Conflicting schedules | Reconcile provider reports by date and supply group | [Decision rules](scripts/schedule_decisions.py) · [Regression tests](tests/test_refresh.py) |
-| Incomplete battery reports | Track missing measurements separately from zero and keep unknown periods visible | [Supply inference](cloudflare/ecoflow/actual.mjs) · [Gateway tests](cloudflare/ecoflow/worker.test.mjs) |
+| Incomplete battery reports | Track missing measurements separately from zero and keep unknown periods visible | [Freshness rules](docs/TELEMETRY.md) · [Gateway tests](cloudflare/ecoflow/worker.test.mjs) |
 
 ## Overview
 

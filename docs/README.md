@@ -20,9 +20,11 @@ Try the [interactive case study](https://epicman1997.github.io/nashe-svitlo/case
 
 ## EcoFlow integration
 
+- [Current data flow, freshness rules and diagnostics](TELEMETRY.md)
 - [Gateway implementation and deployment](../cloudflare/ecoflow/README.md)
-- [Live telemetry engineering notes](ECOFLOW-LIVE.md)
-- [Integration overview](ECOFLOW-COMPLETE-INTEGRATION.md)
+- [Collector verification](../cloudflare/COLLECTOR.md)
+- [Historical telemetry engineering notes](ECOFLOW-LIVE.md)
+- [Original integration plan](ECOFLOW-COMPLETE-INTEGRATION.md)
 - [API field inventory](ECOFLOW-API-FIELD-INVENTORY.md)
 
 ## Engineering history

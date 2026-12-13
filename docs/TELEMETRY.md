@@ -1,0 +1,34 @@
+# Reading the energy dashboard
+
+The dashboard answers three separate questions. What does the utility schedule say? What has a battery actually reported? What can be inferred about supply at this location? Only the last two depend on the telemetry gateway.
+
+## Request path
+
+1. The [browser configuration](../site/ecoflow-live-config.json) selects worker polling. The [transport](../site/ecoflow-live.js) requests a shared snapshot. If an eligible station is unavailable it can also read the scheduled Pages snapshot. A first usable response can reach the dashboard before the backup request finishes.
+2. The [gateway](../cloudflare/ecoflow/worker.mjs) coordinates upstream reads and storage. Its [source selection](../cloudflare/ecoflow/readings.mjs) prefers a complete MQTT sample, then a complete eligible official API sample. A private collector handles MQTT outside this repository. The [collector notes](../cloudflare/COLLECTOR.md) describe how the deployed version is checked.
+3. The [inference rules](../cloudflare/ecoflow/actual.mjs) classify intervals by location. Gaps are retained. The [history exporter](../scripts/actual_history.py) archives observations separately from forecasts.
+
+The browser does not open an MQTT session. Older notes describe an experimental event stream. The production configuration has no stream URL.
+
+## Freshness and confidence
+
+| Signal | Rule | What the user sees |
+| --- | --- | --- |
+| DELTA Pro 3 | Check charge and the input/output pair independently. Compare duplicates only at the same measurement time. | A matching incomplete duplicate cannot erase a complete packet. A new measurement cannot borrow earlier watts. |
+| PowerOcean | Charge has its own observation time. A verified separate reading may be displayed for up to four minutes. | “Заряд · окремий вимір” accompanies independent power. “Тільки заряд” means power is missing. A historical charge alone cannot enable a forecast. |
+| RIVER 2 | A retained watt pair keeps its original timestamp. A newer charge may outlive that pair. | “Попередній вимір” includes the original time. Missing watts are distinct from zero. Incomplete power disables runtime estimates. |
+
+The gateway limits MQTT readings to 240 seconds and official API readings to 150 seconds. A published fallback is separately labeled and may be displayed for up to 25 minutes. Its age does not establish a current grid state. The [UI renderer](../site/ecoflow.js) distinguishes readings, temporary delays and historical values.
+
+## Diagnosing a gap
+
+- [Live availability](../.github/workflows/live-status.yml) retries a missing DELTA Pro 3 when neither charge nor power is current. Other stations cannot conceal this failure.
+- [Signal summaries](../scripts/check_powerocean_health.py) compare the collector and gateway only for matching collection cycles. An unverified pair provides no evidence that the gateway dropped data.
+- [Telemetry audits](../scripts/audit_telemetry_health.py) distinguish HTTP responses, collection cycles and distinct measurement timestamps. For example, four requests with the same clock are evidence of one measurement.
+- [Regression tests](../tests/ecoflow-live.test.cjs) simulate missing and conflicting fields. The [interactive case study](../site/case-study/) demonstrates how a gap affects agreement using synthetic data.
+
+Public diagnostics must never contain credentials, identifiers or raw household readings. See the [security policy](../SECURITY.md) for the public data boundary.
+
+## Release boundaries
+
+The [Pages workflow](../.github/workflows/refresh.yml) publishes the application. The [gateway deployment](../.github/workflows/deploy-supply-inference.yml) is separate. Confirm the active gateway version and deployment metadata after a gateway change. Never infer gateway activation from a successful Pages build.

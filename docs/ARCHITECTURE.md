@@ -1,5 +1,7 @@
 # Architecture
 
+For device-level behavior and troubleshooting, see [Reading the energy dashboard](TELEMETRY.md).
+
 ## System boundaries
 
 Nashe Svitlo has two independent delivery paths:

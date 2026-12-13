@@ -149,6 +149,8 @@ function dp3AtDischargeLimit(r){
     const soc=value.socPercent;
     if(key==='home:po')return powerOceanFlow(value);
     if(key==='solovky:d2')return {state:solovkyOperation(value),inferred:false};
+    if(key==='solovky:r2'&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW)))
+      return {state:'unknown',inferred:false,partialRiver:true};
     if (!Number.isFinite(soc)||!Number.isFinite(at)) return {state,inferred:false};
     if(key==='dacha:dp3'&&value.estimated!==true){
       // Live DP3 mode is computed by the same gateway used by Telegram.
@@ -249,6 +251,8 @@ function dp3AtDischargeLimit(r){
         return {
           ...device,
           graceReading:grace,
+          partialRiver:flow.partialRiver===true,
+          priorPowerAt:device.id==='r2'&&value?.retained===true&&!flow.partialRiver?value.updatedMs:null,
           partialPowerOcean:key==='home'&&device.id==='po'&&Boolean(value)&&!Number.isFinite(value.socPercent)&&(flow.state!=='unknown'||flow.powerStuck===true),
           powerStuck:key==='home'&&device.id==='po'&&flow.powerStuck===true,
           lastPowerOceanSoc:key==='home'&&device.id==='po'&&value&&!Number.isFinite(value.socPercent)?live?.cachedPowerOcean?.()??null:null,
@@ -279,7 +283,7 @@ function dp3AtDischargeLimit(r){
       }) }
     ]));
   }
-  const NUMBER_MOTION_MS=1400;
+  const NUMBER_MOTION_MS=360;
   let localPollResult=null;
   function pollPresentation(info,now,local) {
     if(info?.mode!=='worker'&&info?.mode!=='published')return {text:'',state:'idle'};
@@ -456,6 +460,11 @@ function dp3AtDischargeLimit(r){
   }
   function operationBadge(device) {
     if(device.graceDisplay)return '<span class="eco-operation eco-operation-updating"><span class="eco-operation-icon" aria-hidden="true">•</span>Оновлюється'+helpButton('Очікуємо нові дані. Показано останнє вимірювання: '+cachedPowerOceanTime(device.graceReading.updatedMs)+' (Київ). Під час короткої затримки опитування; прогноз тимчасово не розраховується.','Свіжість показників '+device.name)+'</span>';
+    if(device.partialRiver){
+      const label=Number.isFinite(device.inputW)||Number.isFinite(device.outputW)?'Неповні дані':'Тільки заряд';
+      return '<span class="eco-operation eco-operation-updating">'+label+
+        helpButton('Очікуємо вхідну та вихідну потужність за один вимір. Без цієї пари прогноз призупинено.','Дані RIVER 2')+'</span>';
+    }
     const status = (device.lowLoad||device.zeroFlow) ? 'holding' : Object.prototype.hasOwnProperty.call(operationMeta, device.operation)
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : (device.lowLoad||device.houseTrickle)
@@ -487,7 +496,7 @@ function dp3AtDischargeLimit(r){
   // This is a conservative plausibility ceiling, not a measured wattage.
   const ZERO_WATT_ETA_MAX_DRAW_W=50;
   function runtimeReading(d,capWh,pct) {
-    if(d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
+    if(d.partialRiver||d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.houseTrickle||d.maintenance||d.depleted||d.zeroFlow)return {minutes:null,source:'Немає прогнозу'};
     if(d.id==='po'){
       if(d.operation!=='discharging')return {minutes:null,source:'Немає прогнозу'};
       const draw=Number.isFinite(d.batteryW)?-d.batteryW:d.inferredOperation&&d.operation==='discharging'?d.outputW:null;
@@ -528,7 +537,7 @@ function dp3AtDischargeLimit(r){
       marginLabel:diff<0?'Бракує':'Запас',margin:timeText(Math.abs(diff))};
   }
   function chargeForecast(d,capWh,pct) {
-    if(d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
+    if(d.partialRiver||d.powerStuck||d.partialPowerOcean||d.graceDisplay||d.operation!=='charging'||d.maintenance||d.depleted||!Number.isFinite(pct)||pct<0||pct>=100||!Number.isFinite(capWh)||capWh<=0)return null;
     // PowerOcean exposes signed battery power; the grid reading also supplies
     // the home. Portable devices use measured input minus measured output.
     const watts=d.id==='po'?d.batteryW:Number.isFinite(d.inputW)&&Number.isFinite(d.outputW)?d.inputW-d.outputW:null;
@@ -649,7 +658,8 @@ function dp3AtDischargeLimit(r){
       for(const node of numericNodes(grid)){
         const item=numericMeta(node);
         if(!Number.isFinite(item.target))continue;
-        node.textContent=numberText(item.kind,item.target);
+        const label=numberText(item.kind,item.target);
+        if(node.textContent!==label)node.textContent=label;
         delete node.dataset.ecoSocShown;
         node.classList.remove('eco-soc-transition');
         
@@ -662,7 +672,8 @@ function dp3AtDischargeLimit(r){
       const item=numericMeta(node),prior=old.get(item.key);
       if(!prior||!Number.isFinite(item.target)||prior.kind!==item.kind||numberText(item.kind,prior.shown)===numberText(item.kind,item.target)){
         if(Number.isFinite(item.target)){
-          node.textContent=numberText(item.kind,item.target);
+          const label=numberText(item.kind,item.target);
+          if(node.textContent!==label)node.textContent=label;
           delete node.dataset.ecoSocShown;node.classList.remove('eco-soc-transition');
           const fill=fillFor(node,item);
           if(fill)fill.style.width=item.target+'%';
@@ -680,7 +691,8 @@ function dp3AtDischargeLimit(r){
     const paint=(change,value,final=false)=>{
       change.node.dataset.ecoSocShown=String(value);
       const shown=change.kind==='watts'&&!final?Math.round(value):value;
-      change.node.textContent=numberText(change.kind,shown);
+      const label=numberText(change.kind,shown);
+      if(change.node.textContent!==label)change.node.textContent=label;
       if(change.fill)change.fill.style.width=value+'%';
     };
     for(const change of changes)paint(change,change.from);
@@ -751,7 +763,7 @@ function dp3AtDischargeLimit(r){
       if(frames&&fill&&typeof fill.animate==='function'){
         // The animation overrides only the painted width, not the live reading.
         // Subsequent telemetry can update the underlying width independently.
-        const animation=fill.animate(frames,{duration:1150,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
+        const animation=fill.animate(frames,{duration:420,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
         if(track.id==='eco-location-charge-track')aggregateEntrance=animation;
       }
     }
@@ -887,6 +899,7 @@ function dp3AtDischargeLimit(r){
       '<strong class="eco-device-name">' + d.name + '</strong>' +
       purposeLabel(d) + '</div><div class="eco-system-total"><strong>'+capacity+'</strong>'+operationBadge(d)+'</div></div>' +
       portableCharge(d,d.capacityWh) +
+      (Number.isFinite(d.priorPowerAt)?'<small class="eco-previous-power">Попередній вимір · '+textEscape(cachedPowerOceanTime(d.priorPowerAt))+'</small>':'') +
       energyStats(d, d.capacityWh, d.pct) +
       (isDachaSecondary(d)?compactForecast(d):'') +
       solarDisclosure(d) +

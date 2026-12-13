@@ -2259,7 +2259,7 @@ main > header .clock-view{grid-column:2;justify-self:center;min-width:0}
 #ecoflow .eco-status.is-checked{border-color:#458d78}
 #ecoflow .eco-status.is-failed{border-color:#a77b3b;color:#fde68a;background:#403119}
 #ecoflow .eco-status.is-updated i{animation:eco-check-pulse 1.4s ease-in-out 2}
-#ecoflow .eco-soc-transition{animation:eco-number-glow 1.4s ease-out}
+#ecoflow .eco-soc-transition{animation:eco-number-glow .36s ease-out}
 @keyframes eco-number-glow{0%,25%{filter:brightness(1.65)}100%{filter:brightness(1)}}
 @media(prefers-reduced-motion:reduce){#ecoflow .eco-status.is-updated i,#ecoflow .eco-soc-transition{animation:none}}
 
@@ -2751,3 +2751,5 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 }
 #ecoflow #eco-tab-ecoflow .eco-soc-verified .eco-ocean-soc-age{color:#bae6fd}
 #ecoflow #eco-tab-ecoflow .eco-soc-verified .eco-charge-track i{animation:none}
+
+#ecoflow .eco-previous-power{display:block;color:#fde68a;font-size:11px;margin:5px 0}

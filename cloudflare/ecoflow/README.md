@@ -1,4 +1,10 @@
-# EcoFlow Worker (free plan)
+# EcoFlow gateway
+
+Production uses the [gateway deployment workflow](../../.github/workflows/deploy-supply-inference.yml). See the [data flow and freshness rules](../../docs/TELEMETRY.md) and [release verification](../../docs/ARCHITECTURE.md#gateway-release-verification). Run `node --test cloudflare/ecoflow/worker.test.mjs` from the repository root for local checks.
+
+## Historical setup and implementation notes
+
+The following notes record earlier deployment options. The current workflow handles production activation. Do not enable a second deployment pipeline based on the original setup below.
 
 Existing Worker: nashe-svitlo-ecoflow. Runtime secrets ECOFLOW_ACCESS_KEY and ECOFLOW_SECRET_KEY must already be configured in the Cloudflare dashboard (never build variables or Git).
 
