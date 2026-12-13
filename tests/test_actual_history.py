@@ -180,4 +180,16 @@ class WithdrawalTests(unittest.TestCase):
             archive_frame(archive,{'version':1,'locations':{'home':loc}},{},{},d+timedelta(days=1))
             self.assertEqual(archive['locations']['home'][key],old)
 
+    def test_rejected_candidate_cannot_partly_change_prior_days(self):
+        from actual_history import verified_merge
+        from unittest.mock import patch
+        archive={'version':1,'locations':{'dacha':{},'home':{},'solovky':{}}}
+        def damaged(data,*args):
+            data['locations']['home']['2026-12-12']={}
+            return data
+        with patch('actual_history.archive_frame',side_effect=damaged):
+            with self.assertRaises(ValueError):
+                verified_merge(archive,{}, {},{},date(2026,12,13))
+        self.assertEqual(archive['locations']['home'],{})
+
 if __name__=='__main__':unittest.main()

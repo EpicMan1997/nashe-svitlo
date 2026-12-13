@@ -53,3 +53,39 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Source differs"):
             restore(self.zip,self.target,ref)
         self.assertFalse(self.target.exists())
+
+    def test_v2_restores_public_minutes_outside_state_and_excludes_private_keys(self):
+        from create_snapshot import create, project
+        from datetime import datetime, timezone
+        now=datetime(2026,12,13,10,tzinfo=timezone.utc)
+        locs=['dacha','home','solovky']
+        self.data['actual_history']['locations']={k:{} for k in locs}
+        days={'2026-12-13':'0'*1440}
+        minutes=project({'version':1,'locations':{k:{'days':days,'private':'blocked'} for k in locs}},now)
+        self.assertNotIn('blocked',json.dumps(minutes))
+        create(self.zip,'a'*40,self.data,minutes)
+        restore(self.zip,self.target)
+        self.assertEqual(json.loads((self.target/'public_actual.json').read_text()),minutes)
+        self.assertEqual(len(list((self.target/'state').iterdir())),3)
+        with self.assertRaises(FileExistsError):
+            create(self.zip,'a'*40,self.data,minutes)
+
+    def test_inconsistent_day_rejected_even_with_matching_checksum(self):
+        r=dict(day_minutes=1440,on=3,off=0,unknown=1437,generator=0,recovered=1,
+               segments=[[0,3,"1"]],confirmed=[[1,2,"4"]])
+        self.data['actual_history']['locations']={'home':{'2026-12-12':r}}
+        for patch in [dict(confirmed=[[1,2,'5']]),dict(segments=[[0,2,'1'],[1,2,'1']]),
+                      dict(unknown=1438),dict(on=True),dict(plan=dict(covered=4,matched=3,total=2,covered_off=1))]:
+            self.data['actual_history']['locations']['home']['2026-12-12']={**r,**patch}
+            self.pack()
+            with self.assertRaises(ValueError):
+                restore(self.zip,self.target)
+            self.assertFalse(self.target.exists())
+
+    def test_public_projection_requires_valid_bounded_utc_days(self):
+        from create_snapshot import project
+        from datetime import datetime, timezone
+        now=datetime(2026,12,13,10,tzinfo=timezone.utc)
+        for day,value in [('2026-12-13','1'*1439),('2026-12-14','0'*1440),('2026-12-04','0'*1440)]:
+            with self.assertRaises(ValueError):
+                project({'version':1,'locations':{key:{'days':{day:value}} for key in ('dacha','solovky','home')}},now)

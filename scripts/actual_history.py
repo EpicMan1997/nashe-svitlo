@@ -1,5 +1,7 @@
 """Archive inferred EcoFlow supply observations independently of schedule history."""
 import json
+from copy import deepcopy
+from snapshot_checks import validate_history
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -242,6 +244,14 @@ def read_frame(response):
         data.extend(chunk)
     return json.loads(data)
 
+def verified_merge(archive,frame,plans,season_archive,today):
+    # A later location can fail after earlier records have already been updated.
+    # Commit the new days only when the complete result passes validation.
+    candidate=archive_frame(deepcopy(archive),frame,plans,season_archive,today)
+    validate_history(candidate)
+    return candidate
+
+
 def main():
     import requests
     today=datetime.now(KYIV).date()
@@ -250,10 +260,10 @@ def main():
     try:
         with requests.get(URL,headers={'Origin':ORIGIN},timeout=(4,12),allow_redirects=False,stream=True) as response:
             frame=read_frame(response)
-        archive_frame(archive,frame,read_json(ROOT/'state'/'state.json',{}),
+        archive=verified_merge(archive,frame,read_json(ROOT/'state'/'state.json',{}),
                       read_json(ROOT/'state'/'season.json',{}),today)
-    except (requests.RequestException,ValueError,TypeError):
-        print('Actual history: existing archive retained')
+    except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
+        print('::warning::Actual history unavailable or inconsistent. Existing archive retained.')
     ARCHIVE.write_text(json.dumps(archive,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
     payload=read_json(SEASON,{})
     start=payload.get('start','0000');end=payload.get('end','9999')

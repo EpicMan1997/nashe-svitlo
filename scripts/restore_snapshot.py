@@ -5,6 +5,7 @@ import json
 import re
 import tempfile
 import zipfile
+from snapshot_checks import validate_history, validate_minutes
 from pathlib import Path
 
 
@@ -19,6 +20,10 @@ def unique_object(pairs):
     if len(obj) != len(pairs):
         raise ValueError("Duplicate JSON field")
     return obj
+
+
+def reject_constant(_):
+    raise ValueError("Non-finite JSON value")
 
 
 def read_snapshot(path):
@@ -36,10 +41,10 @@ def read_snapshot(path):
             raise ValueError("Snapshot checksum mismatch")
         if z.testzip() is not None:
             raise ValueError("Damaged archive")
-    obj = json.loads(raw, object_pairs_hook=unique_object)
-    if type(obj.get("version")) is not int or obj["version"] != 1 or not re.fullmatch("[a-f0-9]{40}", obj["source"]):
+    obj = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    if not isinstance(obj,dict) or type(obj.get("version")) is not int or obj["version"] not in (1,2) or not isinstance(obj.get("source"),str) or not re.fullmatch("[a-f0-9]{40}", obj["source"]):
         raise ValueError("Unsupported snapshot")
-    data = obj["data"]
+    data = obj.get("data")
     if not isinstance(data, dict) or set(data) != set(FILES):
         raise ValueError("Incomplete data sets")
     for name, keys in FILES.items():
@@ -50,6 +55,9 @@ def read_snapshot(path):
                 raise ValueError("Invalid data structure")
     if type(data["actual_history"]["version"]) is not int or data["actual_history"]["version"] != 1:
         raise ValueError("Unexpected history version")
+    validate_history(data["actual_history"], legacy=obj["version"]==1)
+    if obj["version"] == 2:
+        validate_minutes(obj.get("public_actual"))
     return obj
 
 
@@ -70,8 +78,22 @@ def restore(path, destination, reference=None):
                 original = json.loads((Path(reference)/out.name).read_text(encoding="utf-8"))
                 if original != content:
                     raise ValueError("Source differs for " + name)
+        if obj["version"] == 2:
+            # Never mix an unfinished UTC day into committed local-day totals.
+            extra = Path(tmp)/"public_actual.json"
+            extra.write_text(json.dumps(obj["public_actual"],allow_nan=False)+"\n",encoding="utf-8")
+            if json.loads(extra.read_text()) != obj["public_actual"]:
+                raise ValueError("Failed minute history readback")
         destination.mkdir(mode=0o700)
-        folder.rename(destination/"state")
+        try:
+            folder.rename(destination/"state")
+            if obj["version"] == 2:
+                extra.rename(destination/extra.name)
+        except OSError:
+            if not folder.exists():
+                (destination/"state").rename(folder)
+            destination.rmdir()
+            raise
     return obj["source"]
 
 
