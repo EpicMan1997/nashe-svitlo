@@ -74,4 +74,5 @@ test('offline navigation uses installed HTML and never substitutes old readings'
   }
   assert.deepEqual(w.reads,[['./','nashe-svitlo-static-v'+shell]]);
   assert.equal(await w.read('https://other.example/snapshot'), undefined);
+  assert.equal(await w.read('case-study/',{mode:'navigate'}), undefined);
 });

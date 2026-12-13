@@ -13,7 +13,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E)
 ![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8)
 
-[**Live application**](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
+[**Interactive case study**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
 
 </div>
 
@@ -21,6 +21,8 @@
   <img src="docs/screenshots/schedule.png" width="310" alt="Daily schedule compared with EcoFlow observations and current battery state">
   <img src="docs/screenshots/history.png" width="310" alt="Historical comparison with outage totals, missing observations and agreement">
 </p>
+
+The [interactive example](site/case-study/) lets you simulate a 33-minute gap or total signal loss. It runs entirely in the browser with synthetic data.
 
 Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the history chart marks 33 minutes without measurements. Those minutes stay out of the agreement calculation.
 

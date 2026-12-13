@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 ASSETS = (
+    "case-study/index.html", "case-study/story.css", "case-study/story.js",
     "version.json", "index.html", "ecoflow.css", "ecoflow.js", "ecoflow-live.js",
     "sw.js", "manifest.webmanifest", "data.json", "ecoflow-live-config.json",
     "favicon.svg", "touch-bulb-v2.png", "pwa-icon-192.svg", "pwa-icon-512.svg",

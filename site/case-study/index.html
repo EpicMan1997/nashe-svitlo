@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f6ef">
+  <meta name="description" content="An interactive engineering case study on comparing outage schedules with battery telemetry, handling missing measurements and improving a mobile PWA.">
+  <title>Nashe Svitlo · Engineering case study</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="./story.css">
+  <script defer src="./story.js"></script>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="../"><img src="../favicon.svg" width="34" height="34" alt="">Nashe Svitlo</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/EpicMan1997/nashe-svitlo">GitHub</a>
+      <a class="launch" href="../" hreflang="uk">Live app</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="question">
+      <div class="intro">
+        <p class="eyebrow">Engineering case study &nbsp; / &nbsp; Ukraine</p>
+        <h1 id="question">When did the power <em>actually</em> go out?</h1>
+        <p>Families in Ukraine plan their day around outage schedules. Nashe Svitlo compares those plans with signals from backup batteries and shows where the evidence runs out.</p>
+        <a class="under" href="#implementation">Explore the implementation ↓</a>
+      </div>
+      <div class="demo">
+        <div class="top"><h2>One day of power</h2><span class="flag">Synthetic data</span></div>
+        <fieldset>
+          <legend>Change the available telemetry</legend>
+          <div class="choices">
+            <label><input name="coverage" value="complete" type="radio"><span>Full day</span></label>
+            <label><input name="coverage" value="gap" type="radio" checked><span>33 min gap</span></label>
+            <label><input name="coverage" value="offline" type="radio"><span>No signal</span></label>
+          </div>
+        </fieldset>
+        <div class="plot" role="img" id="plot" aria-label="Scheduled and inferred supply over 24 hours">
+          <div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+          <div class="strip"><span>Plan</span><div id="plan"></div></div>
+          <div class="strip"><span>Inferred</span><div id="actual"></div></div>
+        </div>
+        <div class="key"><span>Power on</span><span>Outage</span><span>Unknown</span></div>
+        <div aria-live="polite" aria-atomic="true">
+          <dl>
+            <div><dt>Inferred outage</dt><dd id="duration"></dd></div>
+            <div><dt>Unknown</dt><dd id="missing"></dd></div>
+            <div><dt>Agreement</dt><dd id="agreement"></dd></div>
+          </dl>
+          <p id="explain"></p>
+        </div>
+        <noscript>Enable JavaScript to compare three synthetic telemetry scenarios.</noscript>
+      </div>
+    </section>
+    <section id="implementation" aria-labelledby="inside">
+      <p class="eyebrow">Inside the project</p>
+      <h2 id="inside">Three decisions behind the dashboard</h2>
+      <div class="decisions">
+        <article>
+          <h3>Which schedule applies?</h3>
+          <p>Two sites can agree on a time and still refer to the wrong group. The Python collector checks the date and group before comparing reports. It keeps the revision history when a plan changes.</p>
+          <a href="https://github.com/EpicMan1997/nashe-svitlo/blob/main/scripts/schedule_decisions.py">Review the decision rules</a>
+        </article>
+        <article>
+          <h3>Can we trust this reading?</h3>
+          <p>A battery may report fresh charge without fresh watts. The gateway tracks measurement times separately. A missing value stays unknown, while a measured zero can still inform the result.</p>
+          <a href="https://github.com/EpicMan1997/nashe-svitlo/blob/main/cloudflare/ecoflow/readings.mjs">Inspect the gateway</a>
+        </article>
+        <article>
+          <h3>How fast does it open?</h3>
+          <p>The schedule request starts while the HTML loads. Reusing versioned assets cut the median time to the schedule status from 417 to 270 ms on repeat visits in a seven-run local Chromium test.</p>
+          <a href="https://github.com/EpicMan1997/nashe-svitlo/blob/main/docs/PERFORMANCE.md">Reproduce the benchmark</a>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><span>Nashe Svitlo · <span lang="uk">Наше Світло</span></span>
+    <a href="https://github.com/EpicMan1997/nashe-svitlo/blob/main/CHANGELOG.md">Release history</a>
+  </footer>
+</body>
+</html>

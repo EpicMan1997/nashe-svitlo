@@ -1,6 +1,6 @@
 /* Network-first HTML and live data. Only versioned UI assets may bypass the network. */
-const SHELL_CACHE = "nashe-svitlo-static-v189";
-const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=189", "./ecoflow-live.js?v=189", "./ecoflow.js?v=189"];
+const SHELL_CACHE = "nashe-svitlo-static-v190";
+const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=190", "./ecoflow-live.js?v=190", "./ecoflow.js?v=190"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(STATIC)).then(() => self.skipWaiting()));
 });
@@ -21,6 +21,8 @@ self.addEventListener("fetch", event => {
     event.respondWith(fetch(request, {cache: "no-store"}));
     return;
   }
+  // The public case study never falls back to the real dashboard offline.
+  if (url.pathname.startsWith(new URL("case-study/", self.registration.scope).pathname)) return;
   if (request.mode === "navigate") {
     // Keep the installed HTML and its assets together until the next
     // installation succeeds, even if a newer navigation is interrupted.

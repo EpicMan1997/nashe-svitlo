@@ -74,6 +74,26 @@ def check(browser, url, width, height, standalone):
     print("PASS mobile WebKit", width, height, "standalone flag", standalone, flush=True)
 
 
+def check_case_study(browser, url):
+    context = browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 375, "height": 760})
+    try:
+        page = context.new_page()
+        errors, requests = [], []
+        page.on("pageerror", lambda error: errors.append(type(error).__name__))
+        page.on("request", lambda req: requests.append(req.resource_type))
+        page.goto(url + "case-study/")
+        for width in (320, 390, 1024):
+            check_layout(page, width, 800)
+            for mode, agreement in (("offline", "N/A"), ("complete", "96.8%"), ("gap", "96.7%")):
+                page.locator(f'input[value="{mode}"]').tap(timeout=4000)
+                assert page.locator("#agreement").inner_text() == agreement
+                assert page.locator("#actual i").first.bounding_box()["width"] > 0
+        assert not errors and not set(requests).intersection({"fetch", "xhr", "websocket"})
+        print("PASS case study across three widths and three coverage states")
+    finally:
+        context.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp)/"site"
@@ -86,6 +106,7 @@ def main():
                 for width, height in ((375, 667), (402, 874), (440, 956)):
                     for standalone in (False, True):
                         check(browser, f"http://127.0.0.1:{server.server_port}/", width, height, standalone)
+                check_case_study(browser, f"http://127.0.0.1:{server.server_port}/")
                 browser.close()
             finally:
                 server.shutdown()

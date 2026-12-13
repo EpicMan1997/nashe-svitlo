@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [project overview](../README.md) and [architecture](ARCHITECTURE.md).
+Try the [interactive case study](https://epicman1997.github.io/nashe-svitlo/case-study/) with synthetic data. For technical details, start with the [project overview](../README.md) and [architecture](ARCHITECTURE.md).
 
 ## Development and operations
 

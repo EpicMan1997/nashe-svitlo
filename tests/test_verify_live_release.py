@@ -19,10 +19,11 @@ class LiveReleaseVerificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ASSETS:
+                (root / name).parent.mkdir(exist_ok=True)
                 (root / name).write_bytes(name.encode())
             (root / "ecoflow-snapshot.json").write_bytes(b"snapshot")
             def fetch(url):
-                return (root / urlsplit(url).path.rsplit("/", 1)[-1]).read_bytes()
+                return (root / urlsplit(url).path.lstrip("/")).read_bytes()
             self.assertEqual(verify_once("https://example.com/", root, "test", fetch), [])
             def mismatch(url):
                 return b"old" if "/ecoflow.js?" in url else fetch(url)
