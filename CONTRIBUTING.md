@@ -6,6 +6,13 @@ Use Python 3.12 and a modern Node.js release with the built-in test runner. Inst
 
 Make focused changes, preserve existing data formats, and add regression tests for new behavior. Do not copy production credentials or private device details into fixtures.
 
+## Code conventions
+
+- Match the surrounding style. Keep data collection in Python, gateway logic in the Worker and rendering in the static client.
+- Keep missing readings distinct from zero. Preserve measurement times across retries and cached responses. Cover stale and partial payloads in tests.
+- Keep startup independent of live telemetry. Use deferred scripts for optional features and respect reduced motion for interface transitions.
+- For a client release, update the changelog and version manifest. Keep asset URLs and the service worker cache version in sync. Verify both fresh and cached launches.
+
 ## Required checks
 
 ```bash
