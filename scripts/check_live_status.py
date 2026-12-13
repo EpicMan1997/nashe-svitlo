@@ -55,6 +55,23 @@ def measured(row, now, fields, clock="updatedAt"):
     return True
 
 
+def powerocean_charge_source(frame, now):
+    """Compare independent SOC clocks, without reporting readings or timestamps."""
+    direct = (frame.get("devices") or {}).get("home:po")
+    cached = frame.get("cachedPowerOcean")
+    candidates = []
+    for source, row in (("direct", direct), ("separate", cached)):
+        if measured(row, now, ("socPercent",), "socUpdatedAt"):
+            elapsed = age(row.get("socUpdatedAt", row.get("updatedAt")), now)
+            candidates.append((elapsed, source, row["socPercent"]))
+    if not candidates:
+        return "missing"
+    elapsed, source, value = min(candidates)
+    if any(seconds == elapsed and other != value for seconds, _, other in candidates):
+        return "conflict"
+    return source
+
+
 def check_samples(frame, now):
     if frame.get("version") != 1 or frame.get("mode") != "worker-poll":
         raise ValueError("snapshot format")
@@ -66,11 +83,12 @@ def check_samples(frame, now):
         for row in devices.values()
     ):
         raise ValueError("no current measurements")
-    po = devices.get("home:po")
-    charge = (measured(po,now,("socPercent",),"socUpdatedAt") or
-              measured(frame.get("cachedPowerOcean"),now,("socPercent",),"socUpdatedAt"))
+    source = powerocean_charge_source(frame, now)
+    charge = source in ("direct", "separate")
     river = measured(devices.get("solovky:r2"),now,("inputW","outputW"))
-    if not charge:
+    if source == "conflict":
+        print("::warning::PowerOcean charge conflict at the same observation time")
+    elif not charge:
         print("::warning::PowerOcean charge missing or expired")
     if not river:
         print("::warning::RIVER 2 power missing or expired")

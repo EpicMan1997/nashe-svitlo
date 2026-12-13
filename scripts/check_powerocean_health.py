@@ -4,7 +4,7 @@ Never log actual watts, battery percentage, credentials or payloads.
 from datetime import datetime, timezone
 import json
 import os
-from check_live_status import measured
+from check_live_status import measured, powerocean_charge_source
 import urllib.request
 import urllib.error
 
@@ -40,7 +40,6 @@ def signal_states(private, frame, now):
     same = bool(stamp and stamp == private.get("lastAttemptAt"))
     rows = frame.get("devices") or {}
     cache = private.get("fieldCacheStatus") or {}
-    po = rows.get("home:po")
     river = rows.get("solovky:r2")
 
     def upstream(key, fields):
@@ -53,11 +52,10 @@ def signal_states(private, frame, now):
         return "present" if all(0 <= v <= 240 for v in values) else "expired"
 
     power = measured(river,now,("inputW","outputW"))
-    charge = measured(po,now,("socPercent",),"socUpdatedAt")
-    separate = measured(frame.get("cachedPowerOcean"),now,("socPercent",),"socUpdatedAt")
+    charge = powerocean_charge_source(frame, now)
     return {
         "po_soc":[upstream("home:po",("socPercent",)),
-                  "direct" if charge else "separate" if separate else "missing"],
+                  charge],
         "river_watts":[upstream("solovky:r2",("inputW","outputW")),
                        "retained" if power and river.get("retained") is True else
                        "available" if power else "missing"],
@@ -77,7 +75,7 @@ def report_signals(private, frame, now):
                       "unreported":"немає підтвердження", "unverified":"цикли не звірено",
                       "retained":"попередній свіжий пакет", "available":"є",
                       "missing":"немає свіжих даних", "direct":"спільний пакет",
-                      "separate":"окремий час виміру"}
+                      "separate":"окремий час виміру", "conflict":"різні значення на один час"}
             for key,title in (("po_soc","Заряд PowerOcean"),("river_watts","Потужність RIVER 2")):
                 origin, result = states[key]
                 print(f"| {title} | {labels[origin]} | {labels[result]} |",file=summary)

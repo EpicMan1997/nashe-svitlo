@@ -44,3 +44,26 @@ class SignalTests(unittest.TestCase):
             self.assertIn("RIVER 2",body)
             for value in ("237","65","2026","private-mqtt"):
                 self.assertNotIn(value,body)
+
+    def test_both_monitors_reject_simultaneous_conflicts_and_prefer_the_newest(self):
+        from check_live_status import check_samples
+        from contextlib import redirect_stdout
+        from io import StringIO
+        self.frame.update(version=1,mode="worker-poll",mqttEnabled=True)
+        self.po["socUpdatedAt"] = (self.now-timedelta(seconds=20)).isoformat()
+        cached = self.frame["cachedPowerOcean"] = dict(self.po,socPercent=72)
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(check_samples(self.frame,self.now),(False,True))
+        self.assertIn("conflict",out.getvalue())
+        self.assertNotIn("72",out.getvalue())
+        def source():
+            return signal_states(self.private,self.frame,self.now)["po_soc"][1]
+        self.assertEqual(source(),"conflict")
+        cached["socUpdatedAt"] = self.now.isoformat()
+        self.assertEqual(source(),"separate")
+        self.assertEqual(check_samples(self.frame,self.now),(True,True))
+        cached["estimated"] = True
+        self.assertEqual(source(),"direct")
+        cached.update(estimated=False,socPercent=65,socUpdatedAt=self.po["socUpdatedAt"])
+        self.assertEqual(source(),"direct")
