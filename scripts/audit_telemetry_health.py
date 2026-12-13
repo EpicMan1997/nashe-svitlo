@@ -132,10 +132,13 @@ def history_quality(actual, now):
     end = now.astimezone(timezone.utc).replace(second=0, microsecond=0)
     report = {}
     for place in ("dacha", "home", "solovky"):
-        days = actual["locations"].get(place, {}).get("days", {})
+        location = actual["locations"].get(place, {})
+        days = location.get("days", {})
+        coverage = location.get("coverage") or {}
         report[place] = {}
         for period, start, stop in (("yesterday", yesterday, today), ("today", today, end)):
             cursor, chunks, absent, invalid = start, [], 0, 0
+            tracked = []
             while cursor < stop:
                 utc_day = cursor.replace(hour=0, minute=0)
                 until = min(stop, utc_day + timedelta(days=1))
@@ -150,10 +153,20 @@ def history_quality(actual, now):
                     chunks.append("0" * size)
                 else:
                     chunks.append(bins[offset:offset + size])
+                covered = coverage.get(cursor.date().isoformat())
+                if isinstance(covered, str) and len(covered) == 1440 and not set(covered)-set("01"):
+                    tracked.append(covered[offset:offset+size])
+                else:
+                    tracked.append("0"*size)
                 cursor = until
             series = "".join(chunks)
             counts = Counter(series)
+            # Positive contact is evidence. Empty coverage also includes pre-rollout time.
+            contact = "".join(tracked)
+            ambiguous = sum(v == "0" and c == "1" for v,c in zip(series, contact))
             report[place][period] = {
+                "contact_minutes": contact.count("1"), "unknown_with_contact": ambiguous,
+                "unknown_without_confirmed_contact": counts["0"]-ambiguous,
                 "minutes": len(series), "inferred": counts["1"] + counts["2"],
                 "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
                 "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,

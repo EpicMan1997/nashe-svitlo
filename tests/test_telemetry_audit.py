@@ -19,6 +19,14 @@ class HistoryQualityTests(unittest.TestCase):
         self.assertEqual(today["longest_gap"], 4)
         self.assertEqual(today["inferred"], 118)
 
+    def test_contact_does_not_inflate_supply_or_count_pre_rollout_minutes(self):
+        loc={"days":{"2026-12-12":"10"+"0"*1438},
+             "coverage":{"2026-12-11":"0"*1438+"11","2026-12-12":"11"+"0"*1438}}
+        report=history_quality({"locations":{"solovky":loc}},datetime.fromisoformat("2026-12-12T00:02:30+00:00"))
+        r=report["solovky"]["today"]
+        self.assertEqual((r["contact_minutes"],r["unknown_with_contact"],r["unknown_without_confirmed_contact"]),(4,3,118))
+        self.assertEqual((r["inferred"],r["unknown"]),(1,121))
+
     def test_dst_days(self):
         for date, length in (("03-30", 1380), ("10-26", 1500)):
             report = self.report({}, "2026-"+date+"T05:00:00+00:00")["yesterday"]

@@ -1211,3 +1211,40 @@ test('PowerOcean cache rejects competing charge values for the same instant and 
  mqtt.devices['home:po'].updatedAt=new Date(now).toISOString();
  assert.equal(retainPowerOcean(prior,mqtt,now).socPercent,63);
 });
+
+test('Solovky records contact for undecidable readings without inferring supply or spanning a gap',()=>{
+ const start=Date.parse('2026-12-12T23:58Z'),key='solovky:d2';
+ const sample=(m,fields={})=>({updatedAt:new Date(start+m*60000).toISOString(),socPercent:42,source:'private-mqtt',...fields});
+ let p=observeSupply(null,sample(0),key,start);
+ p=observeSupply(p,sample(3,{inputW:120,outputW:120}),key,start+180000);
+ assert.equal(p.coverage['2026-12-12'].slice(-2),'11');
+ assert.equal(p.coverage['2026-12-13'][0],'1');
+ assert.deepEqual(p.days,{});
+ assert.equal(observeSupply(p,sample(4,{source:'official-api'}),key,start+240000),p);
+ p=observeSupply(p,sample(9),key,start+540000);
+ assert.equal(p.coverage['2026-12-13'].slice(1,7),'000000');
+ const frame=publicActual({locations:{solovky:p}},start+540000);
+ assert.equal(frame.locations.solovky.coverage['2026-12-13'][0],'1');
+ assert.deepEqual(frame.locations.solovky.days,{});
+});
+
+test('a fallback REST card never vetoes separate measured Solovky watts or lends them a clock',async()=>{
+ const now=Date.now(),key='solovky:d2';
+ const storage=new Map(),gate=new TelemetryGate({storage:{get:async k=>storage.get(k),put:async(k,v)=>storage.set(k,v)}},{});
+ const official={source:'official-api',updatedAt:new Date(now).toISOString(),socPercent:100,inputW:300,outputW:0};
+ async function observe(age,patch={}){
+  const packet={updatedAt:new Date(now-age).toISOString(),inputW:10,outputW:200,...patch};
+  const frame={devices:{[key]:official}};
+  await gate.observeActual({frame,privateFrame:{devices:{[key]:packet}}});
+  assert.equal(frame.devices[key],official);
+  return (await gate.history()).locations.solovky;
+ }
+ for(const patch of [{source:'official-api'},{socOnly:true},{retained:true},{estimated:true},{inputW:null},{outputW:null}])
+  assert.equal(await observe(210000,patch),undefined);
+ assert.equal((await observe(190000)).confirmed,false);
+ const loc=await observe(10000);
+ assert.equal(loc.lastAt,now-10000);
+ assert.equal(loc.confirmed,true);assert.equal(loc.mode,'2');
+ assert.ok(Object.values(loc.days).join('').includes('2'));
+ assert.equal((await observe(10000)).lastAt,loc.lastAt);
+});

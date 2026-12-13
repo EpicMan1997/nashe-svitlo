@@ -51,8 +51,10 @@ export class TelemetryGate {
       // Never fabricate a device card, join packets or assume a missing watt is zero.
       const deltaKey=TRACKED.solovky;
       const rawDelta=s.privateFrame?.devices?.[deltaKey];
-      if(!s.frame?.devices?.[deltaKey]&&rawDelta&&rawDelta.socPercent==null&&
-         rawDelta.estimated!==true&&rawDelta.retained!==true&&
+      // A fallback REST card may coexist with a genuine independent power
+      // observation. Its polling timestamp must neither replace nor veto MQTT.
+      if(!otherReadings[deltaKey]&&rawDelta&&rawDelta.source!=='official-api'&&rawDelta.socPercent==null&&
+         rawDelta.estimated!==true&&rawDelta.retained!==true&&rawDelta.socOnly!==true&&
          typeof rawDelta.updatedAt==='string'&&validNumber(rawDelta.inputW,'inputW')&&
          validNumber(rawDelta.outputW,'outputW')&&(rawDelta.inputW>0||rawDelta.outputW>0)){
         otherReadings[deltaKey]={updatedAt:rawDelta.updatedAt,inputW:rawDelta.inputW,
