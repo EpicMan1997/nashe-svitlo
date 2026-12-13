@@ -347,7 +347,8 @@ export function classifyPowerOceanSamples(samples,now){
   const frozen=b-a>=3&&power[b-1][0]-power[a][0]>=PO_FREEZE;
   let direction=null,evidenceAt=null,anchor=null,previous=null,pending=null,fullSince=null,events=[];
   if(frozen){
-   while(socStart<soc.length&&soc[socStart][0]<power[a][0]-PO_SOC_GAP)socStart++;
+   // A trend observed before this plateau cannot establish supply during it.
+   while(socStart<soc.length&&soc[socStart][0]<power[a][0])socStart++;
    for(let j=socStart;j<soc.length;j++){
     const [t,v]=soc[j];
     if(t>power[b-1][0]+30000)break;
@@ -452,7 +453,12 @@ export function generatorAction(prior,action,now){
   if(!finite(start)||!finite(end)||start<now-7*DAY||end>now||end<=start)throw Error('invalid_period');
  }else throw Error('invalid_action');
  const days=fill(prune(loc.days,now),Math.max(Math.floor(start/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(end/MIN)*MIN,'3',true);
- return {...p,generatorSince:action.action==='stop'?null:since,locations:{...p.locations,dacha:{...reset(loc,now),days}}};
+ // Past corrections only edit bins. Preserve pending coverage, including the
+ // interval a slightly late packet can still bridge from the latest sample.
+ const activeStart = loc.runStart ?? loc.coverageAt ?? loc.lastAt ?? now;
+ const historical = action.action === 'exclude' && Math.ceil(end / MIN) * MIN < activeStart - GAP;
+ const tracking = historical ? loc : reset(loc,now);
+ return {...p,generatorSince:action.action==='stop'?null:since,locations:{...p.locations,dacha:{...tracking,days}}};
 }
 export function publicActual(prior,now,days=3){
  const p=prior??emptyActual(),first=dateKey(now-(days-1)*DAY),locations={};

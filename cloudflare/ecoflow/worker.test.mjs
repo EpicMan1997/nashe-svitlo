@@ -1078,3 +1078,41 @@ test('conflicting charge stays out of live, retained and replay records while va
  assert.equal(history[0][5],null);
  assert.equal(history[0][4],-72);
 });
+
+test('PowerOcean requires SOC evidence from inside the frozen run', () => {
+  const start = Date.parse('2026-12-12T09:20:00Z');
+  const min = 60000;
+  const soc = (offset, value) => [start + offset * min, null, null, null, null, value];
+  const watts = Array.from({length: 46}, (_, i) => [start + i * min, 500, 100, 0, 400, null]);
+  const prior = [soc(-20, 50), soc(-10, 50.6)];
+  const now = start + 46 * min;
+  const frozen = classifyPowerOceanSamples([...prior, ...watts], now);
+  assert.ok(frozen.every(sample => sample.frozen && sample.mode === '0'));
+  const withCharge = classifyPowerOceanSamples([...prior, ...watts, soc(10.1, 51.5), soc(15.1, 52.5)], now);
+  assert.ok(withCharge.slice(0, 10).every(sample => sample.mode === '0'));
+  assert.equal(withCharge[16].mode, '1');
+});
+
+test('excluding a past generator interval preserves current outage confirmation and coverage', () => {
+  const now = Date.parse('2026-12-12T14:00:00Z');
+  const min = 60000;
+  const reading = at => ({updatedAt:new Date(at).toISOString(), inputW:0, outputW:200, socPercent:50});
+  let loc;
+  for (let i = 6; i >= 0; i--) {
+    const at = now - i * min - 30000;
+    loc = observeSupply(loc, reading(at), 'dacha:dp3', at);
+  }
+  const state = {...emptyActual(), locations:{dacha:loc}};
+  const exclude = (from, to) => generatorAction(state, {action:'exclude',
+    from:new Date(from).toISOString(), to:new Date(to).toISOString()}, now).locations.dacha;
+  const past = exclude(now - 1440 * min, now - 1320 * min);
+  assert.equal(past.days['2026-12-11'].slice(840, 960), '3'.repeat(120));
+  assert.deepEqual({...past, days:loc.days}, loc);
+  const late = observeSupply(past, reading(now - 5000), 'dacha:dp3', now);
+  assert.equal(late.lastAt, now - 5000);
+  assert.equal(late.confirmed, true);
+  const next = observeSupply(late, reading(now + 5000), 'dacha:dp3', now + 5000);
+  assert.equal(next.days['2026-12-12'][839], '2');
+  assert.equal(next.coverage['2026-12-12'][839], '1');
+  assert.equal(exclude(now - 3 * min, now - min).confirmed, false);
+});
