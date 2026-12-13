@@ -305,5 +305,5 @@ def update_season(old_state, today):
     if not STATE_PATH.exists() or STATE_PATH.read_text(encoding='utf-8') != content:
         STATE_PATH.write_text(content, encoding='utf-8')
     OUTPUT_PATH.parent.mkdir(exist_ok=True, parents=True)
-    OUTPUT_PATH.write_text(json.dumps(season_payload(archive, today), ensure_ascii=False, indent=2) + '\n',
+    OUTPUT_PATH.write_text(json.dumps(season_payload(archive, today), ensure_ascii=False, separators=(",", ":"), allow_nan=False) + '\n',
                            encoding='utf-8')

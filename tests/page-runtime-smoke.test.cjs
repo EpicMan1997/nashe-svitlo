@@ -1138,3 +1138,36 @@ test('conditional schedule polling uses only validated in-memory data and resets
   assert.deepEqual(calls.map(o=>o.headers['If-None-Match']),[undefined,'"day1"','"day1"',undefined]);
   assert.ok(calls.every(o=>o.cache==='no-store'));
 });
+
+test('clock updates immediately on resume and keeps the date node intact', async()=>{
+  const r=runDashboard(null,'2026-12-12T12:34:56Z');
+  await new Promise(setImmediate);
+  assert.equal(r.node('kyivTime').textContent,'14:34:56');
+  const date=r.node('kyivDate').textContent;
+  let writes=0;
+  Object.defineProperty(r.node('kyivDate'),'textContent',{get:()=>date,set:()=>{writes++;}});
+  r.node('kyivTime').textContent='--:--:--';
+  r.document.visibilityState='visible';
+  for(const listener of r.documentListeners.visibilitychange)listener();
+  assert.equal(r.node('kyivTime').textContent,'14:34:56');
+  assert.equal(writes,0);
+});
+
+test('rapid statistics navigation shares the pending request and retries after a failure',async()=>{
+  const r=runDashboard();
+  await new Promise(setImmediate);
+  let calls=0,reject;
+  r.context.fetch=()=>{calls++;return new Promise((_,fail)=>{reject=fail;});};
+  r.siteViews[1].events.click();
+  r.siteViews[0].events.click();
+  r.siteViews[1].events.click();
+  assert.equal(calls,1);
+  reject(new Error('offline'));
+  await new Promise(setImmediate);
+  assert.match(r.node('seasonContent').textContent,/не вдалося/);
+  r.siteViews[0].events.click();
+  r.siteViews[1].events.click();
+  assert.equal(calls,2);
+  reject(new Error('offline'));
+  await new Promise(setImmediate);
+});

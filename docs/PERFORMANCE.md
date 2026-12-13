@@ -32,3 +32,16 @@ For a comparison, point the current harness at a separate checkout with `--site 
 The loopback server waits 120 ms before each HTML, schedule or station asset response. It writes HTML in 32 KiB chunks 25 ms apart. Each pair uses a new browser context, synthetic schedules, disabled live telemetry and a real service worker. The second navigation follows worker activation. The harness counts server requests separately from browser resource entries.
 
 CI checks one schedule request, three station assets, no repeat asset GETs, menu interaction and reduced motion. Absolute timings vary by host, so the suite does not enforce a millisecond threshold. The offline audit separately verifies recovery and the absence of cached schedules.
+
+## Data transfer
+
+Version 1.2.16 removes indentation from generated public JSON. The collector still writes readable state archives. The comparison uses identical objects retrieved on 13 December 2026, encoded as UTF-8 with a final newline. Parsed objects matched after serialization.
+
+| File | Original bytes | Compact bytes | gzip before | gzip after |
+| --- | ---: | ---: | ---: | ---: |
+| Daily schedules | 168,597 | 82,690 | 7,311 | 4,169 |
+| Seasonal history | 259,955 | 114,978 | 20,165 | 14,280 |
+
+The gzip columns use Python compression level 6 for comparison. Actual transfers depend on HTTP compression, validators and new records. Seasonal history loads on demand. It is not part of the default schedule payload.
+
+The release validator prints payload sizes without disclosing readings. The browser also shares one pending statistics request across rapid view changes. The first successful station response can update the UI while the check indicator and optional backup request are still running.

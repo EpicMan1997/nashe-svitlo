@@ -276,6 +276,6 @@ def main():
         for iso, record in archive['locations'].get(key, {}).items():
             if iso < today.isoformat():
                 history.setdefault(key, {}).setdefault(iso, {})['actual'] = record
-    SEASON.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    SEASON.write_text(json.dumps(payload,ensure_ascii=False,separators=(",", ":"),allow_nan=False)+'\n',encoding='utf-8')
     print('Actual history: completed day counts', {k:v['days'] for k,v in payload['actual']['locations'].items()})
 if __name__=='__main__':main()

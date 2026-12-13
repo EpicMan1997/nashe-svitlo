@@ -74,3 +74,24 @@ class BuildValidationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PublicPayloadTests(unittest.TestCase):
+    def test_size_report_is_private_and_preserves_data(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from tempfile import TemporaryDirectory
+        from validate_build import read_public_json
+        data = {"text":"Тест 2026", "readings":[0, None, False, 10.5]}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "data.json"
+            for compact in (False, True):
+                with self.subTest(compact=compact):
+                    options = {"separators":(",", ":")} if compact else {"indent":2}
+                    path.write_text(json.dumps(data, ensure_ascii=False, **options) + "\n", encoding="utf-8")
+                    with redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(read_public_json(path), data)
+                    self.assertEqual("::warning::" in out.getvalue(), not compact)
+                    self.assertNotIn("Тест", out.getvalue())
+                    self.assertIn(str(path.stat().st_size) + " bytes", out.getvalue())

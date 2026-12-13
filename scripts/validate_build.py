@@ -206,11 +206,22 @@ def check_payload(payload, season, config, site, now):
     return counts
 
 
+def read_public_json(path):
+    """Check the formatter on generated files without imposing a limit on history."""
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    compact = (json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode()
+    if len(raw) > len(compact):
+        print(f"::warning::{path.name} has {len(raw) - len(compact)} extra bytes")
+    print(f"Public JSON {path.name}: {len(raw)} bytes")
+    return data
+
+
 def main():
     site = ROOT / "site"
     result = check_payload(
-        json.loads((site / "data.json").read_text(encoding="utf-8")),
-        json.loads((site / "season.json").read_text(encoding="utf-8")),
+        read_public_json(site / "data.json"),
+        read_public_json(site / "season.json"),
         json.loads((site / "ecoflow-live-config.json").read_text(encoding="utf-8")),
         site, datetime.now(KYIV))
     print("Validated release: 4 locations, 2 dates, source reports, "
