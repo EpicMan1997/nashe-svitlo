@@ -40,6 +40,6 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)
         (path/'worker.mjs').write_text(bundle())
-        for name in ('actual.mjs','worker.test.mjs'):
+        for name in ('actual.mjs','provider.mjs','worker.test.mjs'):
             (path/name).write_bytes((ROOT/name).read_bytes())
         subprocess.run(['node','--test',str(path/'worker.test.mjs')],check=True)

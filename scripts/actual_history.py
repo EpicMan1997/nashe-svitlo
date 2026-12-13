@@ -74,14 +74,14 @@ def local_minutes(start,count):
     local=((start+i*MIN).astimezone(KYIV) for i in range(count))
     return tuple(t.hour*60+t.minute for t in local)
 
-def day_record(days,day,plan=None,old=None):
+def day_record(days,day,plan=None,old=None,withdrawn=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
     raw_bins=read_bins(days,start,count)
     if old and old.get('day_minutes')==count:
-        raw_bins=merge_observations(old,raw_bins,start)
+        raw_bins=merge_observations(old,raw_bins,start,withdrawn)
     bins=raw_bins.translate(str.maketrans('45','12'))
-    if not any(v!='0' for v in bins):return None
+    if not any(v!='0' for v in bins) and not (old and withdrawn and '1' in withdrawn):return None
     runs=[]
     for i,mode in enumerate(bins):
         if mode=='0':continue
@@ -149,17 +149,24 @@ def summarize(records):
             'observed_comparable_off':sum(r['off'] for r in comparable),
             'recent':[{'date':d,**{k:v for k,v in r.items() if k not in ('segments','confirmed')}} for d,r in rows[-7:][::-1]]}
 
-def merge_observations(old, fresh, start):
+def merge_observations(old, fresh, start, withdrawn=None):
     """Unknown bins are gaps, not explicit retractions. Require overlapping evidence."""
     previous=['0']*len(fresh)
     for a,b,mode in old['segments']:
         previous[a:b]=[mode]*(b-a)
     for a,b,mode in old.get('confirmed',[]):
         previous[a:b]=[mode]*(b-a)
+    removed=set()
+    if withdrawn:
+        for i,flag in enumerate(withdrawn):
+            if flag=='1' and fresh[i]=='0' and previous[i] in '12':
+                removed.add(i)
+                previous[i]='0'
     # A missing UTC block must not be replaced by unrelated observations
     # from the other side of midnight. Require overlap in each populated block.
     split=1440-start.hour*60-start.minute
     for lo,hi in ((0,split),(split,len(fresh))):
+        if any(lo<=i<hi for i in removed):continue
         if any(v!='0' for v in previous[lo:hi]) and not any(
                 previous[i]!='0' and fresh[i]!='0' for i in range(lo,hi)):
             return fresh  # coverage guard below rejects this frame
@@ -167,18 +174,22 @@ def merge_observations(old, fresh, start):
                    for prior,new in zip(previous,fresh))
 
 
-def keeps_evidence(old, record):
+def keeps_evidence(old, record, withdrawn=None):
     """UTC blocks can be present but contain holes after a partial replay."""
     if old.get('day_minutes') != record['day_minutes']:
         return False
     if record['recovered'] < old.get('recovered', 0):
         return False
-    if record['unknown'] > old['unknown']:
+    if not withdrawn and record['unknown'] > old['unknown']:
         return False
     covered=bytearray(record['day_minutes'])
     for a,b,_ in record['segments']:
         covered[a:b]=bytes([1])*(b-a)
-    return all(0 not in covered[a:b] for a,b,_ in old.get('segments',[]))
+    for a,b,mode in old.get('segments',[]):
+        if 0 in covered[a:b] and (not withdrawn or mode not in '12' or
+                any(not covered[i] and withdrawn[i]!='1' for i in range(a,b))):
+            return False
+    return True
 
 
 def archive_frame(archive,frame,plans,season_archive,today):
@@ -188,6 +199,8 @@ def archive_frame(archive,frame,plans,season_archive,today):
         loc=frame['locations'].get(key,{})
         if not isinstance(loc,dict):continue
         days=valid_days(loc.get('days'))
+        masks={k:v for k,v in valid_days(loc.get('withdrawn')).items()
+               if key=='home' and k in days and set(v)<=set('01')}
         records=archive.setdefault('locations',{}).setdefault(key,{})
         for offset in range(1,8):
             day=today-timedelta(days=offset);iso=day.isoformat()
@@ -200,12 +213,18 @@ def archive_frame(archive,frame,plans,season_archive,today):
                     if candidate:plan=candidate;break
             old=records.get(iso)
             if old and not days:continue
-            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan,old)
+            withdrawn=None
+            if masks and old:
+                start=utc_minute(day)
+                count=int((utc_minute(day+timedelta(days=1))-start).total_seconds()/60)
+                mask=read_bins(masks,start,count)
+                if '1' in mask:withdrawn=mask
+            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan,old,withdrawn)
             if record:
                 if key=='home' and day in HOME_REFERENCES:
                     record['reference_source']='building_bot_owner_confirmed'
                 if old:
-                    if not keeps_evidence(old,record):
+                    if not keeps_evidence(old,record,withdrawn):
                         continue
                     # Only reuse agreement when the compared minutes and states
                     # are identical. A correction can flip a whole interval.

@@ -1113,3 +1113,12 @@ test('PowerOcean frozen watts cannot override server SOC evidence or produce aut
  assert.doesNotMatch(m.get('eco-devices').innerHTML,/180 W|eco-autonomy-runtime|eco-charge-forecast/);
  r.operation='unknown';assert.equal(m.window.NasheSvitloActualFlow(key).state,'unknown');
 });
+
+test('live graph follows gateway supply inference independently of battery flow',()=>{
+ const key='home:po',r={socPercent:60,inputW:800,outputW:900,solarW:0,batteryW:-100,updatedMs:Date.now(),source:'private-mqtt',supplyMode:'1'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:k=>k===key?'live':'waiting',subscribe(){},start(){}});
+ assert.equal(m.window.NasheSvitloActualFlow(key).state,'holding');
+ r.supplyMode='0';assert.equal(m.window.NasheSvitloActualFlow(key),null);
+ r.supplyMode='2';assert.equal(m.window.NasheSvitloActualFlow(key).state,'discharging');
+ r.source='official-api';assert.equal(m.window.NasheSvitloActualFlow(key),null);
+});

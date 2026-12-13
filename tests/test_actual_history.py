@@ -158,3 +158,16 @@ class ActualHistoryTests(unittest.TestCase):
             self.assertEqual(r['off_starts'],expected)
 
 if __name__=='__main__':unittest.main()
+
+class WithdrawalTests(unittest.TestCase):
+    def test_only_explicit_powerocean_withdrawals_replace_inference(self):
+        d=date(2026,12,12)
+        key=str(d)
+        old=day_record({key:'112345'+'0'*1434},d)
+        archive={'locations':{'home':{key:old}}}
+        loc={'days':{key:'0'*1440},'withdrawn':{key:'101111'+'0'*1434}}
+        frame={'version':1,'locations':{'home':loc}}
+        archive_frame(archive,frame,{},{},d+timedelta(days=1))
+        result=archive['locations']['home'][key]
+        self.assertEqual((result['on'],result['off'],result['generator'],result['recovered']),(2,1,1,2))
+        self.assertEqual(result['segments'][0],[121,122,'1'])

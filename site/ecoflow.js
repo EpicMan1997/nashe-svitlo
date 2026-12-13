@@ -191,7 +191,7 @@ function dp3AtDischargeLimit(r){
   // the normal official API window, not its longer historical display window.
   window.NasheSvitloActualFlow = key => {
     const value=live?.reading?.(key),status=live?.statusFor?.(key);
-    if(!value||value.estimated===true||!Number.isFinite(value.updatedMs)||(key!=='home:po'&&!Number.isFinite(value.socPercent))||
+    if(!value||value.source==='official-api'||value.estimated===true||!Number.isFinite(value.updatedMs)||(key!=='home:po'&&!Number.isFinite(value.socPercent))||
        (!(key==='home:po'&&Number.isFinite(value.batteryW))&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW))))return null;
     const age=Date.now()-value.updatedMs;
     if(age< -60000||age>(value.source==='private-mqtt'&&status==='live'?240000:150000)||!['live','published'].includes(status))return null;
@@ -199,6 +199,9 @@ function dp3AtDischargeLimit(r){
     // reserve-limited DP3 with no flow is an outage, while its card stays truthful.
     if(key==='dacha:dp3'&&dp3AtDischargeLimit(value))return {state:'discharging',updatedMs:value.updatedMs,atDischargeLimit:true};
     const flow=operationFromReading(key,value);
+    if(value.supplyMode==='0')return null;
+    if(value.supplyMode==='2')return {state:'discharging',updatedMs:value.updatedMs};
+    if(value.supplyMode==='1')return {state:flow.state==='charging'?'charging':'holding',updatedMs:value.updatedMs};
     return {state:flow.state,updatedMs:value.updatedMs};
   };
   // Bounded presentation estimate only; never counted as a fresh observation.

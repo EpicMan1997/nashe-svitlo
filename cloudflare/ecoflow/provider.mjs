@@ -93,7 +93,7 @@ function extractDevices(data){
 function emptyFrame(){return {version:1,emittedAt:new Date().toISOString(),mode:'worker-poll',devices:{},availability:{
   'dacha:dp3':'not_listed','dacha:dp3eb':'unavailable','dacha:d3p':'unsupported','dacha:d2':'not_listed','dacha:r3pw':'unsupported',
   'home:po':'unsupported','solovky:d2':'not_listed','solovky:d2eb':'unavailable','solovky:r2':'unsupported','naumenky:d2':'not_listed'},unassigned:[],connection:'ok'};}
-async function collect(env){
+async function collect(env,previous=null){
   if(!env.ECOFLOW_ACCESS_KEY||!env.ECOFLOW_SECRET_KEY)throw new ApiError('missing_secrets');
   const frame=emptyFrame();
   const list=extractDevices(await requestApi(env,LIST)).filter(d=>d&&typeof d==='object'&&typeof d.sn==='string'&&d.sn);
@@ -113,12 +113,15 @@ async function collect(env){
   }
   let problem=null;
   for(const [key,{serial,kind}] of mapped){
-    if(list.some(d=>d.sn===serial&&[false,0,'0'].includes(d.online))){frame.availability[key]='unavailable';continue;}
+    if(list.some(d=>d.sn===serial&&![true,1,'1'].includes(d.online))){frame.availability[key]='unavailable';continue;}
     if(duplicates.has(key)){frame.availability[key]='invalid_data';continue;}
     try{
       const quota=await requestApi(env,QUOTA,{sn:serial});
       const reading=normalize(quota,kind,new Date().toISOString());
       if(!reading){frame.availability[key]='invalid_data';problem=problem??'invalid_data';continue;}
+      const last=previous?.devices?.[key];
+      if(last?.source==='official-api'&&['socPercent','inputW','outputW','runtimeMinutes','chargeMinutes'].every(k=>last[k]===reading[k]))
+        reading.updatedAt=last.updatedAt;
       frame.devices[key]={...reading,source:'official-api'};frame.availability[key]='readable';
     }catch(err){
       const reason=err instanceof ApiError?err.kind:'api_error';

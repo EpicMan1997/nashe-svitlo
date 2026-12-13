@@ -7,14 +7,14 @@ const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
 // PowerOcean measures SOC and signed power asynchronously. Keep their clocks
 // independent; a separate SOC observation is never attached to current watts.
-export function independentPowerOceanSoc(raw,now=Date.now()){
+export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
  if(!raw||raw.estimated===true||conflictingCharge(raw))return null;
  // Some collector revisions carry a separate clock directly on the sample.
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
   const at=Date.parse(r?.updatedAt??'');
-  if(!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)continue;
+  if(!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
   valid.push({at,socPercent:r.socPercent});
  }
  valid.sort((a,b)=>b.at-a.at);
@@ -67,7 +67,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   prior?.privateFrame?.devices?.['home:po'],chargeOnly(prior?.frame?.devices?.['home:po']),
   chargeOnly(mqtt?.lastKnown?.['home:po']),mqtt?.devices?.['home:po'],
   independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
-  independentPowerOceanSoc(mqtt?.devices?.['home:po'],now)];
+  independentPowerOceanSoc(mqtt?.devices?.['home:po'],now),independentPowerOceanSoc(mqtt?.lastKnown?.['home:po'],now)];
  for(const raw of candidates){
   if(raw?.estimated===true)continue;
   let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);

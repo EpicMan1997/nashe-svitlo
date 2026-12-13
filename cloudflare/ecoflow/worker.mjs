@@ -1,4 +1,4 @@
-import {SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
+import {inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 import {signedHeaders,requestApi,normalize,MIN_MS,MAX_MS,hmac,ApiError,validNumber,emptyFrame,collect} from './provider.mjs';
 import {independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
 import {telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,TELEGRAM_KEY,TELEGRAM_STATION,telegramEnabled} from './notifications.mjs';
@@ -62,10 +62,10 @@ export class TelemetryGate {
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
       const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],
-        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean,independentPowerOceanSoc(s.privateFrame?.devices?.['home:po'],now)]
+        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,...['devices','lastKnown'].map(k=>independentPowerOceanSoc(s.privateFrame?.[k]?.['home:po'],now,900000))]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
       try{
-        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==19;
+        let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==20;
         const dayKeys=new Set([new Date(now).toISOString().slice(0,10),new Date(now-86400000).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
         for(const day of dayKeys){
           const key='po-raw-v1:'+day,existing=await this.state.storage.get(key)??[];
@@ -80,7 +80,7 @@ export class TelemetryGate {
           samples.push(...merged);
           if(merged.length&&merged.at(-1)[0]>(old.locations?.home?.rawReplayAt??0)&&Math.floor(merged.at(-1)[0]/60000)*60000+60000<=now)replayNeeded=true;
         }
-        if(old.locations?.home?.rawReplayVersion!==19){
+        if(old.locations?.home?.rawReplayVersion!==20){
           for(let i=0;i<=8;i++){
             const day=new Date(now-i*86400000).toISOString().slice(0,10);
             if(!dayKeys.has(day))samples.push(...(await this.state.storage.get('po-raw-v1:'+day)??[]));
@@ -88,7 +88,7 @@ export class TelemetryGate {
         }
         if(replayNeeded){
           // Classify with the preceding UTC day's tail, but never rewrite that context.
-          const normal=old.locations?.home?.rawReplayVersion===19;
+          const normal=old.locations?.home?.rawReplayVersion===20;
           const start=Math.floor(now/86400000)*86400000-(normal?1:8)*86400000;
           if(normal){
             const context=await this.state.storage.get('po-raw-v1:'+new Date(start-86400000).toISOString().slice(0,10));
@@ -135,7 +135,7 @@ export class TelemetryGate {
       let officialNextAt=prior.officialNextAt??0,officialDelay=prior.officialDelay??MIN_MS;
       const needsOfficial=OFFICIAL_KEYS.some(k=>!COMPLETE(safeReading(mqtt?.devices?.[k],'private-mqtt',Date.now(),k)));
       if(needsOfficial&&Date.now()>=officialNextAt){
-        try{const r=await collect(this.env);if(r.frame.connection==='ok')official=r.frame;
+        try{const r=await collect(this.env,official);official=r.frame;
           officialDelay=r.problem?Math.min(MAX_MS,Math.max(MIN_MS*2,officialDelay*2)):MIN_MS;
           if(r.problem)problem=problem??r.problem;
         }catch(e){problem=problem??e.kind??'api_error';officialDelay=Math.min(MAX_MS,Math.max(MIN_MS*2,officialDelay*2));}
@@ -155,7 +155,7 @@ export class TelemetryGate {
     // Persist a global lock before calling the provider; even object restarts cannot cause a burst.
     await this.state.storage.put('state',{...prior,transportVersion:2,nextAt:Date.now()+MIN_MS});
     let frame=prior.frame??null,problem=null;
-    try{const result=await collect(this.env);problem=result.problem;if(result.frame.connection==='ok'||!frame)frame=result.frame;else problem=problem??'no_readings';}
+    try{const result=await collect(this.env,frame);problem=result.problem;frame=result.frame;if(frame.connection!=='ok')problem=problem??'no_readings';}
     catch(err){problem=err instanceof ApiError?err.kind:'api_error';}
     const delay=problem?Math.min(MAX_MS,Math.max(MIN_MS*2,(prior.delay??MIN_MS)*2)):MIN_MS;
     const classified=classifyDp3Frame(frame,prior.dp3Flow,Date.now());
@@ -252,7 +252,12 @@ export class TelemetryGate {
     }
     if(!s.frame)return json({error:'telemetry_unavailable'},503);
     let actual=null;try{actual=publicActual(await this.history(),Date.now(),3);}catch{}
-    return json({...s.frame,actual});
+    const devices={...s.frame.devices};
+    for(const key of Object.values(TRACKED)){
+      const reading=devices[key];
+      if(reading)devices[key]={...reading,supplyMode:inferSupply(key,reading)??'0'};
+    }
+    return json({...s.frame,devices,actual});
   }
 }
 export default {

@@ -542,9 +542,9 @@ test('actual history requires five minutes of distinct coherent samples and pres
  p=observeSupply(p,r(16,500,0),'dacha:dp3',t+16*60000);
  assert.equal(p.confirmed,false);assert.equal(p.days['2026-12-05'].slice(486,496),'0000000000');
 });
-test('actual PowerOcean uses signed battery direction',()=>{
- assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '2');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),'1');
+test('PowerOcean grid import takes priority over battery direction',()=>{
+ assert.equal(inferSupply('home:po',{gridW:400,batteryW:-100}), '1');
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:200}),null);
  assert.equal(inferSupply('home:po',{gridW:0,batteryW:-100,homeW:100,solarW:0}),'2');
  assert.equal(inferSupply('home:po',{batteryW:-100}),'2');
  assert.equal(inferSupply('solovky:d2',{estimated:true,inputW:800,outputW:0}),null);
@@ -611,12 +611,12 @@ test('actual supply treats measured low-power holding as charging but preserves 
   assert.equal(inferSupply(key,{inputW:0,outputW:100}),'2');
   assert.equal(inferSupply(key,{inputW:5,outputW:5,estimated:true}),null);
  }
- assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:35,flowVersion:1,operation:'holding'}),'1');
+ assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:35,flowVersion:1,operation:'holding'}),null);
  assert.equal(inferSupply('dacha:dp3',{inputW:8,outputW:70,flowVersion:1,operation:'holding'}),'2');
- assert.equal(inferSupply('home:po',{gridW:8,batteryW:0}),'1');
- assert.equal(inferSupply('home:po',{gridW:8,batteryW:5}),'1');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:0}),'1');
- assert.equal(inferSupply('home:po',{gridW:0,batteryW:200,solarW:300}),'1');
+ assert.equal(inferSupply('home:po',{gridW:8,batteryW:0}),null);
+ assert.equal(inferSupply('home:po',{gridW:8,batteryW:5}),null);
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:0}),null);
+ assert.equal(inferSupply('home:po',{gridW:0,batteryW:200,solarW:300}),null);
  const t=Date.parse('2026-12-05T08:00:00Z');
  let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),inputW:0,outputW:0,source:'private-mqtt'},'solovky:d2',t+m*60000);
  assert.equal(p.days['2026-12-05'].slice(480,488),'11111111');
@@ -662,7 +662,7 @@ test('full portable battery holding at zero input counts as supplied without inv
   assert.equal(inferSupply(key,{socPercent:100,inputW:0}),null);
   assert.equal(inferSupply(key,{socPercent:100,inputW:0,outputW:0,estimated:true}),null);
  }
- assert.equal(inferSupply('dacha:dp3',{socPercent:100,inputW:0,outputW:16,flowVersion:1,operation:'holding'}),'1');
+ assert.equal(inferSupply('dacha:dp3',{socPercent:100,inputW:0,outputW:16,flowVersion:1,operation:'holding'}),null);
  assert.equal(inferSupply('dacha:dp3',{socPercent:100,inputW:0,outputW:16,flowVersion:1,operation:'discharging'}),null);
  const t=Date.parse('2026-12-05T12:00:00Z');
  let p;for(const m of [0,2,4,6,8])p=observeSupply(p,{updatedAt:new Date(t+m*60000).toISOString(),socPercent:100,inputW:0,outputW:0,source:'private-mqtt'},'dacha:dp3',t+m*60000);
@@ -778,7 +778,7 @@ test('public actual includes last valid telemetry timestamp even for partial rea
 test('PowerOcean confirms two real samples, never stale repeats or gaps',()=>{
  const t=Date.parse('2026-12-07T09:00:00Z'),r=(m,w)=>({updatedAt:new Date(t+m*60000).toISOString(),batteryW:w,source:'private-mqtt'});
  assert.equal(inferSupply('home:po',{batteryW:-331}),'2');
- assert.equal(inferSupply('home:po',{batteryW:0}),'1');
+ assert.equal(inferSupply('home:po',{batteryW:0}),null);
  assert.equal(inferSupply('home:po',{inputW:0,outputW:331,solarW:0}),'2');
  assert.equal(inferSupply('home:po',{inputW:0,outputW:331}),null);
  assert.equal(inferSupply('home:po',{batteryW:-331,estimated:true}),null);
@@ -789,7 +789,7 @@ test('PowerOcean confirms two real samples, never stale repeats or gaps',()=>{
  assert.equal(p.days['2026-12-07'].slice(540,542),'22');
  p=observeSupply(p,r(4,0),'home:po',t+240000);
  p=observeSupply(p,r(6,0),'home:po',t+360000);
- assert.equal(p.days['2026-12-07'].slice(542,546),'0011');
+ assert.equal(p.days['2026-12-07'].slice(542,546),'0000');
  assert.equal(observeSupply(p,r(8,-300),'home:po',t+20*60000),p);
  p=observeSupply(p,r(20,-300),'home:po',t+20*60000);
  assert.equal(p.confirmed,false);
@@ -818,8 +818,8 @@ test('PowerOcean rejects inconsistent battery direction using the independently 
  const frame=mergeSources({devices:{'home:po':{...raw,updatedAt}}},null,now);
  assert.equal(frame.devices['home:po'].operation,'charging');
  assert.equal(inferSupply('home:po',{gridW:0,homeW:331,solarW:0,batteryW:331}),'2');
- assert.equal(inferSupply('home:po',{gridW:0,homeW:331} ),null);
- assert.equal(inferSupply('home:po',{batteryW:0}),'1');
+ assert.equal(inferSupply('home:po',{gridW:0,homeW:331} ),'2');
+ assert.equal(inferSupply('home:po',{batteryW:0}),null);
 });
 test('PowerOcean repairs the exact owner-confirmed charging minute, including previously wrong red',()=>{
  const t=Date.parse('2026-12-07T10:40:00Z'),key='2026-12-07',old={...emptyActual(),locations:{home:{days:{[key]:'2'.repeat(1440)}}}};
@@ -860,7 +860,7 @@ test('DP3 stopped at discharge limit is red, not green holding',()=>{
  const raw={socPercent:5.3,inputW:0,outputW:0,flowVersion:1,operation:'holding'};
  assert.equal(inferSupply('dacha:dp3',raw),'2');
  assert.equal(inferSupply('dacha:dp3',{...raw,socPercent:0}),'2');
- assert.equal(inferSupply('dacha:dp3',{...raw,socPercent:99}),'1');
+ assert.equal(inferSupply('dacha:dp3',{...raw,socPercent:99}),null);
  assert.equal(inferSupply('dacha:dp3',{...raw,inputW:100}),'1');
  assert.equal(inferSupply('dacha:dp3',{...raw,estimated:true}),null);
  assert.equal(inferSupply('dacha:dp3',{...raw,outputW:null}),null);
@@ -1140,4 +1140,54 @@ test('PowerOcean lastKnown watts never become live or replay evidence via the ca
  assert.equal(mergeSources(live,null,now).devices[key].gridW,205);
  assert.equal(retainPowerOcean(null,live,now).gridW,205);
  assert.equal(retainPowerOcean(null,{lastKnown:{[key]:{...history,estimated:true}}},now),null);
+});
+
+import {collect} from './provider.mjs';
+test('API requires explicit online status and does not renew unchanged readings',async t=>{
+ let online,requests=0,watts=400;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).includes('/device/list'))return Response.json({data:[{sn:'test',productName:'DELTA Pro 3',online}]});
+  requests++;return Response.json({data:{cmsBattSoc:88,powInSumW:watts,powOutSumW:40}});
+ });
+ const env={ECOFLOW_ACCESS_KEY:'test',ECOFLOW_SECRET_KEY:'test'},key='dacha:dp3';
+ for(online of [0,false,undefined,'unknown'])assert.equal((await collect(env)).frame.devices[key],undefined);
+ assert.equal(requests,0);
+ online=1;
+ const first=(await collect(env)).frame;
+ const then=new Date(Date.now()-180000).toISOString();
+ first.devices[key].updatedAt=then;
+ const repeat=(await collect(env,first)).frame;
+ assert.equal(repeat.devices[key].updatedAt,then);
+ assert.equal(mergeSources(null,repeat).devices[key],undefined);
+ watts=500;
+ assert.notEqual((await collect(env,repeat)).frame.devices[key].updatedAt,then);
+});
+test('PowerOcean grid evidence and battery direction are independent in live and replay',()=>{
+ const t=Date.parse('2026-12-12T12:00Z');
+ for(const [gridW,homeW,solarW,batteryW,mode] of [[0,40,0,-2,'2'],[0,0,0,0,null],[800,900,0,-100,'1'],[0,200,350,150,null]]){
+  assert.equal(inferSupply('home:po',{gridW,homeW,solarW,batteryW}),mode);
+  assert.equal(classifyPowerOceanSamples([[t,gridW,homeW,solarW,batteryW,null]],t)[0].mode,mode??'0');
+ }
+});
+test('frozen power bridges collection gaps but never interpolates them or extends stale SOC',()=>{
+ const t=Date.parse('2026-12-12T10:00Z'),now=t+46*60000;
+ const rows=Array.from({length:46},(_,i)=>[t+i*60000,180,180,0,0,({0:60,2:60.5,12:60.5,25:60.5})[i]??null]);
+ const samples=classifyPowerOceanSamples(rows,now);
+ assert.equal(samples[3].mode,'1');
+ assert.ok(samples.slice(18).every(s=>s.frozen&&s.mode==='0'));
+ const sparse=[0,3,6,10.5,13.5,16.5].map(m=>[t+m*60000,180,180,0,0,null]);
+ assert.ok(classifyPowerOceanSamples(sparse,now).every(s=>s.frozen));
+ const prior=emptyActual();prior.locations.home={days:{'2026-12-12':'1'.repeat(1440)}};
+ const result=publicActual(replayPowerOcean(prior,sparse,now),now,9).locations.home;
+ assert.equal(result.days['2026-12-12'].slice(606,611),'01110');
+ assert.equal(result.withdrawn['2026-12-12'].slice(606,611),'10001');
+});
+test('dense days keep independent charge and power clocks even 50 seconds apart',()=>{
+ const t=Date.parse('2026-12-12T00:00Z');
+ const rows=Array.from({length:1440},(_,i)=>[[t+i*60000,300,100,0,200,null],[t+i*60000+50000,null,null,null,null,68]]).flat();
+ const kept=mergePowerOceanSamples(rows,[],t+86400000);
+ assert.equal(kept.length,1440);
+ assert.ok(kept.every(([at,g,h,s,b,v,stamp],i)=>at===t+i*60000&&g===300&&v===68&&stamp===at+50000));
+ const raw={updatedAt:new Date(t+60000).toISOString(),socUpdatedAt:new Date(t).toISOString(),socPercent:68,gridW:400,homeW:400};
+ assert.deepEqual(mergePowerOceanSamples([],[raw],t+70000)[0],[t,null,null,null,null,68]);
 });
