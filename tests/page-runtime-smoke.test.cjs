@@ -1210,13 +1210,13 @@ test('elapsed share follows rounded Fact without rounding the archive or countin
  const share=Function(source.slice(source.indexOf('function roundActualTime('),source.indexOf('function timelineSegment('))+
   source.slice(source.indexOf('function todayShare('),source.indexOf('function renderActualSchedule('))+';return todayShare')();
  const ratio=(off,planned=240,gap=7,gen=false,end=360)=>share({on:730-off-gap,off,planned},[{a:end-off,b:end,mode:'2'}],730,gen);
- assert.equal(ratio(235),'Час без світла такий, як у плані');
+ assert.equal(ratio(235),'Збіг тривалості відключень із планом 100%');
  assert.match(ratio(180),/на 25% менше/);
  assert.match(ratio(300),/на 25% довше/);
  assert.match(ratio(270,300),/на 10% менше/);
  assert.match(ratio(330,300),/на 10% довше/);
  assert.match(ratio(240,241),/на <1% менше/);
- assert.match(ratio(130,130,0,false,730),/як у плані/);
+ assert.match(ratio(130,130,0,false,730),/100%/);
  assert.equal(ratio(240,null),'');
  assert.equal(ratio(240,240,16),'');
  assert.equal(ratio(240,240,0,true),'');
@@ -1237,8 +1237,9 @@ test('12:10 dashboard shows equal duration beside plan totals and raw 235 minute
  r.windowEvents['svitlo:actual-update']();
  const markup=r.node('display').innerHTML;
  assert.match(markup,/metric-primary.*metric-secondary.*id="factNote".*id="metricInfoControl".*id="actualGraphLayer"/);
- assert.equal(r.node('factNote').textContent,'Як у плані');
- assert.equal(r.node('factNote').getAttribute('aria-label'),'Час без світла такий, як у плані');
+ assert.equal(r.node('factNote').textContent,'100%');
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'Збіг тривалості');
+ assert.equal(r.node('factNote').getAttribute('aria-label'),'Збіг тривалості відключень із планом 100%');
  assert.match(r.node('actualInfoDetail').textContent,/3 год 55 хв/);
  days['2026-12-14']='0'.repeat(1440);
  r.windowEvents['svitlo:actual-update']();
