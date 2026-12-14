@@ -20,11 +20,17 @@ The browser does not open an MQTT session. Older notes describe an experimental 
 
 The gateway limits MQTT readings to 240 seconds and official API readings to 150 seconds. A published fallback is separately labeled and may be displayed for up to 25 minutes. Its age does not establish a current grid state. The [UI renderer](../site/ecoflow.js) distinguishes readings, temporary delays and historical values.
 
+## Comparing outage durations
+
+The dashboard compares the rounded duration shown on the actual timeline with scheduled outage minutes elapsed since Kyiv midnight. A value of 100% means the durations match. Outages can still start at different times. The daily history measures agreement separately across observed minutes.
+
+The ratio is hidden when the plan is uncertain, the generator is involved, the day has a clock change, or missing observations exceed 15 minutes or 5% of elapsed time. The details preserve exact minutes. When no outage was planned, a recorded outage is labeled as unscheduled.
+
 ## Diagnosing a gap
 
 - [Live availability](../.github/workflows/live-status.yml) retries a missing DELTA Pro 3 when neither charge nor power is current. Other stations cannot conceal this failure.
 - [Signal summaries](../scripts/check_powerocean_health.py) compare the collector and gateway only for matching collection cycles. An unverified pair provides no evidence that the gateway dropped data.
-- [Telemetry audits](../scripts/audit_telemetry_health.py) distinguish HTTP responses, collection cycles and distinct measurement timestamps. For example, four requests with the same clock are evidence of one measurement.
+- [Telemetry audits](../scripts/audit_telemetry_health.py) distinguish HTTP responses, collection cycles and distinct measurement timestamps. For example, four requests with the same clock are evidence of one measurement. The three endpoints are read concurrently. When collector and gateway clocks diverge, the audit retains the paired RIVER 2 evidence and checks PowerOcean charge against its own latest reading.
 - [Regression tests](../tests/ecoflow-live.test.cjs) simulate missing and conflicting fields. The [interactive case study](../site/case-study/) demonstrates how a gap affects agreement using synthetic data.
 
 Public diagnostics must never contain credentials, identifiers or raw household readings. See the [security policy](../SECURITY.md) for the public data boundary.

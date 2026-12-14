@@ -30,7 +30,7 @@ def prepare(root):
                 locations={"dacha": dict(name="Дача", days=days, logs=[], group="3.1")})
     (root/"data.json").write_text(json.dumps(data))
     segments = [[0,65,"1"],[65,210,"2"],[210,461,"1"],[461,595,"2"],
-                [595,760,"1"],[793,1030,"1"],[1030,1185,"2"],[1185,1440,"1"]]
+                [595,760,"1"],[793,1030,"1"],[1030,1274,"2"],[1274,1440,"1"]]
     yesterday = "2026-12-09"
     history = dict(plan=dict(plan, date=yesterday, total_minutes=480), actual=dict(segments=segments, day_minutes=1440),
                    changes=[])
@@ -39,12 +39,12 @@ def prepare(root):
 
 
 def capture(p, url, out):
-    browser = p.chromium.launch(executable_path=shutil.which("google-chrome"))
+    browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
     ctx = browser.new_context(viewport={"width":402,"height":820}, device_scale_factor=2,
                               timezone_id="Europe/Kyiv", is_mobile=True, service_workers="block")
     ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
     stamp = "2026-12-10T11:41:48Z"
-    devices = {"dacha:"+k: dict(socPercent=charge, inputW=power, outputW=0,
+    devices = {"dacha:"+k: dict(socPercent=charge, inputW=power, outputW=420 if k == "dp3" else 0,
                                 updatedAt=stamp, source="private-mqtt",
                                 operation="charging" if power else "holding")
                for k, charge, power in (("dp3", 80, 600), ("d2", 100, 0),
@@ -66,10 +66,18 @@ def capture(p, url, out):
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
     page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
     page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")
+    share = page.locator(".metric-summary #factNote")
+    assert share.inner_text() == "90%"
+    assert page.evaluate("""() => {
+        const row = document.querySelectorAll('.metric-summary > *');
+        return row.length === 4 && [...row].every(item =>
+          item.getBoundingClientRect().top < row[0].getBoundingClientRect().bottom);
+    }""")
     page.screenshot(path=out/"schedule.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
     page.locator('[data-site-view="statistics"]').click()
     page.locator('#historyGraph [aria-label="Факт за добу"]').wait_for()
+    assert "щонайменше на 43 хв" in page.locator('#historyGraph').inner_text()
     page.screenshot(path=out/"history.png", animations="disabled")
     assert not errors, errors
     browser.close()

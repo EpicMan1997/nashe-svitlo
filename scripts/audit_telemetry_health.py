@@ -3,11 +3,11 @@ import json
 import math
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
-from check_powerocean_health import fetch, age
+from check_powerocean_health import fetch, age, signal_states
 from check_live_status import delta_pro_signals, measured, powerocean_observation
-from check_powerocean_health import signal_states
 
 STATIONS=("dacha:dp3","dacha:d2","dacha:d3p","dacha:r3pw","home:po","solovky:d2","solovky:r2","naumenky:d2")
 FIELDS=("socPercent","inputW","outputW")
@@ -211,7 +211,7 @@ def solovky_observation(frame, row):
     """Compare the DELTA 2 sample clock to the actual history cursor, without logging values."""
     reading = (frame.get("devices") or {}).get("solovky:d2") or {}
     # An official API poll time is not a DELTA 2 observation clock.
-    if row.get("power_valid") is False or not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
+    if not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
         return None, "unavailable", "unknown"
     at = datetime.fromisoformat(reading["updatedAt"].replace("Z", "+00:00"))
     if at.tzinfo is None:
@@ -266,6 +266,33 @@ def cycle_paths(observations):
     return {"cycles":len(observations),**classes}
 
 
+def probe():
+    """Keep one request per endpoint, and minimize skew at a cycle boundary."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        snapshot = pool.submit(fetch, "nashe-svitlo-ecoflow", "snapshot")
+        collector = pool.submit(fetch, "nashe-svitlo-private", "health")
+        health = pool.submit(fetch, "nashe-svitlo-ecoflow", "health")
+        frame = snapshot.result()
+        try:
+            private = collector.result()
+        except (OSError, ValueError):
+            private = {}
+        return health.result(), frame, private
+
+
+def select_cycle(cycles, selected, frame, private, result, now):
+    """The last gateway observation decides SOC regardless of RIVER 2 pairing."""
+    stamp = frame["mqttCollectionAt"]
+    evidence = cycle_evidence(frame, private, result, now)
+    previous = selected.get(stamp)
+    # Keep verified collector evidence if the next poll sees a newer collector
+    # cycle. It cannot establish whether the previous gateway lost its watts.
+    if previous and previous[0] != "unverified" and evidence[0] == "unverified":
+        evidence = previous[:3] + evidence[3:]
+    selected[stamp] = evidence
+    cycles[stamp] = {**result, "river2_power_origin":evidence[1], "soc_evidence":evidence[3]}
+
+
 def main():
     counts=Counter()
     cycles={}
@@ -278,10 +305,7 @@ def main():
     latest_time=None
     for n in range(12):
         try:
-            health=fetch("nashe-svitlo-ecoflow","health")
-            frame=fetch("nashe-svitlo-ecoflow","snapshot")
-            try: private=fetch("nashe-svitlo-private","health")
-            except Exception: private={}
+            health, frame, private = probe()
             now = datetime.now(timezone.utc)
             result=summarize(health,frame,private,now)
             try:
@@ -298,11 +322,8 @@ def main():
                 delta_samples[stamp] = delta_observation(frame, now)
                 result["river2_power_origin"] = river_power_origin(frame, private, result["stations"]["solovky:r2"])
                 observed_origins.setdefault(stamp, set()).add(result["river2_power_origin"])
-                previous = cycles.get(stamp)
-                if result["river2_power_origin"] != "unverified" or previous is None:
-                    selected[stamp] = cycle_evidence(frame, private, result, now)
-                    result["soc_evidence"] = selected[stamp][3]
-                    cycles[stamp]=result
+                select_cycle(cycles, selected, frame, private, result, now)
+                result["soc_evidence"] = selected[stamp][3]
             print("TELEMETRY_AUDIT "+json.dumps(result,sort_keys=True),flush=True)
         except Exception as e:
             counts[("probe_error",type(e).__name__)]+=1

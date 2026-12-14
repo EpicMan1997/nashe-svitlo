@@ -143,3 +143,35 @@ class CoverageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CycleSelectionTests(unittest.TestCase):
+    def test_new_collector_cannot_erase_pair_or_freeze_an_unrelated_soc(self):
+        from audit_telemetry_health import select_cycle, cycle_totals
+        now = datetime.fromisoformat("2026-12-14T12:00:00+00:00")
+        stamp = now.isoformat()
+        private = dict(lastAttemptAt=stamp, river2={"missing":[]})
+        frame = dict(mqttCollectionAt=stamp, devices={
+            "solovky:r2":dict(updatedAt=stamp),
+            "home:po":dict(updatedAt=stamp,socPercent=50,source="private-mqtt")})
+        cycles, selected = {}, {}
+        for origin in ("collector_and_gateway","unverified","missing"):
+            result = dict(status="ok",stations={"home:po":{"fresh":False}},river2_power_origin=origin)
+            select_cycle(cycles,selected,frame,private,result,now)
+            self.assertEqual(selected[stamp][1],"collector_and_gateway")
+            self.assertEqual(cycle_totals(cycles)["powerocean_soc"],int(origin=="collector_and_gateway"))
+            private = {}
+            frame["devices"].pop("home:po",None)
+
+    def test_independent_probes_overlap_and_private_failure_is_unverified(self):
+        from audit_telemetry_health import probe
+        from threading import Barrier
+        from unittest.mock import patch
+        gate=Barrier(3,timeout=3)
+        def sample(worker,path):
+            gate.wait()
+            if worker=="nashe-svitlo-private":
+                raise TimeoutError()
+            return {"path":path}
+        with patch("audit_telemetry_health.fetch",side_effect=sample) as request:
+            self.assertEqual(probe(),({"path":"health"},{"path":"snapshot"},{}))
+            self.assertEqual(request.call_count,3)
