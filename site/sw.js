@@ -1,6 +1,6 @@
 /* Network-first HTML and live data. Only versioned UI assets may bypass the network. */
-const SHELL_CACHE = "nashe-svitlo-static-v197";
-const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=197", "./ecoflow-live.js?v=197", "./ecoflow.js?v=197"];
+const SHELL_CACHE = "nashe-svitlo-static-v198";
+const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=198", "./ecoflow-live.js?v=198", "./ecoflow.js?v=198"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(STATIC)).then(() => self.skipWaiting()));
 });

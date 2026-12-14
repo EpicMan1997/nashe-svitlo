@@ -67,7 +67,8 @@ def capture(p, url, out):
     page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
     page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")
     share = page.locator(".metric-summary #factNote")
-    assert share.inner_text() == "90%"
+    assert share.inner_text() == "На 10%"
+    assert share.get_attribute("data-caption") == "менше без світла"
     assert page.evaluate("""() => {
         const row = document.querySelectorAll('.metric-summary > *');
         return row.length === 4 && [...row].every(item =>
