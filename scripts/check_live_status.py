@@ -37,6 +37,8 @@ def age(value, now):
 def measured(row, now, fields, clock="updatedAt"):
     if not isinstance(row, dict) or row.get("estimated") is True:
         return False
+    if row.get("socOnly") is True and any(f != "socPercent" for f in fields):
+        return False
     source = row.get("source")
     if source not in ("private-mqtt", "official-api"):
         return False
@@ -80,7 +82,7 @@ def check_delta_pro(frame, now):
             print(f"::warning::DELTA Pro 3 {field} missing or expired")
 
 
-def powerocean_charge_source(frame, now):
+def powerocean_observation(frame, now):
     """Compare independent SOC clocks, without reporting readings or timestamps."""
     direct = (frame.get("devices") or {}).get("home:po")
     cached = frame.get("cachedPowerOcean")
@@ -90,11 +92,17 @@ def powerocean_charge_source(frame, now):
             elapsed = age(row.get("socUpdatedAt", row.get("updatedAt")), now)
             candidates.append((elapsed, source, row["socPercent"]))
     if not candidates:
-        return "missing"
+        return "missing", None
     elapsed, source, value = min(candidates)
     if any(seconds == elapsed and other != value for seconds, _, other in candidates):
-        return "conflict"
-    return source
+        return "conflict", None
+    row = direct if source == "direct" else cached
+    stamp = row.get("socUpdatedAt", row.get("updatedAt"))
+    return source, datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def powerocean_charge_source(frame, now):
+    return powerocean_observation(frame, now)[0]
 
 
 def check_samples(frame, now):

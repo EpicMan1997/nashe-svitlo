@@ -6,7 +6,8 @@ from collections import Counter
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from check_powerocean_health import fetch, age
-from check_live_status import delta_pro_signals
+from check_live_status import delta_pro_signals, measured, powerocean_observation
+from check_powerocean_health import signal_states
 
 STATIONS=("dacha:dp3","dacha:d2","dacha:d3p","dacha:r3pw","home:po","solovky:d2","solovky:r2","naumenky:d2")
 FIELDS=("socPercent","inputW","outputW")
@@ -18,6 +19,7 @@ def summarize(health, frame, private, now):
     rows={}
     for key in STATIONS:
         reading=devices.get(key) or {}
+        if not isinstance(reading,dict): reading={}
         elapsed=age(reading.get("updatedAt"),now)
         source=reading.get("source")
         ttl=240 if source=="private-mqtt" else 150
@@ -36,14 +38,16 @@ def summarize(health, frame, private, now):
     if problem and problem not in allowed:
         problem="private_http_error" if str(problem).startswith("private_http_") else "other"
     cached=frame.get("cachedPowerOcean") or {}
-    cached_age=age(cached.get("updatedAt"),now)
-    rows["home:po"]["separate_soc_fresh"]=cached.get("estimated") is not True and valid(cached.get("socPercent")) and cached_age is not None and 0<=cached_age<=240
+    if not isinstance(cached,dict): cached={}
+    cached_age=age(cached.get("socUpdatedAt",cached.get("updatedAt")),now)
+    rows["home:po"]["separate_soc_fresh"]=measured(cached,now,("socPercent",),"socUpdatedAt")
     rows["home:po"]["separate_soc_age_s"]=round(cached_age) if cached_age is not None else None
+    rows["solovky:r2"]["power_valid"]=measured(devices.get("solovky:r2"),now,("inputW","outputW"))
     return {"version":health.get("actualSupplyVersion") if type(health.get("actualSupplyVersion")) is int else None,"status":health.get("status") if health.get("status") in ("ok","degraded","unavailable") else "unknown","problem":problem,"devices":len(devices),"stations":rows}
 
 def river_power_origin(frame, private, row):
     """Classify gateway watts against the collector report for the same cycle."""
-    if not row["fresh"] or row["estimated"] or any(k in row["missing"] for k in ("inputW", "outputW")):
+    if row.get("power_valid") is False or not row["fresh"] or row["estimated"] or any(k in row["missing"] for k in ("inputW", "outputW")):
         return "missing"
     stamp = frame.get("mqttCollectionAt")
     if not stamp or private.get("lastAttemptAt") != stamp or row["source"] != "private-mqtt":
@@ -72,24 +76,8 @@ def cycle_evidence(frame, private, result, now):
         elapsed = age(river.get("updatedAt"), now)
         if elapsed is not None and 0 <= elapsed <= 240:
             river_at = datetime.fromisoformat(river["updatedAt"].replace("Z", "+00:00"))
-    po = devices.get("home:po") or {}
-    cached = frame.get("cachedPowerOcean") or {}
-    candidates = []
-    for source, reading in (("direct", po), ("separate", cached)):
-        value = reading.get("socPercent")
-        if reading.get("estimated") is True or not valid(value) or not 0 <= value <= 100:
-            continue
-        clock = reading.get("socUpdatedAt", reading.get("updatedAt"))
-        elapsed = age(clock, now)
-        if elapsed is not None and 0 <= elapsed <= 240:
-            candidates.append((datetime.fromisoformat(clock.replace("Z", "+00:00")), source, value))
-    if not candidates:
-        return collector, origin, river_at, "missing", None
-    newest = max(t for t, _, _ in candidates)
-    current = [(source, value) for t, source, value in candidates if t == newest]
-    if len({v for _, v in current}) > 1:
-        return collector, origin, river_at, "conflict", None
-    return collector, origin, river_at, current[0][0], newest
+    source, instant = powerocean_observation(frame, now)
+    return collector, origin, river_at, source, instant
 
 
 def evidence_counts(selected):
@@ -132,6 +120,24 @@ def delta_coverage(samples):
     result["both"] = sum(all(sample[k][1] is not None for k in ("charge", "power"))
                          for sample in samples.values())
     return result
+
+
+def record_paths(paths, frame, private, now):
+    """Pair by collector ID. A subsequent unmatched poll cannot invalidate a pair."""
+    stamp = frame.get("mqttCollectionAt")
+    elapsed = age(stamp, now)
+    if elapsed is None or not 0 <= elapsed <= 360:
+        return False
+    paired = private.get("lastAttemptAt") == stamp
+    if paired or stamp not in paths:
+        paths[stamp] = signal_states(private, frame, now)
+    return True
+
+
+def path_counts(paths):
+    """Return aggregate evidence only, never sample times, wattage or percentages."""
+    return {key: dict(Counter("/".join(cycle[key]) for cycle in paths.values()))
+            for key in ("dp3_soc", "dp3_watts", "po_soc", "river_watts")}
 
 
 def cycle_totals(cycles):
@@ -205,7 +211,7 @@ def solovky_observation(frame, row):
     """Compare the DELTA 2 sample clock to the actual history cursor, without logging values."""
     reading = (frame.get("devices") or {}).get("solovky:d2") or {}
     # An official API poll time is not a DELTA 2 observation clock.
-    if not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
+    if row.get("power_valid") is False or not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
         return None, "unavailable", "unknown"
     at = datetime.fromisoformat(reading["updatedAt"].replace("Z", "+00:00"))
     if at.tzinfo is None:
@@ -268,6 +274,7 @@ def main():
     observed_origins={}
     solovky=[]
     delta_samples = {}
+    paths = {}
     latest_time=None
     for n in range(12):
         try:
@@ -286,7 +293,7 @@ def main():
                 latest_time=datetime.now(timezone.utc)
             counts[(result["status"],str(result["problem"]))]+=1
             stamp=frame.get("mqttCollectionAt")
-            if stamp:
+            if record_paths(paths, frame, private, now):
                 # The last DP3 observation in each cycle is independent of RIVER 2 pairing.
                 delta_samples[stamp] = delta_observation(frame, now)
                 result["river2_power_origin"] = river_power_origin(frame, private, result["stations"]["solovky:r2"])
@@ -301,6 +308,7 @@ def main():
             counts[("probe_error",type(e).__name__)]+=1
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
         if n<11: time.sleep(23)
+    print("COLLECTOR_GATEWAY_PATHS "+json.dumps(path_counts(paths)), flush=True)
     print("DELTA_PRO_3_COVERAGE "+json.dumps(delta_coverage(delta_samples)), flush=True)
     print("SOLOVKY_HISTORY_EVIDENCE "+json.dumps(solovky_summary(solovky)),flush=True)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)

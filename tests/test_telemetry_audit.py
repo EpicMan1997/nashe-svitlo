@@ -104,7 +104,7 @@ class EvidenceTests(unittest.TestCase):
         if missing:
             del river["inputW"]
         if cache is not None:
-            frame["cachedPowerOcean"] = dict(updatedAt=clock(cache), socPercent=72)
+            frame["cachedPowerOcean"] = dict(updatedAt=clock(cache), socPercent=72, source="private-mqtt")
         private = dict(lastAttemptAt=clock(0 if paired else 10), river2={"missing":[]})
         result = summarize({},frame,private,now)
         result["river2_power_origin"] = river_power_origin(frame,private,result["stations"]["solovky:r2"])
