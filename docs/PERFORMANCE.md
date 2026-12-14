@@ -66,3 +66,7 @@ The audit checks one configuration request and one schedule request per successf
 The publication step removes standalone CSS comment lines while preserving line numbers. Source documentation stays in Git. Chromium and WebKit compare the serialized CSS rules in their original order before testing the packaged stylesheet.
 
 The file fell from 146,382 to 139,151 bytes. Local gzip compression at level 9 produced 29,219 and 25,529 bytes respectively, a 12.6% reduction. Actual transfer size depends on the server. Five-run Chromium medians for schedule status were 321 to 324 ms cold and 274 to 272 ms warm. These small differences do not demonstrate a startup speedup.
+
+## Reading a day of observations in 1.2.22
+
+The chart now slices UTC day strings at day boundaries. A normal local day takes two UTC date conversions per series instead of 1,440. A missing or malformed day still produces unknown minutes. The regression test compares the minute order across 23, 24 and 25 hours. This improves chart processing after telemetry arrives. The synthetic startup benchmark disables telemetry, so it cannot measure this change.

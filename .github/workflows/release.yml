@@ -1,0 +1,66 @@
+name: Publish verified release
+on:
+  push:
+    branches: [main]
+    paths: [site/version.json]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait for tests and verified Pages deployment at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..50}; do
+            ready=0
+            for file in security-check.yml refresh.yml; do
+              state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file/runs?head_sha=$GITHUB_SHA&event=push&branch=main" --jq '.workflow_runs[0].conclusion // "waiting"')
+              case "$state" in
+                success) ready=$((ready+1)) ;;
+                waiting) ;;
+                *) echo "$file ended with $state"; exit 1 ;;
+              esac
+            done
+            if [ "$ready" = 2 ]; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Match the live version and extract just this changelog entry
+        run: |
+          curl -fsS --retry 3 "https://epicman1997.github.io/nashe-svitlo/version.json?release=$GITHUB_SHA" | cmp - site/version.json
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path('site/version.json').read_text())['version']
+          assert re.fullmatch(r'\d+\.\d+\.\d+', version)
+          entry = Path('CHANGELOG.md').read_text().split('\n## ', 2)[1]
+          title, notes = entry.split('\n', 1)
+          assert title.startswith('[' + version + '] - ') and notes.strip()
+          Path('notes.md').write_text(notes.strip() + '\n')
+          PY
+      - name: Publish once without moving existing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version site/version.json)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+            exit 0
+          fi
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$tags"; then exit 1; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Наше Світло $tag" --notes-file notes.md

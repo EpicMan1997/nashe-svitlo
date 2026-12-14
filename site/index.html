@@ -17,7 +17,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
     .catch(()=>null).finally(()=>clearTimeout(configTimer));
 }
 </script>
-<script src="./ecoflow-live.js?v=193" defer></script><script src="./ecoflow.js?v=193" defer></script>
+<script src="./ecoflow-live.js?v=194" defer></script><script src="./ecoflow.js?v=194" defer></script>
 <style>:root{color-scheme:dark;--bg:#0f172a;--panel:#111827;--line:#334155;--green:#16a34a;--red:#dc2626;--yellow:#facc15}*{box-sizing:border-box}body{background:var(--bg);color:#f8fafc;font:15px system-ui;margin:0}main{max-width:1050px;margin:auto;padding:24px 16px}header{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{margin:0;font-size:clamp(26px,5vw,39px)}small{background:#233852;border-radius:8px;padding:5px;font-size:.5em}#clock{font-size:clamp(21px,4vw,30px);font-weight:800;color:var(--yellow);text-align:right;font-variant-numeric:tabular-nums}#clock span{display:block;color:#cbd5e1;font-size:12px}.tabs{display:flex;gap:8px;margin:20px 0}.tabs button{padding:11px 22px;background:#1b2b42;color:#cbd5e1;border:1px solid #31435f;border-radius:11px;font:700 15px system-ui;cursor:pointer}.tabs button[aria-selected=true]{background:#28476c;color:#fff}.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}.card{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:20px;min-width:0}.heading{display:flex;gap:10px;justify-content:space-between;align-items:center}.heading b{font-size:21px}.status{font-size:12px;font-weight:700;background:#163323;color:#bbf7d0;border-radius:40px;padding:7px 10px}.status.stale,.status.suspended,.status.unknown{color:#fecaca;background:#4a1824}.status.preliminary{color:#fde68a;background:#49351c}.status.building-plan,.status.queue-plan{color:#cbd5e1;background:#233852}.metric{margin-top:14px;font-size:13px;color:#cbd5e1}.metric b{font-size:30px;color:white;margin-right:7px}.alert{background:#451e29;color:#fecdd3;padding:10px;border-radius:9px;margin-top:12px;font-size:13px}.graph{height:147px;position:relative;margin:26px 0 0}.bar{position:absolute;left:0;right:0;top:52px;height:28px;border-radius:7px;overflow:hidden;background:var(--green)}.off{position:absolute;top:0;height:100%;background:var(--red)}.gray{position:absolute;top:0;height:100%;background:#8a3044}.gray:nth-child(odd){background:#632638} .bar.preliminary:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,#facc152e 0 6px,transparent 6px 13px)}.bar.stale:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,#fb718577 0 6px,transparent 6px 13px)}.axis{position:absolute;color:#cbd5e1;font-size:12px;font-weight:700;transform:translateX(-50%);white-space:nowrap}.axis.up{top:25px}.axis.down{top:94px}.axis.start{top:94px;left:0!important;transform:none}.axis.end{top:94px;left:100%!important;transform:translateX(-100%)}.marker{position:absolute;top:6px;transform:translateX(-50%);pointer-events:none;z-index:3}.marker em{font-size:11px;font-style:normal;white-space:nowrap;display:block;background:#302a20;border:1px solid #98741b;color:#facc15;border-radius:7px;padding:4px 7px;transform:translateX(-50%)}.marker i{display:block;background:#facc15;width:2px;height:71px;margin:auto}.intervals{display:flex;gap:8px;flex-wrap:wrap}.intervals span{padding:6px 10px;border-radius:8px;background:#1f3049;font-weight:700}.muted{font-size:13px;color:#94a3b8}.sources{margin-top:20px;border-top:1px solid #334155;padding-top:12px;font-size:13px}details summary{cursor:pointer;color:#cbd5e1;font-weight:650}a{color:#93c5fd}.event{background:#1b2b42;border-radius:10px;padding:12px;font-size:14px;margin-top:9px}.event b{display:block;color:#fcd34d;font-size:12px}.older{margin-top:16px}.history h2{margin:0;font-size:17px}@media(max-width:800px){.layout{grid-template-columns:1fr}}@media(max-width:480px){.card{padding:14px}.axis{font-size:11px}h1{font-size:25px}}
 
 /* Compact header and recognizable bulb */
@@ -523,7 +523,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){
   .location-chevron::before,.schedule-details summary .chevron::before,.changes-arrow::before{transition:none!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=193">
+</style><link rel="stylesheet" href="./ecoflow.css?v=194">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -1574,9 +1574,17 @@ function actualKyivMidnight(iso){
  const utc=Date.parse(iso+'T00:00:00Z');
  return utc-minute(actualTimeFormat.format(new Date(utc)))*60000;
 }
-function actualBin(days,t){
- const d=new Date(t),v=days?.[d.toISOString().slice(0,10)];
- return typeof v==='string'&&v.length===1440?v[d.getUTCHours()*60+d.getUTCMinutes()]:'0';
+// Read one UTC block at a time. Local days can span 23, 24 or 25 hours.
+function actualWindow(days,start,count){
+ let result='';
+ while(result.length<count){
+  const date=new Date(start+result.length*60000);
+  const offset=date.getUTCHours()*60+date.getUTCMinutes();
+  const length=Math.min(1440-offset,count-result.length);
+  const day=days?.[date.toISOString().slice(0,10)];
+  result+=typeof day==='string'&&day.length===1440?day.slice(offset,offset+length):'0'.repeat(length);
+ }
+ return result;
 }
 function actualDateTime(value){
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value||''))return null;
@@ -1633,8 +1641,9 @@ function continueActualGreen(wall,flow,minuteNow,generatorRunning){
 function actualRuns(days,iso){
  const start=actualKyivMidnight(iso),end=actualKyivMidnight(tomorrow(iso)),count=Math.round((end-start)/60000);
  const runs=[],totals={'0':0,'1':0,'2':0,'3':0,'4':0,'5':0};
+ const bins=actualWindow(days,start,count);
  for(let i=0;i<count;i++){
-  const mode=actualBin(days,start+i*60000);totals[mode]++;
+  const mode=bins[i];totals[mode]++;
   const last=runs[runs.length-1];
   if(last&&last.mode===mode)last.end=i+1;else runs.push({start:i,end:i+1,mode});
  }
@@ -1965,9 +1974,8 @@ function renderActualSchedule(n=now()){
  // Owner confirms continuous telemetry for all elapsed minutes on Dec 6
  // up to the latest confirmation (19:03 Kyiv), not future minutes.
  const ownerUntil=locationId==='dacha'&&n.iso==='2026-12-06'&&!running?Math.min(n.h*60+n.m,1143):0;
- const coverage=Array(1440).fill('0');
  const coverageDays=live.locations?.[locationId]?.coverage;
- if(count===1440&&coverageDays)for(let i=0;i<1440;i++)coverage[i]=actualBin(coverageDays,start+i*60000);
+ const coverage=count===1440&&coverageDays?actualWindow(coverageDays,start,1440).split(''):Array(1440).fill('0');
  // Until the new Worker is deployed, use the same bounded visual estimate
  // throughout the day, not only during the previously confirmed morning.
  // After coverage starts, its actual gaps take precedence over the heuristic.
@@ -2147,7 +2155,7 @@ function updateHistoryDates(){
 function dailyHistorySummary(actual,estimates,ranges,hasPlan){
  if(!actual)return null;
  const size=actual.day_minutes||1440;
- const measured=Array(size).fill('0'),displayed=Array(size).fill('0');
+ const measured=Array(size).fill('0');
  const apply=(target,segments,onlyUnknown=false)=>{
   for(const [a,b,m] of segments){
    if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b>size||a>=b||!['1','2','3'].includes(m))continue;
@@ -2155,7 +2163,7 @@ function dailyHistorySummary(actual,estimates,ranges,hasPlan){
   }
  };
  apply(measured,actual.segments||[]);
- apply(displayed,actual.segments||[]);
+ const displayed=estimates.length?measured.slice():measured;
  apply(displayed,estimates,true);
  const count=(arr,m)=>arr.reduce((n,v)=>n+(v===m?1:0),0);
  const result={on:count(displayed,'1'),off:count(displayed,'2'),generator:count(displayed,'3'),unknown:count(displayed,'0'),
@@ -2181,8 +2189,21 @@ function dailyHistorySummary(actual,estimates,ranges,hasPlan){
   }
   return known?Math.round(matched*1000/known)/10:null;
  };
- result.agreement=agreement(displayed);result.observedAgreement=agreement(measured);
+ result.agreement=agreement(displayed);result.observedAgreement=displayed===measured?result.agreement:agreement(measured);
  return result;
+}
+function outageExcess(summary,plan,ranges,size){
+ if(size!==1440||!summary||plan?.status!=='normal'||!Array.isArray(plan.outages))return '';
+ let end=0,total=0;
+ for(const [a,b] of ranges){
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<end||b<=a||b>1440)return '';
+  total+=b-a;end=b;
+ }
+ if(plan.total_minutes!=null&&plan.total_minutes!==total)return '';
+ const excess=summary.observedOff-total;
+ if(excess<=0)return '';
+ const partial=summary.observedOn+summary.observedOff!==size;
+ return 'За даними EcoFlow, відключення перевищили графік '+(partial?'щонайменше ':'')+'на '+seasonMinutes(excess)+'.';
 }
 function renderHistoryGraph(){
  const host=$('historyGraph'),key=$('historyLocation').value,iso=$('historyDate').value;
@@ -2200,6 +2221,7 @@ function renderHistoryGraph(){
  const planBar=plan?segment(0,1440,'1',1440)+ranges.map(([a,b])=>segment(a,b,'2',1440)).join(''):'';
  const homeEstimates=key==='home'&&size===1440?homeHistoryEstimates(actual?.segments||[],1440,iso):[];
  const summary=dailyHistorySummary(actual,homeEstimates,ranges,Boolean(plan));
+ const excess=outageExcess(summary,plan,ranges,size);
  const estimatedMinutes=summary?.estimated||0;
  const actualBar=(actual?.segments||[]).map(([a,b,m])=>segment(a,b,m,size)).join('')+
  homeEstimates.map(([a,b,m])=>'<i class="home-history-estimate h'+m+'" style="left:'+a*100/size+'%;width:'+(b-a)*100/size+'%" title="Оцінка між однаковими вимірами: '+esc(clock(a)+' – '+clock(b))+'"></i>').join('');
@@ -2213,6 +2235,7 @@ function renderHistoryGraph(){
  const actualList=actual?[...(actual.segments||[]).map(r=>[...r,false]),...homeEstimates.map(r=>[...r,true])].sort((a,b)=>a[0]-b[0]).map(([a,b,m,estimated])=>'<p>'+esc(clock(a)+' – '+clock(b))+' · '+esc({'1':'Зі світлом','2':'Без світла','3':'Генератор'}[m]||'Невідомо')+(estimated?' (оцінка)':'')+'</p>').join(''):'<p>Немає даних</p>';
  host.innerHTML='<p class="muted">'+esc(planText)+'</p>'+timeline('План',planBar)+timeline('Факт',actualBar)+
  '<div class="daily-history-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>'+
+ (excess?'<p class="muted">'+esc(excess)+'</p>':'')+
  '<div class="actual-legend"><span><i class="actual-1"></i>Зі світлом</span><span><i class="actual-2"></i>Без світла</span><span><i class="actual-3"></i>Генератор</span><span><i class="actual-0"></i>Немає даних</span></div>'+
  '<div class="daily-history-metrics">'+metric('План: без світла',duration(plan?.total_minutes),'history-off')+
  metric(summary?.estimatedOff?'Без світла (з оцінкою)':'Факт: без світла',duration(summary?.off),'history-off',estimateDetail(summary?.observedOff,summary?.estimatedOff))+

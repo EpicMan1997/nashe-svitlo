@@ -1171,3 +1171,27 @@ test('rapid statistics navigation shares the pending request and retries after a
   reject(new Error('offline'));
   await new Promise(setImmediate);
 });
+
+test('UTC block reads preserve minute order across midnight, missing days and DST',()=>{
+ const read=vm.runInNewContext(source.slice(source.indexOf('function actualWindow('),source.indexOf('function actualDateTime('))+';actualWindow');
+ const start=Date.parse('2026-10-24T21:00:00Z');
+ const days={'2026-10-24':'4'.repeat(1440),'2026-10-25':'520'.repeat(480)};
+ for(const size of [1380,1440,1500]){
+  assert.equal(read(days,start,size),'4'.repeat(180)+days['2026-10-25'].slice(0,size-180));
+ }
+ assert.equal(read({...days,'2026-10-24':'5'},start,1440),'0'.repeat(180)+days['2026-10-25'].slice(0,1260));
+ assert.equal(read(null,start,1500),'0'.repeat(1500));
+});
+
+test('daily excess uses observed outage time only and labels lower bounds',()=>{
+ const excess=vm.runInNewContext(source.slice(source.indexOf('function outageExcess('),source.indexOf('function renderHistoryGraph('))+';outageExcess',{seasonMinutes:m=>m+' хв'});
+ const plan={status:'normal',outages:[['00:00','01:00']],total_minutes:60};
+ const run=(off,on,p=plan,r=[[0,60]],size=1440)=>excess({observedOff:off,observedOn:on,off:off+50},p,r,size);
+ assert.match(run(103,1337),/графік на 43 хв/);
+ assert.match(run(103,900),/щонайменше на 43 хв/);
+ assert.equal(run(60,900),'');
+ assert.equal(run(103,1337,{...plan,status:'preliminary'}),'');
+ assert.equal(run(103,1337,plan,[[0,60],[50,70]]),'');
+ assert.equal(run(103,1337,plan,[[0,60]],1500),'');
+ assert.equal(run(103,1337,null),'');
+});

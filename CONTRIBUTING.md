@@ -40,3 +40,9 @@ Follow the [mobile benchmark guide](docs/PERFORMANCE.md) for the local Chrome se
 - Report publication as successful only after the actual deployment and live verification succeed. For gateway changes, confirm the live inference version as well.
 
 See [AGENTS.md](AGENTS.md) for the full release policy.
+
+### Publishing and rollback
+
+A push to main changing `site/version.json` starts [release verification](.github/workflows/release.yml). Both the quality checks and Pages verification for the same commit must succeed. The release job compares the deployed manifest with the repository and publishes only the matching changelog section. A refresh of schedule data does not create a release.
+
+For a client regression, restore the affected client files from the last working commit in a new commit. Preserve generated archives and any later fixes. Give the correction a new patch version and cache number, update the asset URLs and add a changelog entry. Re-run the checks above and confirm the deployed version. Never move an existing tag.

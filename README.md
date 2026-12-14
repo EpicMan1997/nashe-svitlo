@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="site/favicon.svg" alt="Nashe Svitlo lightbulb" width="72" height="72">
+[![Nashe Svitlo dashboard showing sample schedules and power history](docs/screenshots/cover.jpg)](https://epicman1997.github.io/nashe-svitlo/case-study/)
 
 # Nashe Svitlo · Наше Світло
 
-**Electricity outage monitoring and home energy dashboard**
+A personal, AI-assisted project built to answer a practical question during outages in Ukraine. When does the schedule disagree with the evidence from a backup power station?
 
 [![Production deployment](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml)
 [![Quality checks](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml)
 [![Live availability and freshness](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES_modules-F7DF1E)
+[![Release](https://img.shields.io/github/v/release/EpicMan1997/nashe-svitlo)](https://github.com/EpicMan1997/nashe-svitlo/releases)
 ![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8)
 
 [**Interactive case study**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
@@ -22,7 +22,7 @@
   <img src="docs/screenshots/history.png" width="310" alt="Historical comparison with outage totals, missing observations and agreement">
 </p>
 
-The [interactive example](site/case-study/) lets you simulate a 33-minute gap or total signal loss. It runs entirely in the browser with synthetic data.
+The [interactive example](https://epicman1997.github.io/nashe-svitlo/case-study/) lets you simulate a 33-minute gap or total signal loss. It runs entirely in the browser with synthetic data.
 
 Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the history chart marks 33 minutes without measurements. Those minutes stay out of the agreement calculation.
 
@@ -33,6 +33,14 @@ Both screenshots use [synthetic data](scripts/portfolio.py). The grey gap in the
 | Slow repeat visits on mobile | Start the schedule request during HTML transfer and reuse versioned assets | [Seven-run comparison](docs/PERFORMANCE.md) · repeat status took 270 ms vs 417 ms in local Chromium |
 | Conflicting schedules | Reconcile provider reports by date and supply group | [Decision rules](scripts/schedule_decisions.py) · [Regression tests](tests/test_refresh.py) |
 | Incomplete battery reports | Track missing measurements separately from zero and keep unknown periods visible | [Freshness rules](docs/TELEMETRY.md) · [Gateway tests](cloudflare/ecoflow/worker.test.mjs) |
+
+### Follow one incident
+
+A user sees a charge percentage but no power reading. How can you tell whether the site is broken?
+
+1. Inspect the [freshness rules](docs/TELEMETRY.md). Charge and wattage can arrive at different times.
+2. Compare the [collector and gateway cycles](scripts/audit_telemetry_health.py). A repeated response is not an independent sample.
+3. Check the [client tests](tests/ecoflow-live.test.cjs) for partial packets. An absent measurement must never become a measured zero.
 
 ## Overview
 
