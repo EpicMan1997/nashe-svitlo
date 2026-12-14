@@ -1199,9 +1199,24 @@ test('daily excess uses observed outage time only and labels lower bounds',()=>{
 test('today compares elapsed minutes only, excluding estimates, gaps and generator',()=>{
  const totals=Function(source.slice(source.indexOf('function observedToday('),source.indexOf('function showToday('))+';return observedToday')();
  const runs=['1','2','3','4','5','0','2'].map((mode,i)=>({start:i*10,end:i*10+10,mode}));
- assert.deepEqual(totals(runs,45,[[0,10],[60,80]]),{on:20,off:15,partial:true,excess:5});
+ assert.deepEqual(totals(runs,45,[[0,10],[60,80]]),{on:20,off:15,planned:10,partial:true,excess:5});
  assert.equal(totals(runs,20,[[15,80]]).excess,5);
  assert.equal(totals(runs,20,[[0,4],[3,5]]).excess,0);
  assert.equal(totals(runs,20,null).excess,0);
  assert.equal(totals(runs,20,[]).partial,false);
+});
+
+test('elapsed share follows rounded Fact without rounding the archive or counting future outages',()=>{
+ const share=Function(source.slice(source.indexOf('function roundActualTime('),source.indexOf('function timelineSegment('))+
+  source.slice(source.indexOf('function todayShare('),source.indexOf('function renderActualSchedule('))+';return todayShare')();
+ const ratio=(off,planned=240,gap=7,gen=false,end=360)=>share({on:730-off-gap,off,planned},[{a:end-off,b:end,mode:'2'}],730,gen);
+ assert.equal(ratio(235),'Без світла · 100% від плану');
+ assert.match(ratio(180),/75%/);
+ assert.match(ratio(300),/125%/);
+ assert.match(ratio(130,130,0,false,730),/100%/);
+ assert.equal(ratio(240,null),'');
+ assert.equal(ratio(240,240,16),'');
+ assert.equal(ratio(240,240,0,true),'');
+ assert.equal(ratio(240,0),'Відключення поза планом');
+ assert.equal(ratio(0,0),'');
 });
