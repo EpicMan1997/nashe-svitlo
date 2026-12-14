@@ -1220,3 +1220,24 @@ test('elapsed share follows rounded Fact without rounding the archive or countin
  assert.equal(ratio(240,0),'Відключення поза планом');
  assert.equal(ratio(0,0),'');
 });
+
+test('12:10 dashboard keeps rounded 100% beside plan totals and raw 235 minutes in details',async()=>{
+ const r=runDashboard(payload=>{
+  const date=payload.today_date;
+  payload.locations.dacha.days[date]={date,status:'normal',sources:[],
+    outages:[['02:00','06:00'],['13:00','19:00'],['23:30','24:00']]};
+ },'2026-12-14T10:10:00Z');
+ await new Promise(setImmediate);
+ const days={'2026-12-13':'0'.repeat(1320)+'1'.repeat(120),
+  '2026-12-14':'11'+'2'.repeat(235)+'1'.repeat(366)+'0'.repeat(837)};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ const markup=r.node('display').innerHTML;
+ assert.match(markup,/metric-primary.*metric-secondary.*id="factNote".*id="metricInfoControl".*id="actualGraphLayer"/);
+ assert.equal(r.node('factNote').textContent,'100%');
+ assert.equal(r.node('factNote').getAttribute('aria-label'),'Без світла · 100% від плану');
+ assert.match(r.node('actualInfoDetail').textContent,/3 год 55 хв/);
+ days['2026-12-14']='0'.repeat(1440);
+ r.windowEvents['svitlo:actual-update']();
+ assert.equal(r.node('factNote').textContent,'');
+});

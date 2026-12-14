@@ -696,3 +696,47 @@ test('early config still enforces the worker allowlist', async () => {
   assert.equal(f.api.summary().status, 'error');
   assert.equal(f.snapshotCalls.length, 0);
 });
+
+test('DELTA Pro 3 accepts a clocked MQTT pair independently of SOC and rejects expired repeats', async()=>{
+ const key='dacha:dp3';
+ const {f,frame}=await independentClockFixture(at=>({[key]:{
+   source:'private-mqtt',updatedAt:at(239),inputW:0,outputW:127,chargeMinutes:15,runtimeMinutes:142}}));
+ const reading=f.api.reading(key);
+ assert.equal(reading.inputW,0);
+ assert.equal(reading.outputW,127);
+ assert.equal(reading.socPercent,null);
+ assert.equal(reading.runtimeMinutes,null);
+ assert.equal(reading.chargeMinutes,null);
+ assert.equal(f.api.acceptFrame(frame),true);
+ f.advance(1500);
+ assert.equal(f.api.acceptFrame(frame),false);
+ assert.equal(f.api.reading(key),null);
+});
+
+test('an incomplete or unclocked DP3 power-only packet cannot replace evidence', async()=>{
+ const key='dacha:dp3';
+ for(const change of [{inputW:null},{source:null},{socOnly:true},{updatedAt:undefined},{estimated:true},{retained:true}]){
+  const {f}=await independentClockFixture(at=>({[key]:{
+   updatedAt:at(5),source:'private-mqtt',inputW:0,outputW:50,...change}}));
+  assert.equal(f.api.reading(key),null);
+ }
+});
+
+test('PowerOcean invalidated charge cannot resurface from module percentages', async()=>{
+ const key='home:po';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{
+   updatedAt:at(30),source:'private-mqtt',batteryW:200,socPercent:70,moduleSocPercent:[70]}}));
+ f.api.acceptFrame({...frame,cachedPowerOcean:{updatedAt:at(30),socPercent:71}});
+ assert.equal(f.api.reading(key).socPercent,null);
+ assert.equal(f.api.reading(key).moduleSocPercent,null);
+ assert.equal(f.api.reading(key).batteryW,200);
+});
+
+test('charge-only RIVER 2 packets never supply watts or runtime', async()=>{
+ const key='solovky:r2';
+ const {f}=await independentClockFixture(at=>({[key]:{
+   updatedAt:at(10),source:'private-mqtt',socOnly:true,socPercent:50,inputW:0,outputW:100,runtimeMinutes:89}}));
+ const row=f.api.reading(key);
+ assert.equal(row.socPercent,50);
+ for(const field of ['inputW','outputW','runtimeMinutes'])assert.equal(row[field],null);
+});

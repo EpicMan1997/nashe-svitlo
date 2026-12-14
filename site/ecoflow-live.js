@@ -93,6 +93,12 @@
   };
   function normaliseReading(raw, emittedMs) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if(raw.socOnly===true){
+      // A charge-only record is not evidence of power, flow or runtime.
+      const {updatedAt,socPercent,source,estimated,retained}=raw;
+      raw={updatedAt,socPercent,source,estimated,retained,
+        ...(Object.hasOwn(raw,'socUpdatedAt')?{socUpdatedAt:raw.socUpdatedAt}:{})};
+    }
     const stamp = Object.prototype.hasOwnProperty.call(raw, 'updatedAt') ?
       isoTime(raw.updatedAt) : emittedMs;
     if (stamp === null) return null;
@@ -192,12 +198,12 @@
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
       if(workerFresh(primary)){
         if(key==='dacha:dp3'&&expiredSoc(primary))
-          return {...primary,socPercent:null,runtimeMinutes:null,chargeMinutes:null};
+          return {...primary,socPercent:null,moduleSocPercent:null,runtimeMinutes:null,chargeMinutes:null};
         if(key==='home:po'){
           const stamp=primary.socUpdatedMs??primary.updatedMs;
           if(expiredSoc(primary)||stamp<=disputedSocMs||
             (powerOceanHistory?.updatedMs>stamp&&Number.isFinite(primary.socPercent)))
-            return {...primary,socPercent:null};
+            return {...primary,socPercent:null,moduleSocPercent:null,chargeMinutes:null,runtimeMinutes:null};
         }
         return {...primary};
       }
@@ -264,6 +270,20 @@
     return ['socPercent','inputW','outputW','operation','flowVersion','supplyMode','batteryW',
       'solarW','chargeMinutes','runtimeMinutes'].every(k=>raw[k]===undefined||raw[k]===prior[k]);
   }
+  function transportReading(key,entry,emitted,primary,maxAge){
+    if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key))||primary&&entry?.estimated===true)return null;
+    const value=normaliseReading(entry,emitted);
+    if(!value||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)return null;
+    if(value.socPercent!==null)return value;
+    if(!primary)return null;
+    const pair=Number.isFinite(value.inputW)&&Number.isFinite(value.outputW);
+    if(key==='home:po'&&(pair||Number.isFinite(value.batteryW)))return value;
+    // Accept one genuine DP3 packet. Never combine a previous SOC with newer watts.
+    if(key==='dacha:dp3'&&pair&&value.source==='private-mqtt'&&!value.retained&&
+       isoTime(entry.updatedAt)!==null&&value.updatedMs<=Math.min(emitted,Date.now()))
+      return {...value,moduleSocPercent:null,runtimeMinutes:null,chargeMinutes:null};
+    return null;
+  }
   function acceptWorkerFrame(raw, source) {
     if(!enabled||!raw||raw.version!==1||raw.mode!==(source==='worker'?'worker-poll':'scheduled')||!raw.devices||typeof raw.devices!=='object'||Array.isArray(raw.devices))return false;
     const emitted=isoTime(raw.emittedAt), primary=source==='worker', maxAge=primary?WORKER_MAX_AGE_MS:PUBLISHED_MAX_AGE_MS;
@@ -314,14 +334,13 @@
     }
     if(raw.connection==='unavailable'){refreshStatus();return false;}
     const signature=JSON.stringify(raw);
-    if(signature===(primary?workerSignature:fallbackSignature))return Object.entries(raw.devices).some(([key,value])=>(primary?WORKER_KEYS.includes(key):KNOWN.has(key))&&normaliseReading(value,emitted)?.socPercent!=null);
+    if(signature===(primary?workerSignature:fallbackSignature))
+      return Object.entries(raw.devices).some(([key,entry])=>transportReading(key,entry,emitted,primary,maxAge));
     const next=new Map(primary?workerReadings:fallbackReadings);
     let usable=0;
     for(const [key,entry] of Object.entries(raw.devices)){
-      if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key)))continue;
-      if(primary&&entry?.estimated===true)continue;
-      const value=normaliseReading(entry,emitted);
-      if(!value||(value.socPercent===null&&!(primary&&key==='home:po'&&value.estimated!==true&&(Number.isFinite(value.batteryW)||(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)))))||Date.now()-value.updatedMs>(primary?readingAge(value):maxAge)||value.updatedMs>emitted+60000)continue;
+      const value=transportReading(key,entry,emitted,primary,maxAge);
+      if(!value)continue;
       const prior=next.get(key);
       if((!prior||prior.updatedMs<=value.updatedMs)&&
         !(primary&&key==='dacha:dp3'&&incompleteDeltaRepeat(prior,value,entry)))next.set(key,value);
