@@ -2753,3 +2753,16 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 #ecoflow #eco-tab-ecoflow .eco-soc-verified .eco-charge-track i{animation:none}
 
 #ecoflow .eco-previous-power{display:block;color:#fde68a;font-size:11px;margin:5px 0}
+
+/* Keep the primary charge bar and both power readings together on phones. */
+@media(max-width:640px){
+ #ecoflow #eco-tab-ecoflow #eco-devices .eco-system-combined .eco-system-head{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;margin:0 0 6px
+ }
+ #ecoflow #eco-tab-ecoflow #eco-devices .eco-system-combined .eco-system-total{
+  width:auto;grid-column:2;grid-row:1
+ }
+ #ecoflow #eco-tab-ecoflow #eco-devices .eco-system-combined{border-color:transparent!important;box-shadow:none!important;padding:9px 4px}
+ #ecoflow #eco-tab-ecoflow #eco-devices .eco-system-combined .eco-charge-track{height:14px}
+ #ecoflow #eco-tab-ecoflow #eco-devices .eco-system-combined .eco-device-stat{border-color:transparent;padding:7px}
+}

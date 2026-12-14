@@ -1195,3 +1195,13 @@ test('daily excess uses observed outage time only and labels lower bounds',()=>{
  assert.equal(run(103,1337,plan,[[0,60]],1500),'');
  assert.equal(run(103,1337,null),'');
 });
+
+test('today compares elapsed minutes only, excluding estimates, gaps and generator',()=>{
+ const totals=Function(source.slice(source.indexOf('function observedToday('),source.indexOf('function showToday('))+';return observedToday')();
+ const runs=['1','2','3','4','5','0','2'].map((mode,i)=>({start:i*10,end:i*10+10,mode}));
+ assert.deepEqual(totals(runs,45,[[0,10],[60,80]]),{on:20,off:15,partial:true,excess:5});
+ assert.equal(totals(runs,20,[[15,80]]).excess,5);
+ assert.equal(totals(runs,20,[[0,4],[3,5]]).excess,0);
+ assert.equal(totals(runs,20,null).excess,0);
+ assert.equal(totals(runs,20,[]).partial,false);
+});
