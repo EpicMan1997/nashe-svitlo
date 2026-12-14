@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "checked_at": "2026-12-14T02:09:13+02:00",
+  "checked_at": "2026-12-14T12:15:02+02:00",
   "locations": {
     "dacha": {
       "status": "clear",
       "alert": null,
-      "checked_at": "2026-12-14T02:09:13+02:00"
+      "checked_at": "2026-12-14T12:15:02+02:00"
     },
     "city": {
       "status": "unknown",
