@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
-from mobile_webkit import fixture
+from mobile_webkit import compare_styles, fixture
 from offline_audit import Handler
 
 
@@ -101,11 +101,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp) / "site"
         shutil.copytree(args.site, root)
-        fixture(root)
+        styles = fixture(root)
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(DelayedHandler, directory=root)) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
+                compare_styles(browser, styles)
                 runs = [sample(browser, f"http://127.0.0.1:{server.server_port}/", args.site == Path("site")) for _ in range(args.runs)]
                 for i, phase in enumerate(("cold", "warm")):
                     print(phase, {k: round(median(r[i][k] for r in runs)) for k in runs[0][i]})

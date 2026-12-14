@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from playwright.sync_api import sync_playwright
-from harden_app_shell import harden_html
+from harden_app_shell import harden_html, prepare_css
 from offline_audit import Handler
 
 
@@ -28,6 +28,30 @@ def fixture(root):
     (root/"ecoflow-live-config.json").write_text('{"enabled":false}')
     html = root/"index.html"
     html.write_text(harden_html(html.read_text()))
+    return prepare_css(root)
+
+
+def compare_styles(browser, styles):
+    """Require the same ordered CSS rules before and after packaging."""
+    page = browser.new_page()
+    try:
+        count = page.evaluate("""([source, built]) => {
+            const rules = css => {
+                const style = document.createElement('style');
+                style.textContent = css;
+                document.head.append(style);
+                const result = Array.from(style.sheet.cssRules, rule => rule.cssText);
+                style.remove();
+                return result;
+            };
+            const before = rules(source), after = rules(built);
+            if (!before.length || JSON.stringify(before) !== JSON.stringify(after))
+                throw new Error('Published stylesheet changed CSS rules');
+            return before.length;
+        }""", list(styles))
+        print(f"Verified {count} CSS rules")
+    finally:
+        page.close()
 
 
 def check_layout(page, width, height):
@@ -98,11 +122,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp)/"site"
         shutil.copytree("site", root)
-        fixture(root)
+        styles = fixture(root)
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=root)) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 browser = p.webkit.launch()
+                compare_styles(browser, styles)
                 for width, height in ((375, 667), (402, 874), (440, 956)):
                     for standalone in (False, True):
                         check(browser, f"http://127.0.0.1:{server.server_port}/", width, height, standalone)

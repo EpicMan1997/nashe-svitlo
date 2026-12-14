@@ -68,7 +68,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root=Path(tmp)/"site"
         shutil.copytree("site",root)
-        from harden_app_shell import harden_html
+        from harden_app_shell import harden_html, prepare_css
+        prepare_css(root)
         html=root/"index.html"
         html.write_text(harden_html(html.read_text(encoding="utf-8")),encoding="utf-8")
         (root/"ecoflow-live-config.json").write_text('{"enabled":false}')

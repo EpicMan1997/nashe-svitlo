@@ -27,3 +27,24 @@ class AppShellSecurityTests(unittest.TestCase):
         expected = [base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() for body in inline]
         self.assertEqual(re.findall(r"'sha256-([^']+)'", output), expected)
         self.assertIn('name="referrer" content="no-referrer"', output)
+
+
+class StylesheetBuildTests(unittest.TestCase):
+    def test_only_standalone_comment_lines_are_removed(self):
+        from harden_app_shell import published_css
+        keep = '/*! License */\n.a/**/.b { content: "/* visible */" }\n/* one */ .c {} /* two */'
+        css = '  /* source note */\n' + keep
+        self.assertEqual(published_css(css), '\n' + keep)
+        self.assertEqual(published_css(published_css(css)), published_css(css))
+
+    def test_escaped_newline_disables_filter(self):
+        from harden_app_shell import published_css
+        css = '.a { content: "abc' + chr(92) + '\n/* literal */\n" }'
+        self.assertEqual(published_css(css), css)
+
+    def test_station_css_gets_smaller_without_changing_line_numbers(self):
+        from harden_app_shell import published_css
+        css = (Path(__file__).resolve().parents[1] / 'site/ecoflow.css').read_text()
+        built = published_css(css)
+        self.assertLess(len(built), len(css))
+        self.assertEqual(built.count('\n'), css.count('\n'))

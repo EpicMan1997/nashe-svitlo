@@ -60,3 +60,9 @@ Seven-run mobile medians with a 120 ms delay also applied to configuration. Conf
 | Repeat visit, schedule status in DOM | 265 ms | 276 ms |
 
 The audit checks one configuration request and one schedule request per successful navigation. Small differences in schedule timing are sensitive to the 32 KiB chunk boundary in this simulation.
+
+## Station stylesheet in 1.2.21
+
+The publication step removes standalone CSS comment lines while preserving line numbers. Source documentation stays in Git. Chromium and WebKit compare the serialized CSS rules in their original order before testing the packaged stylesheet.
+
+The file fell from 146,382 to 139,151 bytes. Local gzip compression at level 9 produced 29,219 and 25,529 bytes respectively, a 12.6% reduction. Actual transfer size depends on the server. Five-run Chromium medians for schedule status were 321 to 324 ms cold and 274 to 272 ms warm. These small differences do not demonstrate a startup speedup.

@@ -37,7 +37,27 @@ def harden_html(html):
         raise ValueError("Unexpected HTML charset declaration")
     return html.replace(marker, marker + '<meta http-equiv="Content-Security-Policy" content="' + policy + '">', 1)
 
+# Keep source documentation in Git and line numbers in the published CSS.
+# Only whole comment lines qualify. Leave license banners and inline tokens intact.
+COMMENT_LINE = re.compile(r"^[ \t]*/\*(?![!])(?:(?!\*/)[^\n])*\*/[ \t]*$", re.M)
+
+
+def published_css(css):
+    if "\\\n" in css or css.count("/*") != css.count("*/"):
+        return css
+    return COMMENT_LINE.sub("", css)
+
+
+def prepare_css(root):
+    path = root / "ecoflow.css"
+    css = path.read_text(encoding="utf-8")
+    result = published_css(css)
+    path.write_text(result, encoding="utf-8")
+    return css, result
+
+
 def main():
+    prepare_css(Path("site"))
     path = Path("site/index.html")
     path.write_text(harden_html(path.read_text(encoding="utf-8")), encoding="utf-8")
     print("Generated CSP from exact inline script content")
