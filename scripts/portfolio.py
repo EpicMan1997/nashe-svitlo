@@ -125,7 +125,14 @@ def check_fractional_totals(ctx, url, frame, errors):
     page.goto(url)
     page.locator("#factNote").filter(has_text="≥ 50 хв").wait_for(timeout=8000)
     assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
-    for width in (320, 375, 390, 540, 768, 900, 1024, 1440):
+    check_metric_rows(page)
+    page.add_style_tag(content='.metric-summary,.metric-summary * {font-family:"DejaVu Sans",sans-serif!important}')
+    check_metric_rows(page)
+    page.close()
+
+
+def check_metric_rows(page):
+    for width in (320, 360, 375, 390, 416, 540, 768, 900, 1024, 1440):
         page.set_viewport_size(dict(width=width, height=850))
         assert page.evaluate("""() => {
             const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -136,7 +143,6 @@ def check_fractional_totals(ctx, url, frame, errors):
                 && Math.min(match.bottom,info.bottom)>Math.max(match.top,info.top)
                 && match.right<=info.left && info.right<=innerWidth;
         }"""), width
-    page.close()
 
 
 if __name__ == "__main__":
