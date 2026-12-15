@@ -78,14 +78,15 @@ def capture(p, url, out):
     page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
     page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")
     share = page.locator(".metric-summary #factNote")
-    assert share.inner_text() == "На 10%"
+    assert share.is_hidden()
+    assert share.text_content() == "На 10%"
     assert share.get_attribute("data-caption") == "менше без світла"
+    assert page.locator('#planMatch').inner_text() == '97%'
     assert page.evaluate("""() => {
-        const row = document.querySelectorAll('.metric-summary > *:not(#planMatch)');
-        const match = document.querySelector('#planMatch');
-        if (!match.innerText.includes('%') || match.getBoundingClientRect().top < row[0].getBoundingClientRect().bottom) return false;
-        return row.length === 4 && [...row].every(item =>
-          item.getBoundingClientRect().top < row[0].getBoundingClientRect().bottom);
+        const el = document.querySelector('#planMatch');
+        const caption = getComputedStyle(el,'::after').content;
+        return caption.includes('Відповідність') && !caption.includes('год') &&
+            el.getBoundingClientRect().top < document.querySelector('.metric-primary').getBoundingClientRect().bottom;
     }""")
     page.screenshot(path=out/"schedule.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
@@ -123,7 +124,8 @@ def check_fractional_totals(ctx, url, frame, errors):
     page.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
                lambda r: r.fulfill(json=sample, headers={"Access-Control-Allow-Origin":"*"}))
     page.goto(url)
-    page.locator("#factNote").filter(has_text="≥ 50 хв").wait_for(timeout=8000)
+    page.locator("#factNote").filter(has_text="≥ 50 хв").wait_for(state="attached", timeout=8000)
+    page.locator("#planMatch").wait_for()
     assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
     check_metric_rows(page)
     page.add_style_tag(content='.metric-summary,.metric-summary * {font-family:"DejaVu Sans",sans-serif!important}')
@@ -138,6 +140,13 @@ def check_metric_rows(page):
             const rect = selector => document.querySelector(selector).getBoundingClientRect();
             const main = rect('.metric-primary'), light = rect('.metric-secondary');
             const delta = rect('#factNote'), match = rect('#planMatch'), info = rect('#metricInfoTrigger');
+            if (innerWidth<=680) {
+                const caption = getComputedStyle(document.querySelector('#planMatch'),'::after').content;
+                return !delta.width && !caption.includes('год') && match.width>0
+                    && Math.abs(main.bottom-match.bottom)<3 && main.right<=light.left
+                    && light.right<=match.left && match.right<=info.left && info.right<=innerWidth
+                    && Math.min(match.bottom,info.bottom)>Math.max(match.top,info.top);
+            }
             return Math.abs(main.bottom-delta.bottom)<3 && Math.abs(light.bottom-main.bottom)<3
                 && main.right<=light.left && light.right<=delta.left
                 && Math.min(match.bottom,info.bottom)>Math.max(match.top,info.top)

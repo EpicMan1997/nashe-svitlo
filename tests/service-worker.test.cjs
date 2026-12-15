@@ -6,7 +6,7 @@ const source = fs.readFileSync('site/sw.js', 'utf8');
 const {shell} = JSON.parse(fs.readFileSync('site/version.json'));
 const scope = 'https://example.org/nashe-svitlo/';
 
-function worker({offline = false, missing = false} = {}) {
+function worker({offline = false, missing = false, slow = false} = {}) {
   const events = {}, reads = [], network = [], writes = [];
   const context = {
     self: {registration: {scope}, location: new URL(scope),
@@ -18,10 +18,11 @@ function worker({offline = false, missing = false} = {}) {
       },
       async open() { return {put: async request => writes.push(request.url || request)}; }
     },
-    URL, Response,
+    URL, Response, setTimeout, clearTimeout,
     async fetch(request, options) {
       network.push([request.url, options?.cache]);
       if (offline) throw new Error('offline');
+      if (slow) await new Promise(resolve=>setTimeout(resolve,420));
       return {ok:true, clone:()=>({}), body:'network'};
     }
   };
@@ -75,4 +76,15 @@ test('offline navigation uses installed HTML and never substitutes old readings'
   assert.deepEqual(w.reads,[['./','nashe-svitlo-static-v'+shell]]);
   assert.equal(await w.read('https://other.example/snapshot'), undefined);
   assert.equal(await w.read('case-study/',{mode:'navigate'}), undefined);
+});
+
+test('slow dashboard navigation uses only installed HTML while data still requires network',async()=>{
+ const w=worker({slow:true});
+ assert.equal(await w.read('./?launch=1',{mode:'navigate'}),'installed');
+ assert.deepEqual(w.reads,[['./','nashe-svitlo-static-v'+shell]]);
+ assert.equal((await w.read('data.json')).body,'network');
+ assert.equal(w.reads.length,1);
+ const cold=worker({slow:true,missing:true});
+ assert.equal((await cold.read('index.html',{mode:'navigate'})).body,'network');
+ assert.equal(cold.network.length,1);
 });

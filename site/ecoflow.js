@@ -759,17 +759,16 @@ function dp3AtDischargeLimit(r){
       const fill=track.querySelector('i, span');
       forgetEntrance(track);
       if(!Number.isFinite(pct)||pct<0||pct>100||entranceSeen.has(pending.key))continue;
+      if(!frames||!fill||typeof fill.animate!=='function')continue;
       entranceSeen.add(pending.key);
-      if(frames&&fill&&typeof fill.animate==='function'){
-        // The animation overrides only the painted width, not the live reading.
-        // Subsequent telemetry can update the underlying width independently.
-        const animation=fill.animate(frames,{duration:420,easing:'cubic-bezier(.22,.7,.24,1)',fill:'none'});
-        if(track.id==='eco-location-charge-track')aggregateEntrance=animation;
-      }
+      // The animation overrides only the painted width, not the live reading.
+      // Subsequent telemetry can update the underlying width independently.
+      const animation=fill.animate(frames,{duration:1100,easing:'cubic-bezier(.28,.08,.24,1)',fill:'none'});
+      if(track.id==='eco-location-charge-track')aggregateEntrance=animation;
     }
   }
   function playEnergyEntrance(id,ready){
-    if(!ready||!chargeMotionAllowed()||backupTab!=='ecoflow'||typeof window.IntersectionObserver!=='function'){
+    if(window.svitloOpening?.pending||!ready||!chargeMotionAllowed()||backupTab!=='ecoflow'||typeof window.IntersectionObserver!=='function'){
       clearEntranceObservers();return;
     }
     const tracks=[...$('eco-devices').querySelectorAll('.eco-charge-track[data-energy-direction]')];
@@ -1328,6 +1327,7 @@ function dp3AtDischargeLimit(r){
     if(completedCheckId!==null)localPollResult={checkId:completedCheckId,outcome:numericOutcome(old,captureChargeLabels(grid))};
     renderConnection();
     if(redraw||aggregateChanged)animateChargeChanges(grid,old);
+    if(knownSystems.some(d=>id!=='dacha'||d.id==='dp3'))window.svitloOpening?.update('station');
     playEnergyEntrance(id,knownSystems.length>0);
     renderSolar(place);
     if (refreshOnly && metricOpen && detailPanel && !detailPanel.hidden) {
@@ -1348,6 +1348,7 @@ function dp3AtDischargeLimit(r){
   },true);
   const selectedButton = document.querySelector('[data-location].selected');
   const restored = selectedButton?.dataset.location || 'dacha';
+  window.addEventListener('svitlo:revealed',()=>playEnergyEntrance(activeEcoLocation,true),{once:true});
   updateLocation(restored);
   live?.subscribe(event => {
     updateLocation(activeEcoLocation,true,event?.kind==='poll'?event.checkId:null);

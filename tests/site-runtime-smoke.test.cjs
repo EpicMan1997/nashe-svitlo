@@ -833,7 +833,7 @@ test('entrance waits for each visible bar, survives redraws and runs only once',
  assert.equal(observer.targets.has(unknown),false);
  observer.emit(up,0);observer.emit(up,.2);assert.equal(calls.length,0);
  observer.emit(up,1);assert.equal(calls.length,1);assert.equal(calls[0].frames[0].width,'0%');
- assert.equal(calls[0].options.duration,420);assert.equal(calls[0].options.delay,undefined);
+ assert.equal(calls[0].options.duration,1100);assert.equal(calls[0].options.delay,undefined);
  assert.equal(up.dataset.energyEntrance,undefined);
  observer.emit(up,1);assert.equal(calls.length,1);
  // Background telemetry replaces an off-screen card before it enters.

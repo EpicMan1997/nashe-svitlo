@@ -1,6 +1,6 @@
 /* Network-first HTML and live data. Only versioned UI assets may bypass the network. */
-const SHELL_CACHE = "nashe-svitlo-static-v204";
-const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=204", "./ecoflow-live.js?v=204", "./ecoflow.js?v=204"];
+const SHELL_CACHE = "nashe-svitlo-static-v205";
+const STATIC = ["./", "./favicon.svg", "./touch-bulb-v2.png", "./manifest.webmanifest", "./pwa-icon-192.svg", "./pwa-icon-512.svg", "./ecoflow.css?v=205", "./ecoflow-live.js?v=205", "./ecoflow.js?v=205"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(SHELL_CACHE).then(cache => cache.addAll(STATIC)).then(() => self.skipWaiting()));
 });
@@ -26,9 +26,26 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     // Keep the installed HTML and its assets together until the next
     // installation succeeds, even if a newer navigation is interrupted.
-    event.respondWith(fetch(request, {cache: "no-store"}).catch(async () =>
-      (await caches.match("./", {cacheName: SHELL_CACHE})) || Response.error()
-    ));
+    const network = fetch(request, {cache: "no-store"});
+    const cachedShell = () => caches.match("./", {cacheName: SHELL_CACHE});
+    const root = new URL(self.registration.scope);
+    const dashboard = url.pathname === root.pathname || url.pathname === root.pathname + "index.html";
+    // Prefer fresh HTML. On a stalled connection show the installed shell only.
+    // The browser still checks sw.js and every data request remains network-only.
+    event.respondWith((async () => {
+      let timer;
+      try {
+        if (!dashboard) return await network;
+        const slow = new Promise(resolve => { timer = setTimeout(() => resolve(null), 300); });
+        const response = await Promise.race([network, slow]);
+        if (response) return response;
+        return (await cachedShell().catch(() => null)) || await network;
+      } catch {
+        return (await cachedShell().catch(() => null)) || Response.error();
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+    })());
     return;
   }
   if (url.pathname.endsWith("/ecoflow.css") || url.pathname.endsWith("/ecoflow.js") || url.pathname.endsWith("/ecoflow-live.js")) {

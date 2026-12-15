@@ -24,7 +24,7 @@ A personal, AI-assisted project built to answer a practical question during outa
 
 The [interactive example](https://epicman1997.github.io/nashe-svitlo/case-study/) lets you simulate a 33-minute gap or total signal loss. It runs entirely in the browser with synthetic data.
 
-Both screenshots use [synthetic data](scripts/portfolio.py). In the first, **97%** of observed minutes match the schedule. Rounded outages total 4 h 30 min against 5 h scheduled so far, so the duration is **10% shorter**. Equal durations can still occur at different times. In the second, the station recorded at least **43 extra minutes** without power. The grey gap covers 33 minutes with no measurements and is excluded from the agreement calculation.
+Both screenshots use [synthetic data](scripts/portfolio.py). In the first, **97%** of observed minutes match the schedule. The desktop view also compares durations. Rounded outages total 4 h 30 min against 5 h scheduled so far, so the duration is **10% shorter**. Equal durations can still occur at different times. In the second, the station recorded at least **43 extra minutes** without power. The grey gap covers 33 minutes with no measurements and is excluded from the agreement calculation.
 
 ## Engineering highlights
 

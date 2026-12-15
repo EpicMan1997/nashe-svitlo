@@ -1342,3 +1342,40 @@ test('partial outage difference stays distinct from minute agreement and clears 
  assert.equal(r.node('factNote').textContent,'100%');
  assert.equal(r.node('planMatch').textContent,'100%');
 });
+
+function openingHarness() {
+  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const timers=new Map(), events=[], root=new NodeStub('html');
+  const window={dispatchEvent:e=>events.push(e.type)};
+  vm.runInNewContext(script,{
+    window,Event,document:{visibilityState:'hidden',documentElement:root,
+      querySelector:()=>({}),getElementById:()=>null,addEventListener(){}},
+    setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout:id=>timers.delete(id)
+  });
+  return {opening:window.svitloOpening,events,timers,root};
+}
+
+test('dashboard reveals together in either load order and only once',()=>{
+  for(const order of [['plan','station','fact'],['fact','station','plan']]){
+    const {opening,events,timers,root}=openingHarness();
+    for(const part of order){
+      assert.ok(opening.pending && root.classList.contains('launching'));
+      opening.update(part);
+    }
+    opening.update('fact');
+    assert.deepEqual(events,['svitlo:revealed']);
+    assert.ok(!opening.pending && !root.classList.contains('launching'));
+    assert.equal(timers.size,0);
+  }
+});
+
+test('late telemetry cannot restart the opening or indefinitely delay the schedule',()=>{
+  for(const timeout of [850,2600]){
+    const {opening,timers,events}=openingHarness();
+    if(timeout===850)opening.update('plan');
+    timers.get(timeout)();
+    assert.equal(opening.pending,false);
+    for(const part of ['station','fact','plan'])opening.update(part);
+    assert.deepEqual(events,['svitlo:revealed']);
+  }
+});
