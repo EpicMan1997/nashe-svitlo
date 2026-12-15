@@ -1313,3 +1313,32 @@ test('today totals stop at the current Kyiv minute even with future samples',asy
  assert.equal(rows['Без даних'],'0 хв');
  assert.match(rows['Актуальність'],/00:05/);
 });
+
+test('partial day gives only a proven lower bound, with either extreme for all gaps',()=>{
+ const bound=Function(source.slice(source.indexOf('function durationBound('),source.indexOf('function showToday('))+';return durationBound')();
+ assert.deepEqual(bound({on:681,off:618,planned:685},1316,false),{minutes:50,direction:'менше'});
+ assert.deepEqual(bound({on:681,off:618,planned:500},1316,false),{minutes:118,direction:'довше'});
+ for(const planned of [618,625,635,null])assert.equal(bound({on:681,off:618,planned},1316,false),null);
+ assert.equal(bound({on:681,off:618,planned:685},1316,true),null);
+ assert.equal(bound({on:681,off:618,planned:685},1314,false),null);
+ assert.equal(bound({on:0,off:0,planned:0},1314,false),null);
+});
+
+test('partial outage difference stays distinct from minute agreement and clears on recovery',async()=>{
+ const r=runDashboard(payload=>{
+  const date=payload.today_date;
+  payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['00:00','04:00']]};
+ },'2026-12-15T10:00:00Z');
+ await new Promise(setImmediate);
+ const days={'2026-12-14':'1'.repeat(1320)+'2'.repeat(120),'2026-12-15':'2'.repeat(60)+'0'.repeat(20)+'1'.repeat(1360)};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ assert.equal(r.node('factNote').textContent,'≥ 40 хв');
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'менше без світла');
+ assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв менше/);
+ assert.equal(r.node('planMatch').textContent,'94%');
+ days['2026-12-15']='2'.repeat(120)+'1'.repeat(1320);
+ r.windowEvents['svitlo:actual-update']();
+ assert.equal(r.node('factNote').textContent,'100%');
+ assert.equal(r.node('planMatch').textContent,'100%');
+});

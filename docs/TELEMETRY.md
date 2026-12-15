@@ -22,9 +22,9 @@ The gateway limits MQTT readings to 240 seconds and official API readings to 150
 
 ## Comparing outage durations
 
-The dashboard compares the rounded duration shown on the actual timeline with scheduled outage minutes elapsed since Kyiv midnight. A value of 100% means the durations match. Outages can still start at different times. The daily history measures agreement separately across observed minutes.
+The percentage labeled «Відповідність» is the fraction of comparable minutes where the observed state matched the plan. Unknown minutes, future minutes and generator time are excluded. For partial coverage the caption gives the duration used. The display reserves 100% for a perfect match.
 
-The ratio is hidden when the plan is uncertain, the generator is involved, the day has a clock change, or missing observations exceed 15 minutes or 5% of elapsed time. The details preserve exact minutes. When no outage was planned, a recorded outage is labeled as unscheduled.
+A separate duration comparison uses the rounded timeline from Kyiv midnight to the current minute. Equal durations may occur at different hours. If unknown time exceeds 15 minutes or 5% of elapsed time, the rounded comparison is suppressed. The possible outage duration then ranges from observed outage minutes to elapsed minutes minus observed on-time. A plan outside that range produces a conservative lower bound marked ≥. A plan inside or touching that range yields no direction. Generator use, uncertain plans and clock-change days disable the duration comparison. The details preserve the raw minutes.
 
 ## Diagnosing a gap
 

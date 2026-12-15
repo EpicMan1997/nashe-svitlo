@@ -5,7 +5,9 @@ import json
 import re
 import tempfile
 import zipfile
-from snapshot_checks import validate_history, validate_minutes
+from snapshot_checks import validate_history, validate_minutes, KYIV
+from datetime import datetime, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 
 
@@ -97,10 +99,52 @@ def restore(path, destination, reference=None):
     return obj["source"]
 
 
-if __name__ == "__main__":
+def gap_summary(days, captured):
+    """Classify incomplete intervals within the elapsed Kyiv day, without imputing supply."""
+    end = captured.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    start = end.astimezone(KYIV).replace(hour=0, minute=0).astimezone(timezone.utc)
+    series = []
+    while start < end:
+        offset = start.hour * 60 + start.minute
+        length = min(1440 - offset, int((end - start).total_seconds() // 60))
+        block = days.get(start.date().isoformat(), "0" * 1440)
+        series.append(block[offset:offset + length])
+        start += timedelta(minutes=length)
+    raw = "".join(series).translate(str.maketrans("45", "12"))
+    runs = [(mode, len(list(group))) for mode, group in groupby(raw)]
+    result = dict(between_changes=0, same_state=0, unresolved=0)
+    for i, (mode, size) in enumerate(runs):
+        if mode != "0":
+            continue
+        left = runs[i - 1][0] if i else None
+        right = runs[i + 1][0] if i + 1 < len(runs) else None
+        if left in ("1", "2") and right in ("1", "2"):
+            result["same_state" if left == right else "between_changes"] += size
+        else:
+            result["unresolved"] += size
+    return result
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--reference", type=Path, help="state directory at the original commit")
-    args = parser.parse_args()
-    print("Restored three data sets from", restore(args.archive,args.destination,args.reference))
+    parser.add_argument("--gaps", action="store_true", help="Show aggregate unknown minutes in the captured Kyiv day")
+    args = parser.parse_args(argv)
+    source = restore(args.archive, args.destination, args.reference)
+    minute_file = args.destination / "public_actual.json"
+    print("Restored three Git data sets from", source)
+    if minute_file.is_file():
+        print("Restored public minute history separately (v2)")
+        if args.gaps:
+            data = json.loads(minute_file.read_text(encoding="utf-8"))
+            captured = datetime.fromisoformat(data["captured_at"])
+            for key, location in sorted(data["locations"].items()):
+                print(key, json.dumps(gap_summary(location["days"], captured), sort_keys=True))
+    elif args.gaps:
+        print("No public minute history in this v1 archive")
+
+
+if __name__ == "__main__":
+    main()

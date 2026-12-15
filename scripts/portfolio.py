@@ -62,7 +62,18 @@ def capture(p, url, out):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)[:100]))
     page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
+    # Capture the first usable value, including updates to an existing card.
+    page.add_init_script("""new MutationObserver((_, observer) => {
+        if (document.querySelector('[data-eco-soc-key="dacha:dp3"][data-eco-soc]')) {
+            window.__chargeReadyMs = performance.now();
+            observer.disconnect();
+        }
+    }).observe(document, {subtree:true, childList:true, attributes:true,
+                          attributeFilter:['data-eco-soc','data-eco-soc-key']})""")
     page.goto(url)
+    page.wait_for_function("() => Number.isFinite(window.__chargeReadyMs)")
+    elapsed = page.evaluate("window.__chargeReadyMs")
+    print("Synthetic DELTA Pro 3 charge in DOM (ms)", round(elapsed), flush=True)
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
     page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
     page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")

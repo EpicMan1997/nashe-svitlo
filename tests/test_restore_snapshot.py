@@ -89,3 +89,27 @@ class RestoreTests(unittest.TestCase):
         for day,value in [('2026-12-13','1'*1439),('2026-12-14','0'*1440),('2026-12-04','0'*1440)]:
             with self.assertRaises(ValueError):
                 project({'version':1,'locations':{key:{'days':{day:value}} for key in ('dacha','solovky','home')}},now)
+
+    def test_gap_summary_joins_utc_days_and_respects_generator_and_cutoff(self):
+        from restore_snapshot import gap_summary
+        from datetime import datetime
+        days={"2026-12-14":"1"*1438+"00","2026-12-15":"052002300400"+"2"*1428}
+        captured=datetime.fromisoformat("2026-12-15T00:12:59+00:00")
+        self.assertEqual(gap_summary(days,captured),dict(between_changes=3,same_state=2,unresolved=4))
+
+    def test_gap_summary_uses_kyiv_midnight_and_dst(self):
+        from restore_snapshot import gap_summary
+        from datetime import datetime
+        for iso, minutes in (("2026-12-15T00:00:59+02:00",0),("2026-03-29T23:59:59+03:00",1379),
+                             ("2026-10-25T23:59:59+02:00",1499)):
+            self.assertEqual(gap_summary({},datetime.fromisoformat(iso))["unresolved"],minutes)
+
+    def test_legacy_gap_report_does_not_invent_a_live_day(self):
+        from restore_snapshot import main
+        from contextlib import redirect_stdout
+        from io import StringIO
+        self.pack()
+        output=StringIO()
+        with redirect_stdout(output):
+            main([str(self.zip),str(self.target),"--gaps"])
+        self.assertIn("No public minute history",output.getvalue())

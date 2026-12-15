@@ -76,3 +76,7 @@ The chart now slices UTC day strings at day boundaries. A normal local day takes
 The synthetic schedule in `scripts/portfolio.py` has five segments and four boundaries. After the first render, a browser probe dispatched 50 identical `svitlo:actual-flow-update` events synchronously. A child-list observer counted changes on the two graph layers. Version 1.3.5 replaced their contents 100 times. Version 1.3.6 made zero replacements. One Chromium run took 148 ms and 37 ms respectively. The Node regression test enforces the write count and checks that changed intervals, missing telemetry and recovery still repaint. Timing depends on the host.
 
 Five cold and warm samples per build with `python scripts/startup_audit.py --runs 5` at 390 × 844 gave median status times of 366/310 ms before and 381/307 ms after. These samples do not establish a startup speedup. Repeat loads made zero server requests for the three versioned UI assets. Both builds exercised reduced motion.
+
+## First DELTA Pro 3 charge in the page
+
+Version 1.3.7 adds a timed observation to `python scripts/portfolio.py`. The timer starts at navigation and stops when the first DELTA Pro 3 charge appears in the DOM. Five new Chromium contexts at 402 × 820 produced 253, 218, 224, 332 and 249 ms (median 249 ms). This local fixture intercepts the gateway request and supplies a synthetic snapshot. Real network latency, device freshness and the time to finish animation are outside this measurement.
