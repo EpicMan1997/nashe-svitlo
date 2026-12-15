@@ -93,8 +93,50 @@ def capture(p, url, out):
     page.locator('#historyGraph [aria-label="Факт за добу"]').wait_for()
     assert "щонайменше на 43 хв" in page.locator('#historyGraph').inner_text()
     page.screenshot(path=out/"history.png", animations="disabled")
+    page.locator("#viewMenuToggle").click()
+    page.locator('[data-site-view="schedule"]').click()
+    page.locator("#scheduleLayout").wait_for()
+    check_fractional_totals(ctx, url, frame, errors)
     assert not errors, errors
     browser.close()
+
+
+def check_fractional_totals(ctx, url, frame, errors):
+    """Both long totals and a duration bound must leave the help control reachable."""
+    page = ctx.new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)[:100]))
+    page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
+
+    def longer_plan(route):
+        response = route.fetch()
+        data = response.json()
+        periods = [["01:00","03:30"], ["07:30","10:00"], ["15:00","23:30"]]
+        for days in (data["days"], data["locations"]["dacha"]["days"]):
+            days["2026-12-10"]["outages"] = periods
+            for report in days["2026-12-10"]["source_reports"].values():
+                report["outages"] = periods
+        route.fulfill(response=response, json=data)
+
+    page.route(url+"data.json*", longer_plan)
+    bins = {"2026-12-09":"1"*1440, "2026-12-10":"2"*230+"0"*20+"1"*1190}
+    sample = dict(frame, actual=dict(version=1, locations=dict(dacha=dict(days=bins))))
+    page.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
+               lambda r: r.fulfill(json=sample, headers={"Access-Control-Allow-Origin":"*"}))
+    page.goto(url)
+    page.locator("#factNote").filter(has_text="≥ 50 хв").wait_for(timeout=8000)
+    assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
+    for width in (320, 375, 390, 540, 768, 900, 1024, 1440):
+        page.set_viewport_size(dict(width=width, height=850))
+        assert page.evaluate("""() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+            const main = rect('.metric-primary'), light = rect('.metric-secondary');
+            const delta = rect('#factNote'), match = rect('#planMatch'), info = rect('#metricInfoTrigger');
+            return Math.abs(main.bottom-delta.bottom)<3 && Math.abs(light.bottom-main.bottom)<3
+                && main.right<=light.left && light.right<=delta.left
+                && Math.min(match.bottom,info.bottom)>Math.max(match.top,info.top)
+                && match.right<=info.left && info.right<=innerWidth;
+        }"""), width
+    page.close()
 
 
 if __name__ == "__main__":
