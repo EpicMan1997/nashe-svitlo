@@ -1268,5 +1268,48 @@ test('plan match compares elapsed minutes independently of rounded durations and
  check('0'.repeat(20)+'3'.repeat(10)+plan.slice(30),'100%');
  assert.match(r.node('planMatch').getAttribute('data-caption'),/20 год 25 хв/);
  assert.equal(r.node('factNote').textContent,'');
- check('0'.repeat(1255),'…');
+ check('0'.repeat(1255),'Немає даних');
+});
+
+test('identical flow events preserve Fact nodes and telemetry loss clears them',async()=>{
+ const r=runDashboard(()=>{},'2026-12-15T10:00:00Z');
+ await new Promise(setImmediate);
+ const days={'2026-12-14':'1'.repeat(1440),'2026-12-15':'2'.repeat(120)+'1'.repeat(1320)};
+ let frame={locations:{dacha:{days}}};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>frame};
+ const update=r.windowEvents['svitlo:actual-flow-update'];
+ update();
+ const bars=r.node('actualGraphLayer'),labels=r.node('actualBoundaryLayer');
+ const original=frame;
+ assert.ok(bars.innerHTML&&labels.innerHTML);
+ let writes=0;
+ for(const el of [bars,labels]){
+  let value=el.innerHTML;
+  Object.defineProperty(el,'innerHTML',{get:()=>value,set:v=>{writes++;value=v;}});
+ }
+ for(let i=0;i<50;i++)update();
+ assert.equal(writes,0);
+ frame=null;update();
+ assert.equal(bars.innerHTML,'');
+ assert.equal(labels.innerHTML,'');
+ assert.equal(r.node('planMatch').textContent,'Очікуємо');
+ frame=original;update();
+ assert.ok(bars.innerHTML&&labels.innerHTML);
+ const old=labels.innerHTML;
+ days['2026-12-15']='2'.repeat(60)+'1'.repeat(1380);
+ update();
+ assert.notEqual(labels.innerHTML,old);
+});
+
+test('today totals stop at the current Kyiv minute even with future samples',async()=>{
+ const r=runDashboard(()=>{},'2026-12-15T22:05:00Z');
+ await new Promise(setImmediate);
+ const days={'2026-12-15':'1'.repeat(1320)+'2'.repeat(120),'2026-12-16':'2'.repeat(1440)};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
+ r.windowEvents['svitlo:actual-update']();
+ const rows=Object.fromEntries(JSON.parse(r.node('actualInfoDetail').dataset.helpRows));
+ assert.equal(rows['Без світла'],'5 хв');
+ assert.equal(rows['Зі світлом'],'0 хв');
+ assert.equal(rows['Без даних'],'0 хв');
+ assert.match(rows['Актуальність'],/00:05/);
 });

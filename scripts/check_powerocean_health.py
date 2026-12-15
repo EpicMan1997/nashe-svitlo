@@ -20,6 +20,25 @@ def age(stamp,now):
     try:return (now-datetime.fromisoformat(stamp.replace('Z','+00:00'))).total_seconds()
     except (AttributeError,ValueError,TypeError):return None
 def numeric(v):return type(v) in (int,float)
+def powerocean_watts(row, now):
+    """Accept signed battery power or a complete energy balance, independent of SOC."""
+    if not isinstance(row,dict) or row.get("estimated") or row.get("socOnly"):
+        return "missing"
+    elapsed=age(row.get("updatedAt"),now)
+    source=row.get("source","private-mqtt")
+    limit={"private-mqtt":240,"official-api":150}.get(source) if isinstance(source,str) else None
+    if limit is None or elapsed is None or not 0<=elapsed<=limit:
+        return "missing"
+    battery=row.get("batteryW")
+    direct=numeric(battery) and -30000<=battery<=30000
+    balance=all(numeric(row.get(k)) and 0<=row[k]<=30000 for k in ("inputW","outputW","solarW"))
+    if not (direct or balance) or row.get("operation") not in ("charging","holding","discharging"):
+        return "missing"
+    if row.get("retained") is True:
+        return "retained"
+    return "fallback" if source=="official-api" else "available"
+
+
 def assess(private,public,frame,now):
     fields=(private.get('fieldCacheStatus') or {}).get('home:po') or {}
     fresh=lambda k:numeric(fields.get(k)) and 0<=fields[k]<=240
@@ -27,9 +46,7 @@ def assess(private,public,frame,now):
     po=(frame.get('devices') or {}).get('home:po') or {}
     stamp=age(po.get('updatedAt'),now)
     cache=age(public.get('powerOceanCachedAt'),now)
-    power=numeric(po.get('batteryW')) or (numeric(po.get('inputW')) and numeric(po.get('outputW')) and numeric(po.get('solarW')))
-    good=po.get("estimated") is not True and power and stamp is not None and 0<=stamp<=240 and po.get('operation') in ('charging','holding','discharging')
-    if good:return 'ok',stamp
+    if powerocean_watts(po,now)!="missing":return 'ok',stamp
     if not collector:return 'upstream_no_fresh_power',stamp
     if stamp is not None and stamp>480:return 'gateway_gap',stamp
     if stamp is None and (cache is None or cache>480):return 'gateway_gap',stamp
@@ -51,12 +68,15 @@ def signal_states(private, frame, now):
             return "unreported"
         return "present" if all(0 <= v <= 240 for v in values) else "expired"
 
+    paths = [upstream("home:po",fields) for fields in (("batteryW",),("gridW","homeW","solarW"))]
+    power_path = next(state for state in ("present","expired","unreported","unverified") if state in paths)
     delta = delta_pro_signals(frame, now)
     power = measured(river,now,("inputW","outputW"))
     charge = powerocean_charge_source(frame, now)
     return {
         "dp3_soc":[upstream("dacha:dp3",("socPercent",)), delta["charge"]],
         "dp3_watts":[upstream("dacha:dp3",("inputW","outputW")), delta["power"]],
+        "po_watts":[power_path,powerocean_watts(rows.get("home:po"),now)],
         "po_soc":[upstream("home:po",("socPercent",)),
                   charge],
         "river_watts":[upstream("solovky:r2",("inputW","outputW")),
@@ -80,7 +100,8 @@ def report_signals(private, frame, now):
                       "missing":"немає свіжих даних", "direct":"спільний пакет",
                       "separate":"окремий час виміру", "conflict":"різні значення на один час"}
             for key,title in (("dp3_soc","Заряд DELTA Pro 3"), ("dp3_watts","Потужність DELTA Pro 3"),
-                              ("po_soc","Заряд PowerOcean"), ("river_watts","Потужність RIVER 2")):
+                              ("po_soc","Заряд PowerOcean"), ("po_watts","Потужність PowerOcean"),
+                              ("river_watts","Потужність RIVER 2")):
                 origin, result = states[key]
                 print(f"| {title} | {labels[origin]} | {labels[result]} |",file=summary)
 

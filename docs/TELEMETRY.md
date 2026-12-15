@@ -38,3 +38,7 @@ Public diagnostics must never contain credentials, identifiers or raw household 
 ## Release boundaries
 
 The [Pages workflow](../.github/workflows/refresh.yml) publishes the application. The [gateway deployment](../.github/workflows/deploy-supply-inference.yml) is separate. Confirm the active gateway version and deployment metadata after a gateway change. Never infer gateway activation from a successful Pages build.
+
+## PowerOcean health signals
+
+The scheduled health report lists charge and power separately. For power the collector can report a recent battery field or a complete grid, home and solar group. The gateway check accepts signed battery watts or the complete input, output and solar balance with a known operating state. Estimated and charge-only packets are excluded. MQTT expires after 240 seconds and the official API after 150 seconds. A retained packet keeps its original timestamp. Different collection cycles remain unverified. Logs contain aggregated states.

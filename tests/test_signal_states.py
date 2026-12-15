@@ -31,6 +31,31 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(result["po_soc"],["unverified","separate"])
         self.assertEqual(result["river_watts"],["unverified","retained"])
 
+    def test_signed_battery_and_balanced_flows_are_independent_of_charge(self):
+        cache=self.private["fieldCacheStatus"]["home:po"]
+        cache.update(batteryW=260,gridW=3,homeW=3,solarW=8)
+        self.po.update(operation="discharging",batteryW=-400)
+        def pair():
+            return signal_states(self.private,self.frame,self.now)["po_watts"]
+        self.assertEqual(pair(),["present","available"])
+        del self.po["batteryW"]
+        self.po.update(inputW=0,outputW=410,solarW=10)
+        self.assertEqual(pair(),["present","available"])
+        self.po["socOnly"]=True
+        self.assertEqual(pair()[1],"missing")
+        self.po["socOnly"]=False
+        self.po["retained"]=True
+        self.assertEqual(pair()[1],"retained")
+        del self.po["retained"]
+        self.po.update(source="official-api",updatedAt=(self.now-timedelta(seconds=151)).isoformat())
+        self.assertEqual(pair()[1],"missing")
+        self.po["updatedAt"]=self.now.isoformat()
+        self.assertEqual(pair()[1],"fallback")
+        self.po["solarW"]=float("inf")
+        self.assertEqual(pair()[1],"missing")
+        del self.private["lastAttemptAt"]
+        self.assertEqual(pair()[0],"unverified")
+
     def test_missing_fields_and_summary_privacy(self):
         del self.private["fieldCacheStatus"]["solovky:r2"]["inputW"]
         self.river["estimated"] = True
@@ -42,6 +67,7 @@ class SignalTests(unittest.TestCase):
                 report_signals(self.private,self.frame,self.now)
             body=path.read_text()
             self.assertIn("RIVER 2",body)
+            self.assertIn("Потужність PowerOcean",body)
             for value in ("237","65","2026","private-mqtt"):
                 self.assertNotIn(value,body)
 

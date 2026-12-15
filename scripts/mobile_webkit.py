@@ -74,6 +74,16 @@ def check(browser, url, width, height, standalone):
     page.goto(url, wait_until="domcontentloaded")
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
     check_layout(page, width, height)
+    trigger = page.locator("#metricInfoTrigger")
+    tooltip = page.locator("#metricInfoTooltip")
+    trigger.tap()
+    tooltip.wait_for(state="visible")
+    assert "Відповідність" in tooltip.inner_text()
+    box = tooltip.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, box
+    trigger.tap()
+    tooltip.wait_for(state="hidden")
+    assert trigger.get_attribute("aria-expanded") == "false"
     for tab in ("tomorrow", "today"):
         button = page.locator(f'[data-tab="{tab}"]')
         button.tap()

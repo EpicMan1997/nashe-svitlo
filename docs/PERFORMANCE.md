@@ -70,3 +70,9 @@ The file fell from 146,382 to 139,151 bytes. Local gzip compression at level 9 p
 ## Reading a day of observations in 1.2.22
 
 The chart now slices UTC day strings at day boundaries. A normal local day takes two UTC date conversions per series instead of 1,440. A missing or malformed day still produces unknown minutes. The regression test compares the minute order across 23, 24 and 25 hours. This improves chart processing after telemetry arrives. The synthetic startup benchmark disables telemetry, so it cannot measure this change.
+
+## Fact graph updates in 1.3.6
+
+The synthetic schedule in `scripts/portfolio.py` has five segments and four boundaries. After the first render, a browser probe dispatched 50 identical `svitlo:actual-flow-update` events synchronously. A child-list observer counted changes on the two graph layers. Version 1.3.5 replaced their contents 100 times. Version 1.3.6 made zero replacements. One Chromium run took 148 ms and 37 ms respectively. The Node regression test enforces the write count and checks that changed intervals, missing telemetry and recovery still repaint. Timing depends on the host.
+
+Five cold and warm samples per build with `python scripts/startup_audit.py --runs 5` at 390 × 844 gave median status times of 366/310 ms before and 381/307 ms after. These samples do not establish a startup speedup. Repeat loads made zero server requests for the three versioned UI assets. Both builds exercised reduced motion.
