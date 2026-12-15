@@ -1245,3 +1245,28 @@ test('12:10 dashboard shows equal duration beside plan totals and raw 235 minute
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'');
 });
+
+test('plan match compares elapsed minutes independently of rounded durations and gaps',async()=>{
+ const r=runDashboard(payload=>{
+  const date=payload.today_date;
+  payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['00:00','04:00'],['10:00','13:00'],['15:00','16:00'],['18:30','23:30']]};
+ },'2026-12-15T18:55:00Z');
+ await new Promise(setImmediate);
+ const days={};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ function check(raw,value){
+  days['2026-12-14']='0'.repeat(1320)+raw.slice(0,120);
+  days['2026-12-15']=raw.slice(120).padEnd(1440,'1');
+  r.windowEvents['svitlo:actual-update']();
+  assert.equal(r.node('planMatch').textContent,value);
+ }
+ const plan='2'.repeat(240)+'1'.repeat(360)+'2'.repeat(180)+'1'.repeat(120)+'2'.repeat(60)+'1'.repeat(150)+'2'.repeat(145);
+ check(plan,'100%');
+ check('1'+plan.slice(1),'<100%');
+ check(plan.slice(0,780)+'2'.repeat(15)+'1'.repeat(315)+plan.slice(1110),'94%');
+ assert.equal(r.node('factNote').textContent,'На 7%');
+ check('0'.repeat(20)+'3'.repeat(10)+plan.slice(30),'100%');
+ assert.match(r.node('planMatch').getAttribute('data-caption'),/20 год 25 хв/);
+ assert.equal(r.node('factNote').textContent,'');
+ check('0'.repeat(1255),'…');
+});

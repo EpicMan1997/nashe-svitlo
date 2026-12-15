@@ -70,7 +70,9 @@ def capture(p, url, out):
     assert share.inner_text() == "На 10%"
     assert share.get_attribute("data-caption") == "менше без світла"
     assert page.evaluate("""() => {
-        const row = document.querySelectorAll('.metric-summary > *');
+        const row = document.querySelectorAll('.metric-summary > *:not(#planMatch)');
+        const match = document.querySelector('#planMatch');
+        if (!match.innerText.includes('%') || match.getBoundingClientRect().top < row[0].getBoundingClientRect().bottom) return false;
         return row.length === 4 && [...row].every(item =>
           item.getBoundingClientRect().top < row[0].getBoundingClientRect().bottom);
     }""")
