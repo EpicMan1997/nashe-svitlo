@@ -322,6 +322,30 @@
         ],
         "status": "normal",
         "total_minutes": 810
+      },
+      "2026-12-16": {
+        "longest_interval": [
+          "15:00",
+          "24:00"
+        ],
+        "longest_minutes": 540,
+        "outages": [
+          [
+            "07:00",
+            "10:30"
+          ],
+          [
+            "15:00",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Карта світла",
+          "Київщина.info"
+        ],
+        "status": "normal",
+        "total_minutes": 750
       }
     },
     "home": {
@@ -640,6 +664,34 @@
         ],
         "status": "normal",
         "total_minutes": 630
+      },
+      "2026-12-16": {
+        "longest_interval": [
+          "10:30",
+          "17:30"
+        ],
+        "longest_minutes": 420,
+        "outages": [
+          [
+            "02:00",
+            "05:30"
+          ],
+          [
+            "10:30",
+            "17:30"
+          ],
+          [
+            "22:00",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 750
       }
     },
     "naumenky": {
@@ -958,6 +1010,34 @@
         ],
         "status": "normal",
         "total_minutes": 900
+      },
+      "2026-12-16": {
+        "longest_interval": [
+          "16:00",
+          "22:00"
+        ],
+        "longest_minutes": 360,
+        "outages": [
+          [
+            "00:00",
+            "00:30"
+          ],
+          [
+            "07:00",
+            "12:30"
+          ],
+          [
+            "16:00",
+            "22:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 720
       }
     },
     "solovky": {
@@ -1276,6 +1356,34 @@
         ],
         "status": "normal",
         "total_minutes": 630
+      },
+      "2026-12-16": {
+        "longest_interval": [
+          "10:30",
+          "17:30"
+        ],
+        "longest_minutes": 420,
+        "outages": [
+          [
+            "02:00",
+            "05:30"
+          ],
+          [
+            "10:30",
+            "17:30"
+          ],
+          [
+            "22:00",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 750
       }
     }
   },
@@ -1644,6 +1752,10 @@
               "[\"2026-12-16T21:45+02:00\", [[\"07:00\", \"10:30\"], [\"15:00\", \"22:00\"]], [[\"07:00\", \"10:30\"], [\"15:00\", \"24:00\"]], \"Змінено графік: 07:00–10:30, 15:00–22:00 → 07:00–10:30, 15:00–24:00\"]"
             ],
             "observed": true
+          },
+          "2026-12-17": {
+            "events": [],
+            "observed": true
           }
         },
         "home": {
@@ -1896,6 +2008,10 @@
             "observed": true
           },
           "2026-12-16": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-17": {
             "events": [],
             "observed": true
           }
@@ -2164,6 +2280,10 @@
           "2026-12-16": {
             "events": [],
             "observed": true
+          },
+          "2026-12-17": {
+            "events": [],
+            "observed": true
           }
         },
         "solovky": {
@@ -2416,6 +2536,10 @@
             "observed": true
           },
           "2026-12-16": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-17": {
             "events": [],
             "observed": true
           }
@@ -3724,6 +3848,24 @@
               ]
             ],
             "total_minutes": 810
+          },
+          "2026-12-16": {
+            "longest_interval": [
+              "15:00",
+              "24:00"
+            ],
+            "longest_minutes": 540,
+            "outages": [
+              [
+                "07:00",
+                "10:30"
+              ],
+              [
+                "15:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 750
           }
         },
         "home": {
@@ -4683,6 +4825,28 @@
               ]
             ],
             "total_minutes": 630
+          },
+          "2026-12-16": {
+            "longest_interval": [
+              "10:30",
+              "17:30"
+            ],
+            "longest_minutes": 420,
+            "outages": [
+              [
+                "02:00",
+                "05:30"
+              ],
+              [
+                "10:30",
+                "17:30"
+              ],
+              [
+                "22:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 750
           }
         },
         "naumenky": {
@@ -5654,6 +5818,28 @@
               ]
             ],
             "total_minutes": 900
+          },
+          "2026-12-16": {
+            "longest_interval": [
+              "16:00",
+              "22:00"
+            ],
+            "longest_minutes": 360,
+            "outages": [
+              [
+                "00:00",
+                "00:30"
+              ],
+              [
+                "07:00",
+                "12:30"
+              ],
+              [
+                "16:00",
+                "22:00"
+              ]
+            ],
+            "total_minutes": 720
           }
         },
         "solovky": {
@@ -6627,6 +6813,28 @@
               ]
             ],
             "total_minutes": 630
+          },
+          "2026-12-16": {
+            "longest_interval": [
+              "10:30",
+              "17:30"
+            ],
+            "longest_minutes": 420,
+            "outages": [
+              [
+                "02:00",
+                "05:30"
+              ],
+              [
+                "10:30",
+                "17:30"
+              ],
+              [
+                "22:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 750
           }
         }
       },
