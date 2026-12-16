@@ -38,11 +38,7 @@ def prepare(root):
     (root/"season.json").write_text(json.dumps(season))
 
 
-def capture(p, url, out):
-    browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
-    ctx = browser.new_context(viewport={"width":402,"height":820}, device_scale_factor=2,
-                              timezone_id="Europe/Kyiv", is_mobile=True, service_workers="block")
-    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+def synthetic_frame():
     stamp = "2026-12-10T11:41:48Z"
     devices = {"dacha:"+k: dict(socPercent=charge, inputW=power, outputW=420 if k == "dp3" else 0,
                                 updatedAt=stamp, source="private-mqtt",
@@ -55,8 +51,21 @@ def capture(p, url, out):
     frame = dict(version=1, mode="worker-poll", connection="ok", mqttEnabled=True,
                  emittedAt=stamp, mqttCollectionAt=stamp, devices=devices, actual=actual,
                  availability={key: "readable" for key in devices})
+    return frame
+
+
+def mock_gateway(ctx, frame):
     ctx.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
               lambda r: r.fulfill(json=frame, headers={"Access-Control-Allow-Origin":"*"}))
+
+
+def capture(p, url, out):
+    browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
+    ctx = browser.new_context(viewport={"width":402,"height":820}, device_scale_factor=2,
+                              timezone_id="Europe/Kyiv", is_mobile=True, service_workers="block")
+    ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+    frame = synthetic_frame()
+    mock_gateway(ctx, frame)
     page = ctx.new_page()
     page.set_default_timeout(10000)
     errors = []
@@ -126,18 +135,19 @@ def check_early_transport(ctx, url, errors):
     print("First snapshot available before card script, one request", flush=True)
 
 
-def check_dashboard_opening(ctx, url, errors):
+def check_dashboard_opening(ctx, url, errors, *, installed=False):
     """Hold one synthetic station response until the schedule is usable."""
     page = ctx.new_page()
     page.set_default_timeout(10000)
     page.on("pageerror", lambda error: errors.append(str(error)[:100]))
     page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
     page.add_init_script("""{
-        const probe = window.openingProbe = {frames: [], bars: []};
+        const probe = window.openingProbe = {frames: [], bars: [], requests: 0};
         const track = '.eco-charge-track[aria-label*="DELTA Pro 3"]';
         const fetchOriginal = window.fetch.bind(window);
         const gate = new Promise(resolve => probe.release = resolve);
         window.fetch = async (...args) => {
+            if (String(args[0]).endsWith('/snapshot')) probe.requests++;
             const response = await fetchOriginal(...args);
             if (location.search === '?late' && response.url.includes('/snapshot')) {
                 probe.held = true;
@@ -161,7 +171,11 @@ def check_dashboard_opening(ctx, url, errors):
     for phase in ("initial", "reload", "late", "reduced"):
         page.emulate_media(reduced_motion="reduce" if phase == "reduced" else "no-preference")
         if phase == "reload":
-            page.reload()
+            if installed:
+                page.wait_for_function("() => !!navigator.serviceWorker.controller")
+            response = page.reload()
+            if installed:
+                assert response.from_service_worker
         else:
             page.goto(url + "?" + phase)
         page.locator("#powerNow").wait_for()
@@ -175,6 +189,7 @@ def check_dashboard_opening(ctx, url, errors):
         if phase != "reduced":
             page.wait_for_function("() => window.openingProbe.bars.length > 0")
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert page.evaluate("openingProbe.requests") == 1, phase
         frames, bars = page.evaluate("[openingProbe.frames, openingProbe.bars]")
         assert frames == [dict(plan=True, fact=phase != "late", charge=phase != "late")], (phase, frames)
         assert bars == ([] if phase == "reduced" else [[1, 1100]]), (phase, bars)

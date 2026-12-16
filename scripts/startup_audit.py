@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from mobile_webkit import compare_styles, fixture
 from offline_audit import Handler
+from harden_app_shell import prepare_css
 
 
 PHASES = ("cold", "warm", "slow_html")
@@ -154,6 +155,24 @@ def sample(browser, url, verify_cache, schedule):
     return rows
 
 
+def installed_dashboard(browser, url, root):
+    """Reuse the synthetic plan and station with a real service worker."""
+    from portfolio import prepare, mock_gateway, synthetic_frame, check_dashboard_opening
+    prepare(root)
+    prepare_css(root)
+    context = browser.new_context(timezone_id="Europe/Kyiv", is_mobile=True,
+                                  viewport={"width": 390, "height": 844})
+    try:
+        context.route("**/*", lambda route: route.continue_()
+                      if route.request.url.startswith(url) else route.abort())
+        mock_gateway(context, synthetic_frame())
+        errors = []
+        check_dashboard_opening(context, url, errors, installed=True)
+        assert not errors, errors
+    finally:
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=Path("site"))
@@ -171,6 +190,8 @@ def main():
                 runs = [sample(browser, f"http://127.0.0.1:{server.server_port}/", args.site == Path("site"), root / "data.json") for _ in range(args.runs)]
                 for i, phase in enumerate(PHASES):
                     print(phase, {k: round(median(r[i][k] for r in runs)) for k in runs[0][i]})
+                if args.site == Path("site"):
+                    installed_dashboard(browser, f"http://127.0.0.1:{server.server_port}/", root)
                 browser.close()
             finally:
                 server.shutdown()

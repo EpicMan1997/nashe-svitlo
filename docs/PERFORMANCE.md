@@ -94,3 +94,9 @@ Five cold and warm samples per build with `python scripts/startup_audit.py --run
 ## First DELTA Pro 3 charge in the page
 
 Version 1.3.7 adds a timed observation to `python scripts/portfolio.py`. The timer starts at navigation and stops when the first DELTA Pro 3 charge appears in the DOM. Five new Chromium contexts at 402 × 820 produced 253, 218, 224, 332 and 249 ms (median 249 ms). This local fixture intercepts the gateway request and supplies a synthetic snapshot. Real network latency, device freshness and the time to finish animation are outside this measurement.
+
+## Coordinated opening in 1.4.1
+
+The deferred transport starts as soon as it can validate the requested configuration. The card renderer can subscribe later and read the first frame from memory. In a mobile Chromium fixture with a 350 ms delay on the card script and a 400 ms delay on the station response, the median reveal moved from 785 to 462 ms across three navigations and three reloads per version. This measures overlap after the document starts executing, with no service worker. It does not predict gateway latency on a phone.
+
+The regular startup audit also runs the synthetic station and schedule together with the real service worker. It verifies one snapshot request per opening, a controlled reload, a late station, and reduced motion. A held response must not block the schedule indefinitely. Once released it must update the charge without a second reveal. These checks use a fixed clock and are separate from the timing medians.
