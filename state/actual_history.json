@@ -1313,11 +1313,11 @@
         "generator": 0,
         "off": 690,
         "off_starts": 3,
-        "on": 721,
+        "on": 723,
         "on_starts": 1,
         "plan": {
-          "covered": 1411,
-          "covered_off": 739,
+          "covered": 1413,
+          "covered_off": 741,
           "matched": 1294,
           "total": 750
         },
@@ -1360,11 +1360,11 @@
           ],
           [
             1355,
-            1438,
+            1440,
             "1"
           ]
         ],
-        "unknown": 29
+        "unknown": 27
       }
     },
     "home": {
@@ -6185,14 +6185,14 @@
       "2026-12-16": {
         "day_minutes": 1440,
         "generator": 0,
-        "off": 640,
+        "off": 641,
         "off_starts": 1,
         "on": 190,
         "on_starts": 0,
         "plan": {
-          "covered": 830,
-          "covered_off": 570,
-          "matched": 720,
+          "covered": 831,
+          "covered_off": 571,
+          "matched": 721,
           "total": 750
         },
         "recovered": 0,
@@ -6394,11 +6394,11 @@
           ],
           [
             1404,
-            1439,
+            1440,
             "2"
           ]
         ],
-        "unknown": 610
+        "unknown": 609
       }
     }
   },
