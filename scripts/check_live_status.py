@@ -1,4 +1,5 @@
 """Read-only external checks. Never print response bodies or station data."""
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import math
 import time
@@ -106,7 +107,7 @@ def powerocean_charge_source(frame, now):
 
 
 def check_samples(frame, now):
-    if frame.get("version") != 1 or frame.get("mode") != "worker-poll":
+    if type(frame.get("version")) is not int or frame["version"] != 1 or frame.get("mode") != "worker-poll":
         raise ValueError("snapshot format")
     if frame.get("mqttEnabled") is not True or not 0 <= age(frame["mqttCollectionAt"], now) <= 360:
         raise ValueError("collector stalled")
@@ -163,6 +164,10 @@ def check(name, body, now):
         return
     data=json.loads(body)
     if name=="samples":
+        # Match acceptWorkerFrame before evaluating the longer device TTLs.
+        stamp = data.get("emittedAt")
+        if not isinstance(stamp, str) or stamp[10:11] != "T" or not -60 <= age(stamp, now) <= 150:
+            raise ValueError("snapshot age")
         check_samples(data,now)
         check_delta_pro(data,now)
         check_actual(data.get("actual"),now)
@@ -174,7 +179,7 @@ def check(name, body, now):
             if loc["days"][day]["date"]!=day:
                 raise ValueError("date")
     else:
-        if data["status"] not in ("ok","degraded") or not data["devices"]:
+        if data["status"] not in ("ok","degraded") or type(data["devices"]) is not int or data["devices"] <= 0:
             raise ValueError("gateway")
         if not -60<=age(data["emittedAt"],now)<=900:
             raise ValueError("telemetry age")
@@ -185,14 +190,20 @@ def check(name, body, now):
 def main():
     pending={"site":BASE,"schedule":BASE+"data.json","gateway":HEALTH,"samples":SNAPSHOT}
     for attempt in range(2):
-        for key,url in list(pending.items()):
-            try:
-                check(key,read(url+"?check="+str(int(time.time()))),datetime.now(timezone.utc))
-            except Exception as exc:
-                print(key, type(exc).__name__, "attempt", attempt+1)
-            else:
-                del pending[key]
-                print(key,"ok")
+        # Evaluate as responses arrive so one slow endpoint cannot age a good frame.
+        nonce = str(int(time.time()))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            requests = {pool.submit(read, url + "?check=" + nonce): key
+                        for key, url in pending.items()}
+            for future in as_completed(requests):
+                key = requests[future]
+                try:
+                    check(key, future.result(), datetime.now(timezone.utc))
+                except Exception as exc:
+                    print(key, type(exc).__name__, "attempt", attempt+1)
+                else:
+                    del pending[key]
+                    print(key,"ok")
         if not pending:
             return 0
         if not attempt:

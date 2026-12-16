@@ -47,3 +47,48 @@ class MonitorTests(unittest.TestCase):
             data['locations']['home']={**loc,field:{previous:raw}}
             with self.assertRaises(ValueError):
                 check_actual(data,now)
+
+
+class ConcurrentMonitorTests(unittest.TestCase):
+    def test_partial_failure_retries_only_the_failed_endpoint(self):
+        from check_live_status import main, SNAPSHOT
+        from threading import Barrier
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        gate = Barrier(4, timeout=3)
+        calls = []
+        def read(url):
+            base = url.split("?")[0]
+            calls.append(base)
+            if len(calls) <= 4:
+                gate.wait()
+                if base == SNAPSHOT:
+                    raise TimeoutError("private response must not be logged")
+            return b"{}"
+        with patch("check_live_status.read", side_effect=read), patch("check_live_status.check"), \
+                patch("check_live_status.time.sleep") as sleep, redirect_stdout(StringIO()) as log:
+            self.assertEqual(main(), 0)
+        self.assertEqual((len(calls), len(set(calls)), calls[-1]), (5, 4, SNAPSHOT))
+        self.assertNotIn("private response", log.getvalue())
+        sleep.assert_called_once_with(20)
+
+    def test_snapshot_age_is_checked_even_when_collector_is_fresh(self):
+        from unittest.mock import patch
+        now = datetime(2026,12,16,19,tzinfo=timezone.utc)
+        with patch("check_live_status.check_samples") as sample, patch("check_live_status.check_delta_pro"), \
+                patch("check_live_status.check_actual"):
+            for seconds in (-60, 0, 150):
+                check("samples", json.dumps({"emittedAt":(now-timedelta(seconds=seconds)).isoformat()}), now)
+            for seconds in (-60.001, 150.001, 240):
+                with self.assertRaisesRegex(ValueError, "snapshot age"):
+                    check("samples", json.dumps({"emittedAt":(now-timedelta(seconds=seconds)).isoformat()}), now)
+            with self.assertRaises(ValueError):
+                check("samples", "{}", now)
+            self.assertEqual(sample.call_count, 3)
+
+    def test_device_count_is_a_positive_integer(self):
+        now = datetime.now(timezone.utc)
+        for invalid in (True, -1, 0, "8"):
+            with self.assertRaises(ValueError):
+                check("gateway",json.dumps(dict(status="ok",devices=invalid,emittedAt=now.isoformat())),now)
