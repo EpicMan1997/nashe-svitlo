@@ -1346,6 +1346,12 @@ test('partial outage difference stays distinct from minute agreement and clears 
  assert.equal(r.node('factNote').getAttribute('data-caption'),'менше без світла');
  assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв менше/);
  assert.equal(r.node('planMatch').textContent,'94%');
+ for(const [minutes,shown] of [[27,25],[29,25],[30,30],[4,4],[1,1]]){
+  days['2026-12-15']='2'.repeat(100-minutes)+'0'.repeat(20)+'1'.repeat(1320+minutes);
+  r.windowEvents['svitlo:actual-update']();
+  assert.equal(r.node('factNote').textContent,shown+' хв');
+  assert.ok(r.node('factNote').getAttribute('aria-label').includes('на '+minutes+' хв'));
+ }
  days['2026-12-15']='2'.repeat(120)+'1'.repeat(1320);
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'100%');
