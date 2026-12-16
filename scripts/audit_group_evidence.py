@@ -30,7 +30,7 @@ def mask(plan):
 def compare(records, first, second):
     totals = dict(days=0, different=0, observed=0, first=0, second=0,
                   outage=0, supplied=0, first_days=0, second_days=0,
-                  first_outage=0, first_supplied=0)
+                  first_outage=0, first_supplied=0, unknown=0, excluded=0)
     for day,row in sorted(records.items()):
         # Segments on a clock-change day are elapsed time, not wall time.
         if row.get("day_minutes") != 1440:
@@ -49,6 +49,7 @@ def compare(records, first, second):
                 continue
             different += 1
             if mode not in (1,2):
+                totals["excluded" if mode == 3 else "unknown"] += 1
                 continue
             measured += 1
             matched += (mode-1 == x)
@@ -62,6 +63,11 @@ def compare(records, first, second):
         totals["days"] += measured > 0
         totals["first_days"] += 2*matched > measured
         totals["second_days"] += 2*matched < measured
+    # Assign all unknown minutes to either schedule to bound the observed lead.
+    # Generator minutes are excluded from both extremes.
+    lead = totals["first"] - totals["second"]
+    totals["min_lead"] = lead - totals["unknown"]
+    totals["max_lead"] = lead + totals["unknown"]
     return totals
 
 

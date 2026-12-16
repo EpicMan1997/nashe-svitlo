@@ -130,8 +130,13 @@ def sample(browser, url, verify_cache, schedule):
         assert entry["config_requests"] == 1, entry
         assert DelayedHandler.hits.count("/data.json") == 1, DelayedHandler.hits
         assert entry["requests"] == 1 and entry["assets"] == 3, entry
-        entry["asset_gets"] = sum(DelayedHandler.hits.count("/" + name) for name in
-                                   ("ecoflow.js", "ecoflow-live.js", "ecoflow.css"))
+        # Browser resource timing omits installation fetches. Count server hits too.
+        names = {"js_gets": "ecoflow.js", "live_gets": "ecoflow-live.js", "css_gets": "ecoflow.css"}
+        hits = tuple(DelayedHandler.hits)
+        for key, name in names.items():
+            entry[key] = hits.count("/" + name)
+        entry["asset_gets"] = sum(entry[key] for key in names)
+        entry["repeat_gets"] = sum(max(0, entry[key] - 1) for key in names)
         if phase != "cold" and verify_cache:
             assert entry["asset_gets"] == 0, entry
         rows.append(entry)

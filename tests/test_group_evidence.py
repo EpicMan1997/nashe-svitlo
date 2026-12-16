@@ -19,6 +19,20 @@ class GroupEvidence(unittest.TestCase):
         self.assertEqual(result["first_days"],1)
         self.assertEqual(compare({"day":row},first,first)["observed"],0)
 
+    def test_lead_bounds_ignore_generator_and_shared_predictions(self):
+        first = {"day":{"outages":[["00:00","01:00"]]}}
+        second = {"day":{"outages":[]}}
+        for n, low, high in [(0,-50,50), (25,0,50), (26,2,50), (50,50,50)]:
+            segments = [[50,60,"3"],[60,90,"2"]]
+            if n:
+                segments.append([0,n,"2"])
+            records = {"day":{"day_minutes":1440,"segments":segments}}
+            result = compare(records, first, second)
+            self.assertEqual((result["excluded"],result["unknown"]), (10,50-n))
+            self.assertEqual((result["min_lead"],result["max_lead"]), (low,high))
+            reverse = compare(records, second, first)
+            self.assertEqual((reverse["min_lead"],reverse["max_lead"]), (-high,-low))
+
     def test_missing_plan_invalid_or_dst_day(self):
         for invalid in (None,{},{"outages":[["00:00","24:01"]]},
                         {"outages":[["18:00","12:00"]]}, {"outages":[],"total_minutes":10}):
