@@ -1262,7 +1262,11 @@ test('plan match compares elapsed minutes independently of rounded durations and
  }
  const plan='2'.repeat(240)+'1'.repeat(360)+'2'.repeat(180)+'1'.repeat(120)+'2'.repeat(60)+'1'.repeat(150)+'2'.repeat(145);
  check(plan,'100%');
- check('1'+plan.slice(1),'<100%');
+ assert.equal(r.node('planMatch').getAttribute('data-tone'),'good');
+ for(const [missed,value,tone] of [[1,'<100%','fair'],[13,'99%','fair'],[38,'97%','fair'],[125,'90%','fair'],[138,'89%','bad']]){
+  check('1'.repeat(missed)+plan.slice(missed),value);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),tone,value);
+ }
  check(plan.slice(0,780)+'2'.repeat(15)+'1'.repeat(315)+plan.slice(1110),'94%');
  assert.equal(r.node('factNote').textContent,'На 7%');
  assert.equal(r.node('planMatch').getAttribute('data-tone'),'fair');
