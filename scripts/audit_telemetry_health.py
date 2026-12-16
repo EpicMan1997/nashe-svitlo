@@ -97,14 +97,45 @@ def evidence_counts(selected):
             "powerocean_distinct_soc": len(soc_seen)}
 
 
+def measurement_progress(delta_samples, selected):
+    """Compare device clocks in collector order. Never advance from a cache hit."""
+    fields = ("dp3_charge", "dp3_power", "powerocean_soc", "river2_power")
+    counts = {field: Counter() for field in fields}
+    latest = {}
+    paired = set(delta_samples) & set(selected)
+    for cycle in sorted(paired, key=lambda t: datetime.fromisoformat(t.replace("Z", "+00:00"))):
+        delta = delta_samples[cycle]
+        _, river, watts_at, soc, soc_at = selected[cycle]
+        for field, (origin, instant), direct in (
+            ("dp3_charge", delta["charge"], "available"),
+            ("dp3_power", delta["power"], "available"),
+            ("powerocean_soc", (soc, soc_at), "direct"),
+            ("river2_power", (river, watts_at), "collector_and_gateway"),
+        ):
+            if origin != direct or instant is None:
+                counts[field][origin if origin != direct else "missing"] += 1
+                continue
+            prior = latest.get(field)
+            if prior is None:
+                state = "baseline"
+            elif instant > prior:
+                state = "advanced"
+            else:
+                state = "repeated" if instant == prior else "regressed"
+            if state in ("baseline", "advanced"):
+                latest[field] = instant
+            counts[field][state] += 1
+    return {"cycles": len(paired), "unpaired": len(set(delta_samples) ^ set(selected)), **counts}
+
+
 def delta_observation(frame, now):
     """Use separate observation clocks, never gateway response time."""
     row = (frame.get("devices") or {}).get("dacha:dp3") or {}
     states = delta_pro_signals(frame, now)
     observation = {}
     for field, status in states.items():
-        stamp = row.get("updatedAt")
-        if field == "charge":
+        stamp = row.get("updatedAt") if isinstance(row, dict) else None
+        if field == "charge" and isinstance(row, dict):
             stamp = row.get("socUpdatedAt", stamp)
         instant = None if status == "missing" else datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         observation[field] = (status, instant)
@@ -364,6 +395,7 @@ def main():
             print("TELEMETRY_AUDIT_ERROR "+type(e).__name__,flush=True)
         if n<11: time.sleep(23)
     print("COLLECTOR_GATEWAY_PATHS "+json.dumps(path_counts(paths)), flush=True)
+    print("MEASUREMENT_PROGRESS "+json.dumps(measurement_progress(delta_samples, selected)), flush=True)
     print("DELTA_PRO_3_COVERAGE "+json.dumps(delta_coverage(delta_samples)), flush=True)
     print("SOLOVKY_HISTORY_EVIDENCE "+json.dumps(solovky_summary(solovky)),flush=True)
     print("TELEMETRY_AUDIT_COUNTS "+json.dumps([{"status":s,"problem":p,"count":c} for (s,p),c in counts.items()]),flush=True)

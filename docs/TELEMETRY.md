@@ -50,3 +50,9 @@ The scheduled health report lists charge and power separately. For power the col
 A contact minute means the gateway recorded station coverage. It does not establish mains supply. The audit counts uninterrupted contact runs inside unknown intervals separately from total contact minutes. A missing contact flag, a recorded supply minute or Kyiv midnight ends a run.
 
 The live probe counts retained responses separately. For distinct fresh DELTA 2 samples, `current_evidence` groups only observations whose timestamp matches the latest history cursor. `history_caught_up` requires seeing that exact timestamp after a lag. A cursor that skips past it does not prove ingestion. These short observations cannot explain earlier gaps or authorize backfilling.
+
+## Independent measurement clocks
+
+`MEASUREMENT_PROGRESS` counts the first direct observation as a baseline, then compares each device timestamp to the latest direct observation for that field. An older packet cannot move the reference clock backwards. Repeated clocks, cached responses, separate SOC readings, fallback data and missing fields are counted separately. A baseline establishes availability only. It cannot prove that a sensor is updating.
+
+The report orders cycles by collector time. DELTA Pro 3 charge and power have separate clocks. RIVER 2 power needs a matching collector report with both fields. A cycle missing either side of the audit is counted under `unpaired`. No additional network requests are made.

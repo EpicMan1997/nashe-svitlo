@@ -41,6 +41,28 @@ class DeltaProChecks(unittest.TestCase):
         self.row.update(source="private-mqtt", retained=True)
         self.assertEqual(delta_pro_signals(self.frame, self.now)["power"], "retained")
 
+    def test_clock_progress_ignores_retained_and_out_of_order_values(self):
+        from audit_telemetry_health import measurement_progress
+        stamps = [self.at(i) for i in (4,3,2,1,0)]
+        samples, selected = {}, {}
+        for i in (4,1,2,3,0):
+            self.row.update(updatedAt=self.at([10,10,15,10,1][i]), socUpdatedAt=stamps[i])
+            samples[stamps[i]] = delta_observation(self.frame, self.now)
+            selected[stamps[i]] = ("both", "retained", None,
+                                   "separate" if i == 1 else "direct", self.now)
+        report = measurement_progress(samples, selected)
+        self.assertEqual(report["dp3_charge"], {"baseline":1, "advanced":4})
+        self.assertEqual(report["dp3_power"], {"baseline":1, "advanced":1, "repeated":2, "regressed":1})
+        self.assertEqual(report["powerocean_soc"], {"baseline":1, "separate":1, "repeated":3})
+        self.assertEqual(report["river2_power"], {"retained":5})
+        self.assertNotIn("2026", str(report))
+        self.assertEqual(measurement_progress(samples, {})["unpaired"], 5)
+
+    def test_malformed_delta_device_does_not_abort_other_stations(self):
+        self.frame["devices"]["dacha:dp3"] = "invalid"
+        self.assertEqual(delta_observation(self.frame,self.now),
+                         {"charge":("missing",None),"power":("missing",None)})
+
     def test_partial_malformed_future_and_estimated_watts(self):
         for change in [dict(socOnly=True), dict(inputW=None), dict(outputW=20001),
                        dict(inputW=False), dict(updatedAt=self.at(-1)), dict(estimated=True)]:
