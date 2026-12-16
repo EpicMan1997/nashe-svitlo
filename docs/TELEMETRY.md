@@ -33,6 +33,8 @@ A separate duration comparison uses the rounded timeline from Kyiv midnight to t
 - [Telemetry audits](../scripts/audit_telemetry_health.py) distinguish HTTP responses, collection cycles and distinct measurement timestamps. For example, four requests with the same clock are evidence of one measurement. The three endpoints are read concurrently. When collector and gateway clocks diverge, the audit retains the paired RIVER 2 evidence and checks PowerOcean charge against its own latest reading.
 - [Regression tests](../tests/ecoflow-live.test.cjs) simulate missing and conflicting fields. The [interactive case study](../site/case-study/) demonstrates how a gap affects agreement using synthetic data.
 
+The audit counts consecutive unknown minutes within each Kyiv day. A gap may cross UTC midnight. Generator use ends a gap. For gaps of at least 30 minutes, the report shows their combined duration and how many of those minutes had confirmed device contact. High contact suggests checking classification first. Missing contact evidence can also mean missing coverage records. These counts never change the archive or extend freshness limits.
+
 Public diagnostics must never contain credentials, identifiers or raw household readings. See the [security policy](../SECURITY.md) for the public data boundary.
 
 ## Release boundaries

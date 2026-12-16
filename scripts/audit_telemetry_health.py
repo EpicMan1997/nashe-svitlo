@@ -5,6 +5,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
+from itertools import groupby
 from zoneinfo import ZoneInfo
 from check_powerocean_health import fetch, age, signal_states
 from check_live_status import delta_pro_signals, measured, powerocean_observation
@@ -154,6 +155,23 @@ def cycle_totals(cycles):
     return {"count": len(cycles), "complete": complete,
             "powerocean_soc": powerocean_soc, "river2_power": river2_power}
 
+def gap_summary(series, contact):
+    """Group within one Kyiv day. Contact changes do not split a supply gap."""
+    gaps = []
+    for unknown, rows in groupby(zip(series, contact, strict=True), key=lambda row: row[0] == "0"):
+        if unknown:
+            flags = [flag for _, flag in rows]
+            gaps.append((len(flags), flags.count("1")))
+    long_gaps = [(size, hits) for size, hits in gaps if size >= 30]
+    return {
+        "gap_count": len(gaps),
+        "longest_gap": max((size for size, _ in gaps), default=0),
+        "gaps_30m_plus": len(long_gaps),
+        "minutes_in_gaps_30m_plus": sum(size for size, _ in long_gaps),
+        "contact_minutes_in_gaps_30m_plus": sum(hits for _, hits in long_gaps),
+    }
+
+
 def history_quality(actual, now):
     """Aggregate the last complete Kyiv day and completed minutes today from UTC bins."""
     if not isinstance(actual, dict) or not isinstance(actual.get("locations"), dict):
@@ -203,7 +221,7 @@ def history_quality(actual, now):
                 "minutes": len(series), "inferred": counts["1"] + counts["2"],
                 "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
                 "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,
-                "longest_gap": max(map(len, "".join("0" if c == "0" else " " for c in series).split()), default=0)
+                **gap_summary(series, contact),
             }
     return report
 

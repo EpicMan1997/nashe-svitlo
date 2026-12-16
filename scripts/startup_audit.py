@@ -1,5 +1,6 @@
 """Compare cold and controlled mobile loads against local synthetic schedules."""
 import argparse
+import json
 import shutil
 import tempfile
 import threading
@@ -61,20 +62,27 @@ def wait_for_mark(page, name):
     }""", name)
 
 
-def sample(browser, url, verify_cache):
+def sample(browser, url, verify_cache, schedule):
+    # Keep the request URL unchanged. A cached plan must fail the visible status check.
+    clear = schedule.read_text()
+    outage = json.loads(clear)
+    for source in [outage, *outage["locations"].values()]:
+        for day in source["days"].values():
+            day["outages"] = [["00:00", "24:00"]]
     context = browser.new_context(timezone_id="Europe/Kyiv", is_mobile=True,
                                   viewport={"width": 390, "height": 844})
     page = context.new_page()
     page.set_default_timeout(8000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.add_init_script("""new MutationObserver((_, observer) => {
-        if (document.querySelector('#powerNow')?.textContent.includes('Зі світлом')) {
+    page.add_init_script("""const expectedStatus = location.search === '?slow_html' ? 'Без світла' : 'Зі світлом';
+    new MutationObserver((_, observer) => {
+        if (document.querySelector('#powerNow')?.textContent.includes(expectedStatus)) {
             performance.mark('status-ready');
             observer.disconnect();
             function visibleFrame() {
                 const status = document.querySelector('#powerNow');
-                if (status?.textContent.includes('Зі світлом') &&
+                if (status?.textContent.includes(expectedStatus) &&
                     status.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
                     !document.querySelector('#launch') && status.getBoundingClientRect().height > 0) {
                     performance.mark('status-visible');
@@ -86,11 +94,13 @@ def sample(browser, url, verify_cache):
     rows = []
     for phase in PHASES:
         DelayedHandler.hits.clear()
+        if phase == "slow_html":
+            schedule.write_text(json.dumps(outage))
         target = url + "?slow_html" if phase == "slow_html" else url
         response = page.goto(target, wait_until="domcontentloaded")
         if phase == "slow_html" and verify_cache:
             assert response.from_service_worker and "x-audit-delayed" not in response.headers, response.headers
-        page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+        page.locator("#powerNow").filter(has_text="Без світла" if phase == "slow_html" else "Зі світлом").wait_for()
         page.evaluate("""async () => {
             await navigator.serviceWorker.ready;
             if (!navigator.serviceWorker.controller)
@@ -117,6 +127,7 @@ def sample(browser, url, verify_cache):
         }""")
         assert entry["visible_ms"] >= entry["status_ms"], entry
         assert entry["config_requests"] == 1, entry
+        assert DelayedHandler.hits.count("/data.json") == 1, DelayedHandler.hits
         assert entry["requests"] == 1 and entry["assets"] == 3, entry
         entry["asset_gets"] = sum(DelayedHandler.hits.count("/" + name) for name in
                                    ("ecoflow.js", "ecoflow-live.js", "ecoflow.css"))
@@ -139,6 +150,7 @@ def sample(browser, url, verify_cache):
         assert animation == ("none" if phase == "warm" else "location-open"), animation
         assert not errors, errors
     context.close()
+    schedule.write_text(clear)
     return rows
 
 
@@ -156,7 +168,7 @@ def main():
             try:
                 browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
                 compare_styles(browser, styles)
-                runs = [sample(browser, f"http://127.0.0.1:{server.server_port}/", args.site == Path("site")) for _ in range(args.runs)]
+                runs = [sample(browser, f"http://127.0.0.1:{server.server_port}/", args.site == Path("site"), root / "data.json") for _ in range(args.runs)]
                 for i, phase in enumerate(PHASES):
                     print(phase, {k: round(median(r[i][k] for r in runs)) for k in runs[0][i]})
                 browser.close()

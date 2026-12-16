@@ -27,6 +27,27 @@ class HistoryQualityTests(unittest.TestCase):
         self.assertEqual((r["contact_minutes"],r["unknown_with_contact"],r["unknown_without_confirmed_contact"]),(4,3,118))
         self.assertEqual((r["inferred"],r["unknown"]),(1,121))
 
+    def test_long_gap_crosses_utc_midnight_despite_contact_changes(self):
+        loc = {"days": {"2026-12-11": "1"*1420 + "0"*20,
+                        "2026-12-12": "0"*10 + "3" + "0"*1429},
+               "coverage": {"2026-12-11": "0"*1430 + "1"*10,
+                            "2026-12-12": "1"*1440}}
+        actual = {"locations": {"solovky": loc}}
+        result = history_quality(actual, datetime.fromisoformat("2026-12-12T00:40:59+00:00"))
+        today = result["solovky"]["today"]
+        self.assertEqual((today["gap_count"], today["longest_gap"]), (2, 30))
+        self.assertEqual(today["gaps_30m_plus"], 1)
+        self.assertEqual(today["minutes_in_gaps_30m_plus"], 30)
+        self.assertEqual(today["contact_minutes_in_gaps_30m_plus"], 20)
+        self.assertEqual((today["unknown"], today["excluded"]), (59, 1))
+
+    def test_gap_count_resets_at_kyiv_midnight(self):
+        report = self.report({}, "2026-12-11T22:00:30+00:00")
+        self.assertEqual(report["yesterday"]["gap_count"], 1)
+        self.assertEqual(report["yesterday"]["contact_minutes_in_gaps_30m_plus"], 0)
+        self.assertEqual(report["today"]["gap_count"], 0)
+        self.assertEqual(report["today"]["longest_gap"], 0)
+
     def test_dst_days(self):
         for date, length in (("03-30", 1380), ("10-26", 1500)):
             report = self.report({}, "2026-"+date+"T05:00:00+00:00")["yesterday"]
