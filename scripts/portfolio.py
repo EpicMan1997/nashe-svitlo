@@ -99,8 +99,31 @@ def capture(p, url, out):
     page.locator("#scheduleLayout").wait_for()
     check_fractional_totals(ctx, url, frame, errors)
     check_dashboard_opening(ctx, url, errors)
+    check_early_transport(ctx, url, errors)
     assert not errors, errors
     browser.close()
+
+
+def check_early_transport(ctx, url, errors):
+    """The first validated frame can arrive before the card script."""
+    page = ctx.new_page()
+    page.set_default_timeout(6000)
+    page.on("pageerror", lambda error: errors.append(str(error)[:100]))
+    page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
+    pending = []
+    snapshots = []
+    page.route("**/ecoflow.js?*", lambda route: pending.append(route))
+    page.on("request", lambda request: snapshots.append(request.url)
+            if request.url.endswith("/snapshot") else None)
+    page.goto(url, wait_until="commit")
+    page.wait_for_function("() => !!window.NasheSvitloEcoFlowLive?.actual()?.locations?.dacha")
+    assert len(pending) == 1
+    pending.pop().continue_()
+    page.locator('[data-eco-soc-key="dacha:dp3"][data-eco-soc]').wait_for()
+    page.locator("#planMatch").filter(has_text="97%").wait_for()
+    assert len(snapshots) == 1, len(snapshots)
+    page.close()
+    print("First snapshot available before card script, one request", flush=True)
 
 
 def check_dashboard_opening(ctx, url, errors):

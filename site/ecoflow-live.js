@@ -595,4 +595,7 @@
     // For deterministic tests only; never exposed as a control to the UI.
     acceptFrame, deviceKeys: DEVICE_KEYS
   });
+  // Deferred transport runs after parsing, while the larger card script may still be loading.
+  // start() is idempotent. Cards read the latest frame when they mount.
+  if (host.initialEcoFlowConfig && !hidden()) void start();
 })(window);
