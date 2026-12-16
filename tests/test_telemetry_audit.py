@@ -9,6 +9,24 @@ from audit_telemetry_health import history_quality, river_power_origin, solovky_
 
 
 class HistoryQualityTests(unittest.TestCase):
+    def test_gap_boundaries_split_contact_without_imputing_supply(self):
+        from audit_telemetry_health import gap_summary
+        series = "00400100503020"
+        result = gap_summary(series, "10110101111111")["gap_boundaries"]
+        self.assertEqual(result["same_state"], {"minutes": 2, "with_contact": 1})
+        self.assertEqual(result["between_changes"], {"minutes": 2, "with_contact": 1})
+        self.assertEqual(result["unresolved"], {"minutes": 5, "with_contact": 4})
+
+    def test_utc_split_agrees_with_independent_restore(self):
+        from restore_snapshot import gap_summary
+        days = {"2026-12-11": "1"*1439+"0", "2026-12-12": "05"+"0"*1438}
+        captured = datetime.fromisoformat("2026-12-12T00:02:30+00:00")
+        today = self.report(days)["today"]
+        buckets = today["gap_boundaries"]
+        self.assertEqual({k: v["minutes"] for k,v in buckets.items()}, gap_summary(days, captured))
+        self.assertEqual(buckets["between_changes"]["minutes"], 2)
+        self.assertEqual(sum(v["with_contact"] for v in buckets.values()), 0)
+
     def report(self, days, stamp="2026-12-12T00:02:30+00:00"):
         actual = {"locations": {"home": {"days": days}}}
         return history_quality(actual, datetime.fromisoformat(stamp))["home"]

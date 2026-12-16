@@ -190,13 +190,28 @@ def gap_summary(series, contact):
     """Group within one Kyiv day. Contact changes do not split a supply gap."""
     gaps = []
     continuous = []
-    for unknown, rows in groupby(zip(series, contact, strict=True), key=lambda row: row[0] == "0"):
+    boundaries = {key: {"minutes": 0, "with_contact": 0}
+                  for key in ("same_state", "between_changes", "unresolved")}
+    normalized = series.translate(str.maketrans("45", "12"))
+    offset = 0
+    for unknown, rows in groupby(zip(normalized, contact, strict=True), key=lambda row: row[0] == "0"):
+        start = offset
+        flags = [flag for _, flag in rows]
+        offset += len(flags)
         if unknown:
-            flags = [flag for _, flag in rows]
-            gaps.append((len(flags), flags.count("1")))
+            left = normalized[start-1] if start else None
+            right = normalized[offset] if offset < len(normalized) else None
+            bucket = "unresolved"
+            if left in ("1", "2") and right in ("1", "2"):
+                bucket = "same_state" if left == right else "between_changes"
+            hits = flags.count("1")
+            boundaries[bucket]["minutes"] += len(flags)
+            boundaries[bucket]["with_contact"] += hits
+            gaps.append((len(flags), hits))
             continuous.extend(sum(1 for _ in run) for flag, run in groupby(flags) if flag == "1")
     long_gaps = [(size, hits) for size, hits in gaps if size >= 30]
     return {
+        "gap_boundaries": boundaries,
         "gap_count": len(gaps),
         "longest_unknown_with_contact": max(continuous, default=0),
         "contact_runs_30m_plus": sum(length >= 30 for length in continuous),

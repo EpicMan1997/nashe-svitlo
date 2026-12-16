@@ -56,3 +56,7 @@ The live probe counts retained responses separately. For distinct fresh DELTA 2 
 `MEASUREMENT_PROGRESS` counts the first direct observation as a baseline, then compares each device timestamp to the latest direct observation for that field. An older packet cannot move the reference clock backwards. Repeated clocks, cached responses, separate SOC readings, fallback data and missing fields are counted separately. A baseline establishes availability only. It cannot prove that a sensor is updating.
 
 The report orders cycles by collector time. DELTA Pro 3 charge and power have separate clocks. RIVER 2 power needs a matching collector report with both fields. A cycle missing either side of the audit is counted under `unpaired`. No additional network requests are made.
+
+### Межі прогалин
+
+У звіті ACTUAL_HISTORY_QUALITY поле gap_boundaries розподіляє невідомі хвилини за станами перед і після прогалини. Однакові стани дають same_state, різні дають between_changes, межа доби або генератор дають unresolved. Кожна група містить загальну кількість хвилин і підмножину зі зв’язком. Навіть однакові сусідні стани не виключають короткого перемикання. Звіт не змінює історію.
