@@ -70,15 +70,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
         run: |
+          # Pages may still see zero artifacts immediately after REST lists the upload.
+          previous=""
           for attempt in {1..12}; do
-            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${ARTIFACT_NAME}" --jq '[.artifacts[] | select(.expired == false)] | length') || count=0
-            if [ "$count" = 1 ]; then
+            current=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${ARTIFACT_NAME}" \
+              --jq '[.artifacts[] | select(.expired == false)] | if length == 1 and .[0].size_in_bytes > 0 then .[0].id else empty end') || current=""
+            if [[ "$current" =~ ^[0-9]+$ && "$current" == "$previous" ]]; then
               echo "Pages artifact is ready: $ARTIFACT_NAME"
               exit 0
             fi
+            previous="$current"
             sleep 5
           done
-          echo "::error::Pages artifact not visible or not unique: $ARTIFACT_NAME"
+          echo "::error::Pages artifact not stable or not unique: $ARTIFACT_NAME"
           exit 1
       - id: deploy
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
