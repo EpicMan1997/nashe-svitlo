@@ -219,7 +219,8 @@ def check_fractional_totals(ctx, url, frame, errors):
     page.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
                lambda r: r.fulfill(json=sample, headers={"Access-Control-Allow-Origin":"*"}))
     page.goto(url)
-    page.locator("#factNote").filter(has_text="≥ 50 хв").wait_for(state="attached", timeout=8000)
+    page.locator("#factNote").filter(has_text="50 хв").wait_for(state="attached", timeout=8000)
+    assert page.locator("#factNote").text_content() == "50 хв"
     page.locator("#planMatch").wait_for()
     assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
     check_metric_rows(page)
@@ -229,7 +230,7 @@ def check_fractional_totals(ctx, url, frame, errors):
 
 
 def check_metric_rows(page):
-    for width in (320, 360, 375, 390, 416, 540, 768, 900, 1024, 1440):
+    for width in (320, 360, 375, 390, 416, 540, 680, 681, 768, 900, 901, 1024, 1440):
         page.set_viewport_size(dict(width=width, height=850))
         # Let mobile viewport scaling settle before reading the new layout.
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
@@ -246,8 +247,9 @@ def check_metric_rows(page):
             }
             return Math.abs(main.bottom-delta.bottom)<3 && Math.abs(light.bottom-main.bottom)<3
                 && main.right<=light.left && light.right<=delta.left
-                && Math.min(match.bottom,info.bottom)>Math.max(match.top,info.top)
-                && match.right<=info.left && info.right<=innerWidth;
+                && match.bottom<=delta.top && Math.abs(match.left-delta.left)<1
+                && getComputedStyle(document.querySelector('#planMatch'),'::after').content.includes('Відповідність графіку')
+                && Math.max(match.right,delta.right)<=info.left && info.right<=innerWidth;
         }"""), width
 
 
