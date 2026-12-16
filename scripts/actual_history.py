@@ -43,12 +43,21 @@ HOME_REFERENCES={HOME_REFERENCE_DAY:HOME_REFERENCE,date(2026,12,11):[(368,536,'5
 
 def apply_home_reference(days,day):
     if day not in HOME_REFERENCES:return days
-    result=dict(days);start=utc_minute(day)
-    for a,b,mode in HOME_REFERENCES[day]:
-        for i in range(a,b):
-            t=start+i*MIN;key=t.date().isoformat();m=t.hour*60+t.minute
-            raw=result.get(key,'0'*1440)
-            if raw[m]!='3':result[key]=raw[:m]+mode+raw[m+1:]
+    # Split only at UTC midnight. Preserve generator exclusions in each slice.
+    result = dict(days)
+    start = utc_minute(day)
+    for a, b, mode in HOME_REFERENCES[day]:
+        while a < b:
+            moment = start + a * MIN
+            key = moment.date().isoformat()
+            left = moment.hour * 60 + moment.minute
+            size = min(b - a, 1440 - left)
+            raw = result.get(key, '0' * 1440)
+            before = raw[left:left + size]
+            corrected = before.translate(str.maketrans('01245', mode * 5))
+            if corrected != before:
+                result[key] = raw[:left] + corrected + raw[left + size:]
+            a += size
     return result
 
 def read_bins(days,start,count):

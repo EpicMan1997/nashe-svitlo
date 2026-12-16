@@ -82,6 +82,20 @@ class RestoreTests(unittest.TestCase):
                 restore(self.zip,self.target)
             self.assertFalse(self.target.exists())
 
+    def test_impossible_agreement_rejected_even_with_matching_checksum(self):
+        r = dict(day_minutes=1440, on=2, off=3, generator=0, unknown=1435,
+                 recovered=0, segments=[[0,2,"1"],[2,5,"2"]])
+        self.data["actual_history"]["locations"] = {"home":{"2026-12-12":r}}
+        for planned, total, matched in [(1,1,5), (3,3,4), (4,4,0), (0,1440,2)]:
+            r["plan"] = dict(covered=5, covered_off=planned, total=total, matched=matched)
+            self.pack()
+            with self.assertRaises(ValueError):
+                restore(self.zip, self.target)
+            self.assertFalse(self.target.exists())
+        r["plan"] = dict(covered=5, covered_off=3, total=3, matched=3)
+        self.pack()
+        restore(self.zip, self.target)
+
     def test_public_projection_requires_valid_bounded_utc_days(self):
         from create_snapshot import project
         from datetime import datetime, timezone

@@ -6,6 +6,17 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from actual_history import day_record, summarize, utc_minute, archive_frame, apply_home_reference
 
 class ActualHistoryTests(unittest.TestCase):
+    def test_reference_crosses_utc_boundary_and_keeps_generator(self):
+        from unittest.mock import patch
+        d = date(2026, 12, 10)
+        days = {"2026-12-09": "0"*1439+"3", str(d): "123"+"0"*1437}
+        with patch.dict("actual_history.HOME_REFERENCES", {d:[(118,123,"5")]}):
+            result = apply_home_reference(days, d)
+            self.assertEqual(result["2026-12-09"][-3:], "053")
+            self.assertEqual(result[str(d)][:4], "5530")
+            self.assertEqual(days[str(d)][:4], "1230")
+            self.assertEqual(apply_home_reference(result, d), result)
+
     def test_compare_only_observed_minutes(self):
         d=date(2026,12,5)
         days={'2026-12-05':'1'*60+'2'*60+'3'*60+'0'*1260}

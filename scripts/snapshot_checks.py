@@ -57,7 +57,16 @@ def validate_history(history, *, legacy=False):
                     require(type(plan.get(field)) is int and 0 <= plan[field] <= count)
                 require(plan["covered"] == r["on"] + r["off"])
                 require(plan["matched"] <= plan["covered"])
-                require(plan["covered_off"] <= min(plan["covered"],plan["total"]))
+                planned = plan["covered_off"]
+                require(planned <= min(plan["covered"], plan["total"]))
+                # Unobserved and generator minutes are the only possible remainder.
+                require(plan["total"] - planned <= count - plan["covered"])
+                # The mismatch is the symmetric difference of planned and actual outages.
+                mismatch = plan["covered"] - plan["matched"]
+                twice_overlap = planned + r["off"] - mismatch
+                require(twice_overlap % 2 == 0)
+                overlap = twice_overlap // 2
+                require(max(0, planned - r["on"]) <= overlap <= min(planned, r["off"]))
 
 
 def validate_minutes(live):
