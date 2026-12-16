@@ -2,7 +2,21 @@
 
 The first useful milestone is a visible schedule status. It answers whether an outage is **scheduled** now. Actual supply and battery readings arrive independently.
 
-## Results
+## Visible status in 1.4.0
+
+On 16 December 2026 we tested the existing 300 ms navigation fallback against a local control with a 3,000 ms timeout. Only the timeout changed in the control. Both used the same application, synthetic schedule and disabled station feed. Medians of five runs per configuration in Chromium 138 at 390 × 844 CSS pixels:
+
+| Navigation | Control | Published policy | Menu response with published policy |
+| --- | ---: | ---: | ---: |
+| Cold | 400 ms | 394 ms | 7 ms |
+| Warm | 313 ms | 305 ms | 7 ms |
+| Warm, delayed HTML | 1,595 ms | 474 ms | 5 ms |
+
+The delayed case saved 1,121 ms in this fixture. Small differences on normal loads can reflect host noise. To reproduce the control, copy the site outside the repository, change only the navigation race timer in the copied worker to 3,000 ms and pass that directory via `--site`.
+
+`status_ms` measures the DOM update. `visible_ms` measures the first animation frame where the status has a layout box, passes visibility and opacity checks and the launch screen is gone. `menu_ms` measures click dispatch to the next animation frame with a separate assertion that the menu opens. These timings exclude final compositing and do not measure physical iPhone performance or live telemetry latency.
+
+## Earlier results
 
 Medians of seven runs per version on the same host, Chromium 138 at 390 × 844 CSS pixels. Times start at navigation and end at the first DOM update containing the expected status. They exclude display compositing. These are synthetic measurements, not production percentiles or iPhone timings.
 
@@ -29,7 +43,7 @@ python scripts/offline_audit.py
 
 For a comparison, point the current harness at a separate checkout with `--site ../baseline/site`. The baseline must support the location menu and reduced motion introduced in 1.2.13.
 
-The loopback server waits 120 ms before each HTML, schedule or station asset response. It writes HTML in 32 KiB chunks 25 ms apart. Each pair uses a new browser context, synthetic schedules, disabled live telemetry and a real service worker. The second navigation follows worker activation. The harness counts server requests separately from browser resource entries.
+The loopback server waits 120 ms before each HTML, schedule or station asset response. It writes HTML in 32 KiB chunks 25 ms apart. Each group of three loads uses a new browser context, synthetic schedules, disabled live telemetry and a real service worker. The second navigation follows worker activation. The third delays only the document response by 1.4 seconds. CI checks that the service worker serves the installed shell without the delayed response header, while the schedule and configuration are fetched once per load. The harness counts server requests separately from browser resource entries.
 
 CI checks one schedule request, three station assets, no repeat asset GETs, menu interaction and reduced motion. Absolute timings vary by host, so the suite does not enforce a millisecond threshold. The offline audit separately verifies recovery and the absence of cached schedules.
 

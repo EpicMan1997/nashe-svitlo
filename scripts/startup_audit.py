@@ -16,15 +16,30 @@ from mobile_webkit import compare_styles, fixture
 from offline_audit import Handler
 
 
+PHASES = ("cold", "warm", "slow_html")
+
+
 class DelayedHandler(Handler):
     hits = []
 
     def do_GET(self):
         path = urlsplit(self.path).path
         self.hits.append(path)
+        # Only the test navigation stalls. Installation still fetches the clean root.
+        if self.path == "/?slow_html":
+            time.sleep(1.4)
+            try:
+                return super().do_GET()
+            except (BrokenPipeError, ConnectionResetError):
+                return  # Chromium can cancel the losing network response.
         if path in ("/", "/data.json", "/ecoflow-live-config.json", "/ecoflow.js", "/ecoflow-live.js", "/ecoflow.css"):
             time.sleep(0.12)
         super().do_GET()
+
+    def end_headers(self):
+        if self.path == "/?slow_html":
+            self.send_header("X-Audit-Delayed", "1")
+        super().end_headers()
 
     def copyfile(self, source, outputfile):
         if urlsplit(self.path).path == "/":
@@ -33,6 +48,17 @@ class DelayedHandler(Handler):
                 time.sleep(0.025)
         else:
             super().copyfile(source, outputfile)
+
+
+def wait_for_mark(page, name):
+    # Keep the published CSP in force. Poll without evaluating strings in the page.
+    page.evaluate("""async name => {
+        for (let i = 0; i < 150; i++) {
+            if (performance.getEntriesByName(name, 'mark').length === 1) return;
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new Error('Missing mark: ' + name);
+    }""", name)
 
 
 def sample(browser, url, verify_cache):
@@ -46,12 +72,24 @@ def sample(browser, url, verify_cache):
         if (document.querySelector('#powerNow')?.textContent.includes('Зі світлом')) {
             performance.mark('status-ready');
             observer.disconnect();
+            function visibleFrame() {
+                const status = document.querySelector('#powerNow');
+                if (status?.textContent.includes('Зі світлом') &&
+                    status.checkVisibility({visibilityProperty:true, opacityProperty:true}) &&
+                    !document.querySelector('#launch') && status.getBoundingClientRect().height > 0) {
+                    performance.mark('status-visible');
+                } else requestAnimationFrame(visibleFrame);
+            }
+            requestAnimationFrame(visibleFrame);
         }
     }).observe(document, {subtree:true, childList:true, characterData:true})""")
     rows = []
-    for phase in ("cold", "warm"):
+    for phase in PHASES:
         DelayedHandler.hits.clear()
-        page.goto(url, wait_until="domcontentloaded")
+        target = url + "?slow_html" if phase == "slow_html" else url
+        response = page.goto(target, wait_until="domcontentloaded")
+        if phase == "slow_html" and verify_cache:
+            assert response.from_service_worker and "x-audit-delayed" not in response.headers, response.headers
         page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
         page.evaluate("""async () => {
             await navigator.serviceWorker.ready;
@@ -65,25 +103,36 @@ def sample(browser, url, verify_cache):
             }
             throw new Error('Configuration request missing');
         }""")
+        wait_for_mark(page, "status-visible")
         entry = page.evaluate(r"""() => {
             const resources = performance.getEntriesByType('resource');
             const data = resources.filter(e => new URL(e.name).pathname === '/data.json');
             const config = resources.filter(e => new URL(e.name).pathname === '/ecoflow-live-config.json');
             const assets = resources.filter(e => /ecoflow(-live)?\.(css|js)\?/.test(e.name));
             return {status_ms:performance.getEntriesByName('status-ready')[0].startTime,
+                    visible_ms:performance.getEntriesByName('status-visible')[0].startTime,
                     config_ms:config[0].responseEnd, config_requests:config.length,
                     schedule_ms:data[0].startTime, requests:data.length,
                     assets:assets.length, assets_ms:Math.max(...assets.map(e=>e.responseEnd))};
         }""")
+        assert entry["visible_ms"] >= entry["status_ms"], entry
         assert entry["config_requests"] == 1, entry
         assert entry["requests"] == 1 and entry["assets"] == 3, entry
         entry["asset_gets"] = sum(DelayedHandler.hits.count("/" + name) for name in
                                    ("ecoflow.js", "ecoflow-live.js", "ecoflow.css"))
-        if phase == "warm" and verify_cache:
+        if phase != "cold" and verify_cache:
             assert entry["asset_gets"] == 0, entry
         rows.append(entry)
         page.emulate_media(reduced_motion="reduce" if phase == "warm" else "no-preference")
+        page.evaluate("""() => {
+            document.querySelector('#locationButton').addEventListener('click', () => {
+                performance.mark('menu-click');
+                requestAnimationFrame(() => performance.mark('menu-frame'));
+            }, {capture:true, once:true});
+        }""")
         page.locator("#locationButton").click()
+        wait_for_mark(page, "menu-frame")
+        entry["menu_ms"] = page.evaluate("performance.measure('menu', 'menu-click', 'menu-frame').duration")
         menu = page.locator("#locationMenu")
         assert menu.is_visible()
         animation = menu.evaluate("el=>getComputedStyle(el).animationName")
@@ -108,7 +157,7 @@ def main():
                 browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
                 compare_styles(browser, styles)
                 runs = [sample(browser, f"http://127.0.0.1:{server.server_port}/", args.site == Path("site")) for _ in range(args.runs)]
-                for i, phase in enumerate(("cold", "warm")):
+                for i, phase in enumerate(PHASES):
                     print(phase, {k: round(median(r[i][k] for r in runs)) for k in runs[0][i]})
                 browser.close()
             finally:
