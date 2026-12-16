@@ -2,6 +2,8 @@
 
 Uses only public URLs and logs filenames / status, never JSON data or secrets.
 """
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 import os
 import time
 import urllib.error
@@ -30,19 +32,20 @@ def verify_once(base, root, nonce, fetch=None):
             with urllib.request.urlopen(request, timeout=10) as response:
                 return response.read(8 * 1024 * 1024 + 1)
     names = ASSETS + tuple(name for name in OPTIONAL if (root / name).is_file())
-    mismatches = []
-    for name in names:
+
+    def matches(name):
         path = root / name
-        if not path.is_file():
-            mismatches.append(name)
-            continue
-        url = urllib.parse.urljoin(base, name) + "?" + urllib.parse.urlencode({"verify": nonce})
         try:
-            if fetch(url) != path.read_bytes():
-                mismatches.append(name)
-        except (OSError, ValueError):
-            mismatches.append(name)
-    return mismatches
+            if not path.is_file():
+                return False
+            url = urllib.parse.urljoin(base, name) + "?" + urllib.parse.urlencode({"verify": nonce})
+            return fetch(url) == path.read_bytes()
+        except (HTTPException, OSError, ValueError):
+            return False
+
+    # Each attempt checks a complete build. Keep diagnostics in manifest order.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [name for name, ok in zip(names, pool.map(matches, names)) if not ok]
 
 def measure_schedule(base):
     """Diagnose conditional GET support without making a CDN optimization a release gate."""
@@ -64,7 +67,7 @@ def measure_schedule(base):
                 if error.code != 304:
                     raise
                 print("Schedule repeat GET status 304, saved bytes", size)
-    except (OSError, ValueError):
+    except (HTTPException, OSError, ValueError):
         print("Schedule repeat GET unavailable")
 
 

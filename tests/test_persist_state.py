@@ -1,3 +1,4 @@
+from unittest.mock import call, patch
 import subprocess
 import sys
 import tempfile
@@ -8,6 +9,24 @@ SCRIPT = Path(__file__).resolve().parents[1]/"scripts"/"persist_state.py"
 
 
 class ConcurrentStateTests(unittest.TestCase):
+    def test_final_transplant_is_tried_once_then_recovered_if_needed(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            import persist_state as state
+        finally:
+            sys.path.pop(0)
+        for succeeds in (True, False):
+            with self.subTest(succeeds=succeeds), patch.object(state.time, "sleep"), \
+                    patch.object(state, "git", side_effect=["new", "base", "state/state.json"] +
+                                 ["", "remote"] * 3), \
+                    patch.object(state, "transplant", side_effect=["a", "b", "c"]), \
+                    patch.object(state, "push", side_effect=[False] * 3 + [succeeds, True]) as push:
+                self.assertEqual(state.main(), int(not succeeds))
+                expected = [call(candidate, "main") for candidate in ("new", "a", "b", "c")]
+                if not succeeds:
+                    expected.append(call("new", "archive-recovery/new"))
+                self.assertEqual(push.call_args_list, expected)
+
     def test_parallel_updates(self):
         for kind in ("code", "identical", "conflict", "different_state"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:

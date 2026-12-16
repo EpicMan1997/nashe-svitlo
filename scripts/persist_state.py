@@ -61,6 +61,11 @@ def main():
                 break
         except subprocess.CalledProcessError:
             candidate = generated
+    else:
+        # The last fetch can produce a safe transplant that has never been pushed.
+        # One final fast-forward attempt, then preserve the original for recovery.
+        if candidate != generated and push(candidate, "main"):
+            return 0
     branch = "archive-recovery/" + generated
     if push(generated, branch):
         print(f"::error::Generated state preserved on {branch}. Reconcile with main.")
