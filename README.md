@@ -30,7 +30,8 @@ Both screenshots use [synthetic data](scripts/portfolio.py). In the first, **97%
 
 | Challenge | Implementation | Evidence |
 | --- | --- | --- |
-| Slow repeat visits on mobile | Start the schedule request during HTML transfer and reuse versioned assets | [Seven-run comparison](docs/PERFORMANCE.md) · repeat status took 270 ms vs 417 ms in local Chromium |
+| Slow repeat visits on mobile | Use the installed shell when HTML stalls and request fresh schedule data | [Mobile benchmark](docs/PERFORMANCE.md#visible-status-in-140) · visible status in 474 ms vs 1,595 ms with a delayed document in local Chromium |
+| Station data arrives late | Show the schedule after a bounded wait and reveal the battery once its reading arrives | [Browser checks](scripts/portfolio.py) cover initial load, reload, a held response and reduced motion |
 | Conflicting schedules | Reconcile provider reports by date and supply group | [Decision rules](scripts/schedule_decisions.py) · [Regression tests](tests/test_refresh.py) |
 | Incomplete battery reports | Track missing measurements separately from zero and keep unknown periods visible | [Freshness rules](docs/TELEMETRY.md) · [Gateway tests](cloudflare/ecoflow/worker.test.mjs) |
 

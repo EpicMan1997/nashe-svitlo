@@ -98,8 +98,65 @@ def capture(p, url, out):
     page.locator('[data-site-view="schedule"]').click()
     page.locator("#scheduleLayout").wait_for()
     check_fractional_totals(ctx, url, frame, errors)
+    check_dashboard_opening(ctx, url, errors)
     assert not errors, errors
     browser.close()
+
+
+def check_dashboard_opening(ctx, url, errors):
+    """Hold one synthetic station response until the schedule is usable."""
+    page = ctx.new_page()
+    page.set_default_timeout(10000)
+    page.on("pageerror", lambda error: errors.append(str(error)[:100]))
+    page.clock.set_fixed_time(datetime.fromisoformat("2026-12-10T13:42:00+02:00"))
+    page.add_init_script("""{
+        const probe = window.openingProbe = {frames: [], bars: []};
+        const track = '.eco-charge-track[aria-label*="DELTA Pro 3"]';
+        const fetchOriginal = window.fetch.bind(window);
+        const gate = new Promise(resolve => probe.release = resolve);
+        window.fetch = async (...args) => {
+            const response = await fetchOriginal(...args);
+            if (location.search === '?late' && response.url.includes('/snapshot')) {
+                probe.held = true;
+                await gate;
+            }
+            return response;
+        };
+        addEventListener('svitlo:revealed', () => {
+            probe.frames.push({
+                plan: !!document.querySelector('#powerNow'),
+                fact: !!document.querySelector('#actualGraphLayer i'),
+                charge: !!document.querySelector('[data-eco-soc-key="dacha:dp3"]')
+            });
+        });
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function(frames, options) {
+            if (this.closest(track)) probe.bars.push([probe.frames.length, options.duration]);
+            return animate.call(this, frames, options);
+        };
+    }""")
+    for phase in ("initial", "reload", "late", "reduced"):
+        page.emulate_media(reduced_motion="reduce" if phase == "reduced" else "no-preference")
+        if phase == "reload":
+            page.reload()
+        else:
+            page.goto(url + "?" + phase)
+        page.locator("#powerNow").wait_for()
+        if phase == "late":
+            page.wait_for_function("() => window.openingProbe.held")
+            assert page.locator("#launch").count() == 0
+            assert not page.evaluate("openingProbe.bars.length")
+            page.evaluate("openingProbe.release()")
+        page.locator('#planMatch').filter(has_text="97%").wait_for()
+        page.locator('[data-eco-soc-key="dacha:dp3"]').wait_for()
+        if phase != "reduced":
+            page.wait_for_function("() => window.openingProbe.bars.length > 0")
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        frames, bars = page.evaluate("[openingProbe.frames, openingProbe.bars]")
+        assert frames == [dict(plan=True, fact=phase != "late", charge=phase != "late")], (phase, frames)
+        assert bars == ([] if phase == "reduced" else [[1, 1100]]), (phase, bars)
+        print("Dashboard opening verified", phase, flush=True)
+    page.close()
 
 
 def check_fractional_totals(ctx, url, frame, errors):
@@ -136,6 +193,8 @@ def check_fractional_totals(ctx, url, frame, errors):
 def check_metric_rows(page):
     for width in (320, 360, 375, 390, 416, 540, 768, 900, 1024, 1440):
         page.set_viewport_size(dict(width=width, height=850))
+        # Let mobile viewport scaling settle before reading the new layout.
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         assert page.evaluate("""() => {
             const rect = selector => document.querySelector(selector).getBoundingClientRect();
             const main = rect('.metric-primary'), light = rect('.metric-secondary');
