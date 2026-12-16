@@ -158,13 +158,17 @@ def cycle_totals(cycles):
 def gap_summary(series, contact):
     """Group within one Kyiv day. Contact changes do not split a supply gap."""
     gaps = []
+    continuous = []
     for unknown, rows in groupby(zip(series, contact, strict=True), key=lambda row: row[0] == "0"):
         if unknown:
             flags = [flag for _, flag in rows]
             gaps.append((len(flags), flags.count("1")))
+            continuous.extend(sum(1 for _ in run) for flag, run in groupby(flags) if flag == "1")
     long_gaps = [(size, hits) for size, hits in gaps if size >= 30]
     return {
         "gap_count": len(gaps),
+        "longest_unknown_with_contact": max(continuous, default=0),
+        "contact_runs_30m_plus": sum(length >= 30 for length in continuous),
         "longest_gap": max((size for size, _ in gaps), default=0),
         "gaps_30m_plus": len(long_gaps),
         "minutes_in_gaps_30m_plus": sum(size for size, _ in long_gaps),
@@ -231,6 +235,9 @@ def solovky_observation(frame, row):
     # An official API poll time is not a DELTA 2 observation clock.
     if not row["fresh"] or row["estimated"] or row["source"] != "private-mqtt":
         return None, "unavailable", "unknown"
+    # Retained packets can still be shown by the dashboard. They are not new evidence.
+    if reading.get("retained") is True:
+        return None, "retained", "unknown"
     at = datetime.fromisoformat(reading["updatedAt"].replace("Z", "+00:00"))
     if at.tzinfo is None:
         return None, "unavailable", "unknown"
@@ -255,13 +262,22 @@ def solovky_observation(frame, row):
 
 def solovky_summary(observations):
     distinct = {}
+    caught_up = set()
+    behind = set()
     for stamp, kind, position in observations:
         if stamp is not None:
+            if position == "history_behind":
+                behind.add(stamp)
+            elif position == "current" and stamp in behind:
+                caught_up.add(stamp)
             distinct[stamp] = (kind, position)
     stamps = sorted(distinct)
     return {"probes":len(observations), "distinct":len(distinct),
             "repeats":sum(t is not None for t, _, _ in observations)-len(distinct),
-            "unavailable":sum(t is None for t, _, _ in observations),
+            "unavailable":sum(t is None and k != "retained" for t, k, _ in observations),
+            "retained_probes":sum(k == "retained" for _, k, _ in observations),
+            "history_caught_up":len(caught_up),
+            "current_evidence":dict(Counter(k for k, pos in distinct.values() if pos == "current")),
             "gaps_over_240s":sum(b-a>240000 for a,b in zip(stamps, stamps[1:])),
             "evidence":dict(Counter(k for k,_ in distinct.values())),
             "history":dict(Counter(p for _,p in distinct.values()))}

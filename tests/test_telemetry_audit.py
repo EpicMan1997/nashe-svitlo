@@ -99,6 +99,28 @@ class HistoryQualityTests(unittest.TestCase):
         self.assertEqual([summary[k] for k in ("distinct","repeats","unavailable","gaps_over_240s")],[3,1,1,1])
         self.assertEqual(summary["history"],{"current":3})
 
+    def test_contact_runs_do_not_bridge_unknown_or_recorded_minutes(self):
+        from audit_telemetry_health import gap_summary
+        result = gap_summary("0"*61+"1"+"0"*29, "1"*30+"0"+"1"*60)
+        self.assertEqual(result["longest_unknown_with_contact"], 30)
+        self.assertEqual(result["contact_runs_30m_plus"], 2)
+        self.assertEqual(result["gaps_30m_plus"], 1)
+        self.assertEqual(gap_summary("", "")["longest_unknown_with_contact"], 0)
+
+    def test_retained_delta_and_history_delay_are_separate(self):
+        row = {"source":"private-mqtt", "fresh":True, "estimated":False}
+        frame = {"devices":{"solovky:d2":{"retained":True, "inputW":200, "outputW":0}}}
+        old = solovky_observation(frame, row)
+        result = solovky_summary([old, (1,"mixed_flow","history_behind"),
+                                  (1,"mixed_flow","current"), (1,"mixed_flow","current"),
+                                  (2,"decisive","history_behind"), (2,"decisive","older_sample"),
+                                  (None,"unavailable","unknown")])
+        self.assertEqual(result["retained_probes"], 1)
+        self.assertEqual(result["unavailable"], 1)
+        self.assertEqual(result["distinct"], 2)
+        self.assertEqual(result["history_caught_up"], 1)
+        self.assertEqual(result["current_evidence"], {"mixed_flow":1})
+
     def test_midnight(self):
         self.assertEqual(self.report({}, "2026-12-11T22:00:00+00:00")["today"]["minutes"], 0)
 

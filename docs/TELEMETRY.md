@@ -44,3 +44,9 @@ The [Pages workflow](../.github/workflows/refresh.yml) publishes the application
 ## PowerOcean health signals
 
 The scheduled health report lists charge and power separately. For power the collector can report a recent battery field or a complete grid, home and solar group. The gateway check accepts signed battery watts or the complete input, output and solar balance with a known operating state. Estimated and charge-only packets are excluded. MQTT expires after 240 seconds and the official API after 150 seconds. A retained packet keeps its original timestamp. Different collection cycles remain unverified. Logs contain aggregated states.
+
+## Solovky history diagnostics
+
+A contact minute means the gateway recorded station coverage. It does not establish mains supply. The audit counts uninterrupted contact runs inside unknown intervals separately from total contact minutes. A missing contact flag, a recorded supply minute or Kyiv midnight ends a run.
+
+The live probe counts retained responses separately. For distinct fresh DELTA 2 samples, `current_evidence` groups only observations whose timestamp matches the latest history cursor. `history_caught_up` requires seeing that exact timestamp after a lag. A cursor that skips past it does not prove ingestion. These short observations cannot explain earlier gaps or authorize backfilling.
