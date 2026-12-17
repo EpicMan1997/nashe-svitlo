@@ -8,6 +8,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from audit_telemetry_health import history_quality, river_power_origin, solovky_observation, solovky_summary
 
 
+class CollectorPathTests(unittest.TestCase):
+    def test_powerocean_power_survives_missing_charge_and_cycle_skew(self):
+        from audit_telemetry_health import path_counts, record_paths
+        stamp = "2026-12-17T06:00:00+00:00"
+        now = datetime.fromisoformat(stamp)
+        row = {"source": "private-mqtt", "updatedAt": stamp,
+               "operation": "discharging", "batteryW": -15}
+        frame = {"mqttCollectionAt": stamp, "devices": {"home:po": row}}
+        collector = {"lastAttemptAt": stamp, "fieldCacheStatus": {"home:po": {"batteryW": 0}}}
+        paths = {}
+        record_paths(paths, frame, collector, now)
+        record_paths(paths, frame, {}, now)
+        self.assertEqual(path_counts(paths)["po_watts"], {"present/available": 1})
+        self.assertEqual(path_counts(paths)["po_soc"], {"unreported/missing": 1})
+        record_paths(paths, {**frame, "devices": {}}, collector, now)
+        self.assertEqual(path_counts(paths)["po_watts"], {"present/missing": 1})
+
+
 class HistoryQualityTests(unittest.TestCase):
     def test_gap_boundaries_split_contact_without_imputing_supply(self):
         from audit_telemetry_health import gap_summary

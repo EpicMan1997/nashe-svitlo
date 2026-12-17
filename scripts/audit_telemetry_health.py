@@ -168,7 +168,7 @@ def record_paths(paths, frame, private, now):
 def path_counts(paths):
     """Return aggregate evidence only, never sample times, wattage or percentages."""
     return {key: dict(Counter("/".join(cycle[key]) for cycle in paths.values()))
-            for key in ("dp3_soc", "dp3_watts", "po_soc", "river_watts")}
+            for key in ("dp3_soc", "dp3_watts", "po_soc", "po_watts", "river_watts")}
 
 
 def cycle_totals(cycles):
