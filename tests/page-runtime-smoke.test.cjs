@@ -1346,6 +1346,7 @@ test('December 17 screenshot: three different quarters, one extra quarter with p
  assert.equal(note.getAttribute('data-caption'),'більше світла');
  assert.equal(note.getAttribute('data-tone'),'good');
  assert.match(note.title,/На 15 хв більше світла/);
+ assert.equal(r.node('lightDifferenceInfo').textContent,note.title);
  const info=r.node('actualInfoDetail').textContent;
  assert.match(info,/12 год \/ 11 год 45 хв/);
  assert.match(info,/На 15 хв більше світла/);
@@ -1359,6 +1360,7 @@ test('December 17 screenshot: three different quarters, one extra quarter with p
  assert.equal(r.node('planMatch').textContent,'98%');
  assert.equal(note.textContent,'');
  assert.equal(note.title,'');
+ assert.equal(r.node('lightDifferenceInfo').textContent,'');
 });
 test('history rounds shared boundaries without modifying the archive or inventing a gap',()=>{
  const quarters=Function(source.slice(source.indexOf('function historyQuarters('),source.indexOf('function renderHistoryGraph('))+';return historyQuarters')();
