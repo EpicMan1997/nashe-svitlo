@@ -219,8 +219,8 @@ def check_fractional_totals(ctx, url, frame, errors):
     page.route("https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot*",
                lambda r: r.fulfill(json=sample, headers={"Access-Control-Allow-Origin":"*"}))
     page.goto(url)
-    page.locator("#factNote").filter(has_text="50 хв").wait_for(state="attached", timeout=8000)
-    assert page.locator("#factNote").text_content() == "На 50 хв"
+    page.locator("#factNote").filter(has_text="45 хв").wait_for(state="attached", timeout=8000)
+    assert page.locator("#factNote").text_content() == "На 45 хв"
     page.locator("#planMatch").wait_for()
     assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
     check_metric_rows(page)
