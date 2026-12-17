@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=31;
+export const SUPPLY_INFERENCE_VERSION=32;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -447,6 +447,37 @@ export function recoverHomeDec11Bot(prior,now){
  }
  return changed?{...p,locations:{...p.locations,home:{...loc,days}}}:p;
 }
+// Use only stored measurement clocks. Replaying a cached packet does not extend
+// contact, and contact alone must never classify a supply minute.
+export function trackPowerOceanContact(prior,samples,now){
+ const loc=prior.locations.home??{},times=new Set();
+ for(const row of samples){
+  if(!Array.isArray(row)||row.length<6||row.length>7)continue;
+  const at=row[0];
+  if(!finite(at)||at>now||at<now-KEEP)continue;
+  if(row.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))times.add(at);
+  const socAt=row.length===7?row[6]:at;
+  if(finite(row[5])&&row[5]>=0&&row[5]<=100&&finite(socAt)&&socAt<=now&&socAt>=now-KEEP&&
+    (Math.abs(at-socAt)<=30000||Math.floor(at/MIN)===Math.floor(socAt/MIN)))times.add(socAt);
+ }
+ if(!times.size)return prior;
+ const ordered=[...times].sort((a,b)=>a-b);
+ const coverageAt=Math.max(loc.coverageAt??0,ordered.at(-1));
+ let coverage=prune(loc.coverage,now);
+ let changed=coverageAt!==loc.coverageAt||Object.keys(coverage).length!==Object.keys(loc.coverage??{}).length;
+ for(let i=0;i<ordered.length;){
+  const start=ordered[i];
+  while(i+1<ordered.length&&ordered[i+1]-ordered[i]<=GAP)i++;
+  const end=ordered[i++];
+  if(Math.floor(end/MIN)===Math.floor(start/MIN))continue;
+  const next=fill(coverage,Math.floor(start/MIN)*MIN,Math.floor(end/MIN)*MIN,'1');
+  if(Object.keys(next).some(day=>next[day]!==coverage[day]))changed=true;
+  coverage=next;
+ }
+ if(!changed)return prior;
+ return {...prior,locations:{...prior.locations,home:{...loc,coverageAt,coverage}}};
+}
+
 export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};
  let last=null,changed=false,completedAt=loc.rawReplayAt??0;

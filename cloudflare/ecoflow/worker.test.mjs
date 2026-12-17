@@ -528,7 +528,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot} from './actual.mjs';
+import {trackPowerOceanContact,inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -1247,4 +1247,56 @@ test('a fallback REST card never vetoes separate measured Solovky watts or lends
  assert.equal(loc.confirmed,true);assert.equal(loc.mode,'2');
  assert.ok(Object.values(loc.days).join('').includes('2'));
  assert.equal((await observe(10000)).lastAt,loc.lastAt);
+});
+
+test('PowerOcean contact spans UTC midnight without changing supply or withdrawals',()=>{
+ const t=Date.parse('2026-12-16T23:58:35Z'),m=60000;
+ const home={days:{'2026-12-16':'0'.repeat(1440)},withdrawn:{'2026-12-16':'1'.repeat(1440)}};
+ const state={...emptyActual(),locations:{home}};
+ const power=at=>[at,0,null,null,null,null];
+ const charge=at=>[at,null,null,null,null,52];
+ const samples=[power(t+4*m),charge(t+2*m),power(t),power(t+4*m),power(t+10*m)];
+ const result=trackPowerOceanContact(state,samples,t+11*m);
+ const next=result.locations.home;
+ assert.equal(next.days,home.days);
+ assert.equal(next.withdrawn,home.withdrawn);
+ assert.equal(next.coverage['2026-12-16'].slice(-3),'011');
+ assert.equal(next.coverage['2026-12-17'].slice(0,9),'110000000');
+ assert.equal(next.coverageAt,t+10*m);
+ assert.equal(trackPowerOceanContact(result,samples,t+12*m),result);
+ assert.equal(publicActual(result,t+11*m).locations.home.coverageAt,t+10*m);
+});
+test('PowerOcean contact uses the original charge clock and rejects invalid samples',()=>{
+ const t=Date.parse('2026-12-17T00:00:00Z'),m=60000;
+ const rows=[[t,0,null,null,null,null],[t+4*m,null,null,null,null,56,t+4*m-20000],
+  [t+6*m,null,null,null,null,101],[t+7*m,null,null,null,null,null],
+  [t+8*m,35000,null,null,null,null],[t+11*m,50,null,null,null,null]];
+ const next=trackPowerOceanContact(emptyActual(),rows,t+10*m).locations.home;
+ assert.equal(next.coverageAt,t+4*m-20000);
+ assert.equal(next.coverage['2026-12-17'],'111'+'0'.repeat(1437));
+ assert.equal(next.days,undefined);
+});
+test('PowerOcean contact includes late evidence without bridging prolonged silence',()=>{
+ const t=Date.parse('2026-12-17T00:00:00Z'),m=60000;
+ const rows=[0,6].map(n=>[t+n*m,null,null,null,-15,null]);
+ const initial=trackPowerOceanContact(emptyActual(),rows,t+7*m);
+ assert.equal(initial.locations.home.coverage?.['2026-12-17'],undefined);
+ const late=trackPowerOceanContact(initial,[...rows,[t+3*m,null,null,null,-15,null]],t+8*m);
+ assert.equal(late.locations.home.coverage['2026-12-17'].slice(0,7),'1111110');
+ assert.equal(late.locations.home.coverageAt,t+6*m);
+});
+
+test('PowerOcean contact reaches the public history after storage restart without copied watts',async()=>{
+ const now=Date.now(),db=new Map();
+ const storage={get:async k=>db.get(k),put:async(k,v)=>db.set(k,v)};
+ const gate=new TelemetryGate({storage},{});
+ for(const ago of [195000,75000,75000]){
+  const packet={socPercent:85,socOnly:true,updatedAt:new Date(now-ago).toISOString()};
+  await gate.observeActual({frame:{devices:{}},privateFrame:{lastKnown:{'home:po':packet}}});
+ }
+ const cold=new TelemetryGate({storage},{});
+ const home=publicActual(await cold.history(),now).locations.home;
+ assert.equal(home.coverageAt,now-75000);
+ assert.equal(Object.values(home.coverage).join('').split('1').length-1,2);
+ assert.ok(!Object.values(home.days).join('').match(/[12]/));
 });

@@ -66,3 +66,9 @@ The report orders cycles by collector time. DELTA Pro 3 charge and power have se
 Моніторинг PowerOcean звіряє час заряду з часом формування пакета, якщо шлюз передав emittedAt. Пізніший вимір не може підтвердити заряд у попередньому пакеті. За наявності окремого придатного виміру він лишається доступним. Пакет із позначкою retained та прямий показ із резервного API отримують окремі категорії й не просувають лічильник нових MQTT-вимірів.
 
 Для RIVER 2 моніторинг окремо попереджає про збережену пару потужностей у межах строку свіжості. Підтвердити нову пару від збирача можна лише після звірки циклів. Журнал не містить значень заряду, потужності або ідентифікаторів пристроїв.
+
+## PowerOcean contact in gateway v32
+
+The gateway derives the home contact mask from stored power and charge observations. It uses their measurement times, including an independently timed charge, and joins consecutive observations up to four minutes apart. A repeated timestamp cannot extend coverage. The first pass uses the available UTC days already read for replay. Later passes include 23 minutes to accommodate delayed observations. A missing mask before rollout provides no evidence of a disconnect.
+
+Only the contact mask and the latest contact timestamp are added to the public history. Supply, generator exclusions, withdrawn inferences and confidence thresholds stay independent. The scheduled monitor compares unknown minutes with this mask under `HISTORY_QUALITY`. A measurement can establish contact even if the available signals cannot establish the supply state.
