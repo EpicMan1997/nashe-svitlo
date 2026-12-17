@@ -1,3 +1,4 @@
+from datetime import datetime
 from http.client import IncompleteRead
 from threading import Barrier
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from verify_live_release import ASSETS, validate_base, verify_once
+from verify_live_release import schedule_timing, ASSETS, validate_base, verify_once
 
 
 class LiveReleaseVerificationTests(unittest.TestCase):
@@ -62,6 +63,31 @@ class LiveReleaseVerificationTests(unittest.TestCase):
             self.assertEqual(verify_once("https://example.com/", root, "test", unavailable), ["data.json"])
             (root / "sw.js").unlink()
             self.assertIn("sw.js", verify_once("https://example.com/", root, "test", fetch))
+
+
+
+class ScheduleTimingTests(unittest.TestCase):
+    def test_only_current_confirmed_events_use_matching_source_clocks(self):
+        day = "2026-12-17"
+        stamp = day + "T10:03+02:00"
+        event = {"date":day,"kind":"published","at":stamp,"after":[]}
+        seen = {"fingerprint":"[]","first_seen":day+"T09:58+02:00"}
+        entry = {"outages":[],"address_conflict":True,"sources":["A","B"],
+                 "source_observations":{"A":seen,"B":{**seen,"fingerprint":'[["01:00","02:00"]]'},
+                                        "C":{**seen,"first_seen":day+"T01:00+02:00"}}}
+        data = {"updated_at":day+"T10:03:32+02:00","today_date":day,"tomorrow_date":"2026-12-18",
+                "locations":{"home":{"days":{day:entry},"logs":[event]}}}
+        verified = datetime.fromisoformat(day+"T08:04:02+00:00")
+        self.assertEqual(schedule_timing(data,verified),
+                         {"collection_to_verification_s":30,"new_events":1,
+                          "first_match_to_decision_max_s":300,"address_conflicts":1})
+        for kind, at in [("preliminary",stamp),("published",day+"T09:10+02:00")]:
+            event.update(kind=kind,at=at)
+            result = schedule_timing(data, verified)
+            self.assertEqual(result["new_events"],0)
+            self.assertIsNone(result["first_match_to_decision_max_s"])
+        with self.assertRaises(ValueError):
+            schedule_timing(data,datetime.fromisoformat(day+"T07:00:00+00:00"))
 
 
 if __name__ == "__main__":

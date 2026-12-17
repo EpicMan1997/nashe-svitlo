@@ -4,6 +4,8 @@ Uses only public URLs and logs filenames / status, never JSON data or secrets.
 """
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
+from datetime import datetime, timezone
+import json
 import os
 import time
 import urllib.error
@@ -71,6 +73,48 @@ def measure_schedule(base):
         print("Schedule repeat GET unavailable")
 
 
+def schedule_timing(data, verified_at):
+    """Bound delivery from the start of this collection, never provider publication."""
+    started = datetime.fromisoformat(data["updated_at"])
+    delay = (verified_at - started).total_seconds()
+    if delay < 0:
+        raise ValueError("future schedule")
+    metrics = {"collection_to_verification_s": round(delay), "new_events": 0,
+               "first_match_to_decision_max_s": None, "address_conflicts": 0}
+    for location in data["locations"].values():
+        for target in (data["today_date"], data["tomorrow_date"]):
+            day = location["days"].get(target, {})
+            if target == data["today_date"] and day.get("address_conflict") is True:
+                metrics["address_conflicts"] += 1
+            if not any(event.get("date") == target and event.get("kind") in ("changed","published")
+                       and event.get("after") == day.get("outages")
+                       and event.get("at") == started.isoformat(timespec="minutes")
+                       for event in location.get("logs", [])):
+                continue
+            metrics["new_events"] += 1
+            for name, observation in day.get("source_observations", {}).items():
+                if name not in day.get("sources", []):
+                    continue
+                if json.loads(observation["fingerprint"]) != day.get("outages"):
+                    continue
+                seen = datetime.fromisoformat(observation["first_seen"])
+                gap = (started.replace(second=0, microsecond=0) - seen).total_seconds()
+                if gap >= 0:
+                    metrics["first_match_to_decision_max_s"] = max(
+                        metrics["first_match_to_decision_max_s"] or 0, int(gap))
+    return metrics
+
+
+def report_schedule_timing(root):
+    try:
+        data = json.loads((root / "data.json").read_text(encoding="utf-8"))
+        metrics = schedule_timing(data, datetime.now(timezone.utc))
+    except (KeyError, TypeError, ValueError, OSError, AttributeError, OverflowError):
+        print("::warning::Schedule timing unavailable")
+        return
+    print("SCHEDULE_TIMING " + json.dumps(metrics))
+
+
 def main():
     base = validate_base(os.environ.get("PAGE_URL", ""))
     root = Path("site")
@@ -79,6 +123,7 @@ def main():
         mismatches = verify_once(base, root, f"{run}-{attempt}")
         if not mismatches:
             print("Live application, service worker, assets and schedule data match the validated build.")
+            report_schedule_timing(root)
             if os.environ.get("GITHUB_EVENT_NAME") == "push":
                 measure_schedule(base)
             return 0
