@@ -78,7 +78,7 @@ def check(browser, url, width, height, standalone):
     tooltip = page.locator("#metricInfoTooltip")
     trigger.tap()
     tooltip.wait_for(state="visible")
-    assert "Відповідність" in tooltip.inner_text()
+    assert "Збіг із графіком" in tooltip.inner_text()
     box = tooltip.bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, box
     trigger.tap()

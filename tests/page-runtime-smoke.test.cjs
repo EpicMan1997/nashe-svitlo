@@ -23,7 +23,7 @@ class NodeStub {
   }
   addEventListener(ev, fn){this.events[ev]=fn;}
   setAttribute(k,v){this.attributes.set(k,String(v));}
-  getAttribute(k){return this.attributes.get(k)||null;}
+  getAttribute(k){return this.attributes.get(k)??null;}
   removeAttribute(k){this.attributes.delete(k);}
   querySelector(){return null;}
   querySelectorAll(){return [];}
@@ -561,7 +561,7 @@ test('Plan and Fact use identical segment geometry and merge recovered and measu
  assert.match(css,/graph-with-actual>\.bar\{height:28px;border-radius:7px;overflow:hidden\}/);
 });
 
-test('Fact displays transition times and joins short missing spans without counting them as outage',async()=>{
+test('Fact includes drawn transitions in displayed quarter-hour totals',async()=>{
  const r=runDashboard(p=>{p.locations.dacha.days[p.today_date].outages=[['00:00','01:00'],['09:00','13:00']];},'2026-12-07T12:00:00Z');
  await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
@@ -582,11 +582,11 @@ test('Fact displays transition times and joins short missing spans without count
  const labels=r.node('actualBoundaryLayer').innerHTML;
  assert.match(labels,/>01:30</);assert.match(labels,/>08:30</);
  assert.doesNotMatch(labels,/>10:24<|>10:27<|>11:23</);
- assert.match(r.node('actualInfoDetail').textContent,/Без світла: 4 год 20 хв/);
- assert.match(r.node('actualInfoDetail').textContent,/3 хв/);
+ assert.match(r.node('actualInfoDetail').textContent,/Без світла: 4 год 30 хв/);
+ assert.doesNotMatch(r.node('actualInfoDetail').textContent,/\b3 хв|20 хв|точн/);
 });
 
-test('Fact rounds only labels, visually joins a brief transition gap and keeps raw totals in compact info',async()=>{
+test('Fact uses displayed quarters and marks estimates in compact info',async()=>{
  const r=runDashboard(undefined,'2026-12-07T12:00:00Z');await new Promise(setImmediate);
  const iso=r.payload.today_date,midnight=Date.parse(iso+'T00:00:00Z');
  const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -607,11 +607,10 @@ test('Fact rounds only labels, visually joins a brief transition gap and keeps r
  assert.match(layer,/width:6\.25%/);
  assert.doesNotMatch(layer,/timeline-gap/);
  const info=r.node('actualInfoDetail').textContent;
- assert.match(info,/Без світла: 3 год 40 хв/);
+ assert.match(info,/Без світла: 4 год/);
  assert.match(info,/Зі світлом: 6 год 45 хв/);
- // Existing legacy coverage policy estimates enclosed gaps up to 30 minutes:
- // 5 + 20 minutes. Raw measured totals above must remain unchanged.
- assert.match(info,/Стан оцінено окремо: 25 хв/);
+ assert.match(info,/Частину інтервалів оцінено/);
+ assert.doesNotMatch(info,/25 хв|3 год 40 хв/);
  assert.doesNotMatch(info,/Зі світлом з:|Без світла з:|Перемикання о|Перехідні інтервали AVR|\d{2}:\d{2}–\d{2}:\d{2}/);
  assert.ok(JSON.parse(r.node('actualInfoDetail').dataset.helpRows).length<=12);
  assert.doesNotMatch(labels,/≈/);
@@ -648,7 +647,8 @@ test('Fact duration uses the same rounded endpoints as its boundary labels, with
  const gap=segment('2',510,709,5,true);
  assert.match(gap,/<span class="duration-full">3 год 15 хв<\/span>/);
  assert.doesNotMatch(gap,/\*/);
- assert.match(gap,/5 хв без даних/);
+ assert.match(gap,/Частину інтервалу оцінено/);
+ assert.doesNotMatch(gap,/5 хв без даних|точний облік|3 год 14 хв/);
  const plan=segment('2',510,704);
  assert.match(plan,/<span class="duration-full">3 год 14 хв<\/span>/);
  // Rounding each endpoint (rather than independently rounding the difference) matters.
@@ -714,7 +714,7 @@ test('rendered Fact gradient reaches the clock when the card is holding and upda
  const stop=String(1038/1440*100);
  assert.ok(styles['--actual-colors'].includes('var(--green) '+stop+'%'),styles['--actual-colors']);
  assert.match(r.node('actualInfoDetail').textContent,/Поточний зелений період/);
- assert.match(r.node('actualInfoDetail').textContent,/Зі світлом: 4 год 37 хв/);
+ assert.match(r.node('actualInfoDetail').textContent,/Зі світлом: 5 год 30 хв/);
  state='discharging';render(n);
  assert.ok(!styles['--actual-colors'].includes('var(--green) '+stop+'%'));
  assert.doesNotMatch(r.node('actualInfoDetail').textContent,/Поточний зелений період/);
@@ -1187,47 +1187,48 @@ test('daily excess uses observed outage time only and labels lower bounds',()=>{
  const excess=vm.runInNewContext(source.slice(source.indexOf('function outageExcess('),source.indexOf('function renderHistoryGraph('))+';outageExcess',{seasonMinutes:m=>m+' хв'});
  const plan={status:'normal',outages:[['00:00','01:00']],total_minutes:60};
  const run=(off,on,p=plan,r=[[0,60]],size=1440)=>excess({observedOff:off,observedOn:on,off:off+50},p,r,size);
- assert.match(run(103,1337),/графік на 43 хв/);
- assert.match(run(103,900),/щонайменше на 43 хв/);
+ assert.match(run(103,1337),/графік на 45 хв/);
+ assert.match(run(103,900),/щонайменше на 45 хв/);
  assert.equal(run(60,900),'');
+ assert.equal(run(69,900),'');
+ assert.match(run(70,900),/щонайменше на 15 хв/);
  assert.equal(run(103,1337,{...plan,status:'preliminary'}),'');
  assert.equal(run(103,1337,plan,[[0,60],[50,70]]),'');
  assert.equal(run(103,1337,plan,[[0,60]],1500),'');
  assert.equal(run(103,1337,null),'');
 });
 
-test('today compares elapsed minutes only, excluding estimates, gaps and generator',()=>{
- const totals=Function(source.slice(source.indexOf('function observedToday('),source.indexOf('function showToday('))+';return observedToday')();
- const runs=['1','2','3','4','5','0','2'].map((mode,i)=>({start:i*10,end:i*10+10,mode}));
- assert.deepEqual(totals(runs,45,[[0,10],[60,80]]),{on:20,off:15,planned:10,partial:true,excess:5});
- assert.equal(totals(runs,20,[[15,80]]).excess,5);
- assert.equal(totals(runs,20,[[0,4],[3,5]]).excess,0);
- assert.equal(totals(runs,20,null).excess,0);
- assert.equal(totals(runs,20,[]).partial,false);
+function comparisonHelpers(){
+ return Function(source.slice(source.indexOf('function quarterStats('),source.indexOf('function showPlanMatch('))+';return {quarterStats,lightDifference,visibleDifference}')();
+}
+test('quarter comparison excludes missing slots, background green, generator and future samples',()=>{
+ const {quarterStats,lightDifference}=comparisonHelpers();
+ const visual=['1','2','3','1','0','2'].map((mode,i)=>({mode,visualA:i*15,visualB:(i+1)*15}));
+ const wall=('1'.repeat(15)+'2'.repeat(15)+'3'.repeat(15)+'0'.repeat(30)+'2'.repeat(15)).split('');
+ const stats=quarterStats(visual,75,[[0,15],[45,60]],wall);
+ assert.deepEqual(stats,{on:15,off:15,generator:15,unknown:30,planned:15,missingOff:15,matched:0,compared:30,available:true});
+ assert.equal(lightDifference(stats,false),0);
+ assert.equal(quarterStats(visual,75,[],wall,[{a:45,b:60,mode:'1'}]).on,30);
+ assert.equal(quarterStats(visual,22,[]).off,0);
+ assert.equal(quarterStats(visual,23,[]).off,15);
+ for(const bad of [null,[[0,15],[12,30]],[[0,1441]],[[5,1]]]){
+  const stats=quarterStats(visual,30,bad);
+  assert.equal(stats.available,false);
+  assert.equal(lightDifference(stats,false),0);
+ }
+});
+test('partial comparison only shows differences guaranteed for every possible gap state',()=>{
+ const {lightDifference}=comparisonHelpers();
+ const base={available:true,compared:600,off:240,unknown:45,missingOff:15,generator:0};
+ const change=(planned,other={})=>lightDifference({...base,planned,...other},false);
+ assert.equal(change(300),30);
+ assert.equal(change(195),-30);
+ for(const p of [225,240,255,270])assert.equal(change(p),0);
+ for(const other of [{available:false},{compared:0},{generator:15}])assert.equal(change(300,other),0);
+ assert.equal(lightDifference({...base,planned:300},true),0);
 });
 
-test('elapsed share follows rounded Fact without rounding the archive or counting future outages',()=>{
- const share=Function(source.slice(source.indexOf('function roundActualTime('),source.indexOf('function timelineSegment('))+
-  source.slice(source.indexOf('function todayShare('),source.indexOf('function renderActualSchedule('))+';return todayShare')();
- const ratio=(off,planned=240,gap=7,gen=false,end=360)=>share({on:730-off-gap,off,planned},[{a:end-off,b:end,mode:'2'}],730,gen);
- assert.equal(ratio(235),'Збіг тривалості відключень із планом 100%');
- assert.match(ratio(180),/на 25% менше/);
- assert.match(ratio(300),/на 25% довше/);
- assert.match(ratio(270,300),/на 10% менше/);
- assert.match(ratio(330,300),/на 10% довше/);
- assert.equal(ratio(240,241),'');
- assert.equal(ratio(240,249),'');
- assert.match(ratio(240,250),/на 4% менше/);
- assert.match(ratio(240,255),/на 6% менше/);
- assert.match(ratio(130,130,0,false,730),/100%/);
- assert.equal(ratio(240,null),'');
- assert.equal(ratio(240,240,16),'');
- assert.equal(ratio(240,240,0,true),'');
- assert.equal(ratio(240,0),'Відключення поза планом');
- assert.equal(ratio(0,0),'');
-});
-
-test('12:10 dashboard shows equal duration beside plan totals and raw 235 minutes in details',async()=>{
+test('12:10 dashboard shows one perfect match and four hours everywhere',async()=>{
  const r=runDashboard(payload=>{
   const date=payload.today_date;
   payload.locations.dacha.days[date]={date,status:'normal',sources:[],
@@ -1240,16 +1241,17 @@ test('12:10 dashboard shows equal duration beside plan totals and raw 235 minute
  r.windowEvents['svitlo:actual-update']();
  const markup=r.node('display').innerHTML;
  assert.match(markup,/metric-primary.*metric-secondary.*id="factNote".*id="metricInfoControl".*id="actualGraphLayer"/);
- assert.equal(r.node('factNote').textContent,'100%');
- assert.equal(r.node('factNote').getAttribute('data-caption'),'Збіг тривалості');
- assert.equal(r.node('factNote').getAttribute('aria-label'),'Збіг тривалості відключень із планом 100%');
- assert.match(r.node('actualInfoDetail').textContent,/3 год 55 хв/);
+ assert.equal(r.node('planMatch').textContent,'100%');
+ assert.equal(r.node('factNote').textContent,'');
+ assert.equal(r.node('factNote').getAttribute('aria-label'),'');
+ assert.match(r.node('actualInfoDetail').textContent,/Без світла: 4 год/);
+ assert.doesNotMatch(r.node('actualInfoDetail').textContent,/3 год 55 хв|Точні виміри/);
  days['2026-12-14']='0'.repeat(1440);
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'');
 });
 
-test('plan match compares elapsed minutes independently of rounded durations and gaps',async()=>{
+test('match uses quarters and only the net change in power receives a color',async()=>{
  const r=runDashboard(payload=>{
   const date=payload.today_date;
   payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['00:00','04:00'],['10:00','13:00'],['15:00','16:00'],['18:30','23:30']]};
@@ -1265,20 +1267,17 @@ test('plan match compares elapsed minutes independently of rounded durations and
  }
  const plan='2'.repeat(240)+'1'.repeat(360)+'2'.repeat(180)+'1'.repeat(120)+'2'.repeat(60)+'1'.repeat(150)+'2'.repeat(145);
  check(plan,'100%');
- assert.equal(r.node('planMatch').getAttribute('data-tone'),'good');
- for(const [missed,value,tone] of [[1,'<100%','fair'],[13,'99%','fair'],[38,'97%','fair'],[125,'90%','fair'],[138,'89%','bad']]){
+ for(const [missed,value] of [[1,'100%'],[13,'99%'],[38,'96%'],[125,'90%'],[138,'89%']]){
   check('1'.repeat(missed)+plan.slice(missed),value);
-  assert.equal(r.node('planMatch').getAttribute('data-tone'),tone,value);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
  }
  check(plan.slice(0,780)+'2'.repeat(15)+'1'.repeat(315)+plan.slice(1110),'94%');
- assert.equal(r.node('factNote').textContent,'На 7%');
- assert.equal(r.node('planMatch').getAttribute('data-tone'),'fair');
+ assert.equal(r.node('factNote').textContent,'На 45 хв');
  assert.equal(r.node('factNote').getAttribute('data-tone'),'good');
  check('2'.repeat(1255),'50%');
- assert.equal(r.node('planMatch').getAttribute('data-tone'),'bad');
  assert.equal(r.node('factNote').getAttribute('data-tone'),'bad');
  check('0'.repeat(20)+'3'.repeat(10)+plan.slice(30),'100%');
- assert.equal(r.node('planMatch').getAttribute('data-caption'),'Відповідність графіку');
+ assert.equal(r.node('planMatch').getAttribute('data-caption'),'Збіг із графіком');
  assert.equal(r.node('factNote').textContent,'');
  check('0'.repeat(1255),'Немає даних');
 });
@@ -1320,23 +1319,56 @@ test('today totals stop at the current Kyiv minute even with future samples',asy
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
  r.windowEvents['svitlo:actual-update']();
  const rows=Object.fromEntries(JSON.parse(r.node('actualInfoDetail').dataset.helpRows));
- assert.equal(rows['Без світла'],'5 хв');
+ assert.equal(rows['Без світла'],'0 хв');
  assert.equal(rows['Зі світлом'],'0 хв');
  assert.equal(rows['Без даних'],'0 хв');
- assert.match(rows['Актуальність'],/00:05/);
+ assert.equal(rows['Актуальність'],'Накопичуємо дані');
+ assert.doesNotMatch(JSON.stringify(rows),/00:05|5 хв/);
 });
 
-test('partial day gives only a proven lower bound, with either extreme for all gaps',()=>{
- const bound=Function(source.slice(source.indexOf('function durationBound('),source.indexOf('function showToday('))+';return durationBound')();
- assert.deepEqual(bound({on:681,off:618,planned:685},1316,false),{minutes:50,direction:'менше'});
- assert.deepEqual(bound({on:681,off:618,planned:500},1316,false),{minutes:118,direction:'довше'});
- for(const planned of [618,625,635,null])assert.equal(bound({on:681,off:618,planned},1316,false),null);
- assert.equal(bound({on:681,off:618,planned:685},1316,true),null);
- assert.equal(bound({on:681,off:618,planned:685},1314,false),null);
- assert.equal(bound({on:0,off:0,planned:0},1314,false),null);
+test('December 17 screenshot: three different quarters, one extra quarter with power',async()=>{
+ const r=runDashboard(payload=>{
+  const date=payload.today_date;
+  payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['03:30','08:00'],['13:00','20:30'],['23:30','24:00']]};
+ },'2026-12-17T19:25:00Z');
+ await new Promise(setImmediate);
+ const days={};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
+ function update(raw){
+  days['2026-12-16']='0'.repeat(1320)+raw.slice(0,120);
+  days['2026-12-17']=raw.slice(120).padEnd(1440,'0');
+  r.windowEvents['svitlo:actual-update']();
+ }
+ update('1'.repeat(220)+'000'+'2'.repeat(265)+'00000'+'1'.repeat(287)+'000'+'2'.repeat(435)+'000'+'1'.repeat(63)+'0');
+ assert.equal(r.node('planMatch').textContent,'97%');
+ const note=r.node('factNote');
+ assert.equal(note.textContent,'На 15 хв');
+ assert.equal(note.getAttribute('data-caption'),'більше світла');
+ assert.equal(note.getAttribute('data-tone'),'good');
+ assert.match(note.title,/На 15 хв більше світла/);
+ const info=r.node('actualInfoDetail').textContent;
+ assert.match(info,/12 год \/ 11 год 45 хв/);
+ assert.match(info,/На 15 хв більше світла/);
+ assert.doesNotMatch(info,/Точні виміри|Останні дані до/);
+ for(const [,n] of info.matchAll(/(\d+) хв/g))assert.equal(+n%15,0);
+ const layer=r.node('actualGraphLayer').innerHTML;
+ assert.match(layer,/4 год 30 хв/);
+ assert.match(layer,/7 год 15 хв/);
+ assert.doesNotMatch(layer,/точний облік|хв без даних/);
+ update('1'.repeat(225)+'2'.repeat(270)+'1'.repeat(285)+'2'.repeat(450)+'1'.repeat(55));
+ assert.equal(r.node('planMatch').textContent,'98%');
+ assert.equal(note.textContent,'');
+ assert.equal(note.title,'');
+});
+test('history rounds shared boundaries without modifying the archive or inventing a gap',()=>{
+ const quarters=Function(source.slice(source.indexOf('function historyQuarters('),source.indexOf('function renderHistoryGraph('))+';return historyQuarters')();
+ const raw=[[0,65,'1'],[65,208,'2'],[208,209,'1'],[209,461,'2'],[461,1500,'1']];
+ const before=JSON.stringify(raw);
+ assert.deepEqual(quarters(raw),[[0,60,'1'],[60,210,'2'],[210,465,'2'],[465,1500,'1']]);
+ assert.equal(JSON.stringify(raw),before);
 });
 
-test('partial outage difference stays distinct from minute agreement and clears on recovery',async()=>{
+test('estimated transition uses the same quarters as the chart and clears on recovery',async()=>{
  const r=runDashboard(payload=>{
   const date=payload.today_date;
   payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['00:00','04:00']]};
@@ -1346,30 +1378,30 @@ test('partial outage difference stays distinct from minute agreement and clears 
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'На 45 хв');
- assert.equal(r.node('factNote').getAttribute('data-caption'),'більше зі світлом');
- assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв більше/);
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'більше світла');
+ assert.match(r.node('factNote').getAttribute('aria-label'),/На 45 хв більше/);
  assert.equal(r.node('planMatch').textContent,'94%');
  for(const [minutes,shown] of [[10,15],[14,15],[15,15],[22,15],[23,30],[27,30],[29,30],[30,30],[37,30],[38,45]]){
   days['2026-12-15']='2'.repeat(100-minutes)+'0'.repeat(20)+'1'.repeat(1320+minutes);
   r.windowEvents['svitlo:actual-update']();
   assert.equal(r.node('factNote').textContent,'На '+shown+' хв');
-  assert.ok(r.node('factNote').getAttribute('aria-label').includes('на '+minutes+' хв'));
+  assert.ok(r.node('factNote').getAttribute('aria-label').includes('На '+shown+' хв'));
  }
- for(const off of [91,98,99,121,122,129]){
+ for(const off of [91,92,98,99,101,108,109]){
   days['2026-12-15']='2'.repeat(off)+'0'.repeat(20)+'1'.repeat(1420-off);
   r.windowEvents['svitlo:actual-update']();
   assert.equal(r.node('factNote').textContent,'');
   assert.equal(r.node('factNote').getAttribute('aria-label')??'','');
   assert.ok(r.node('planMatch').textContent);
  }
- days['2026-12-15']='2'.repeat(143)+'0'.repeat(20)+'1'.repeat(1277);
+ days['2026-12-15']='2'.repeat(123)+'0'.repeat(20)+'1'.repeat(1297);
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'На 30 хв');
- assert.equal(r.node('factNote').getAttribute('data-caption'),'менше зі світлом');
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'менше світла');
  assert.equal(r.node('factNote').getAttribute('data-tone'),'bad');
  days['2026-12-15']='2'.repeat(120)+'1'.repeat(1320);
  r.windowEvents['svitlo:actual-update']();
- assert.equal(r.node('factNote').textContent,'100%');
+ assert.equal(r.node('factNote').textContent,'');
  assert.equal(r.node('planMatch').textContent,'100%');
 });
 

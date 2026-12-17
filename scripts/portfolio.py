@@ -88,20 +88,24 @@ def capture(p, url, out):
     page.wait_for_function("() => !window.NasheSvitloEcoFlowLive.summary().checking")
     share = page.locator(".metric-summary #factNote")
     assert share.is_hidden()
-    assert share.text_content() == "На 10%"
-    assert share.get_attribute("data-caption") == "коротші відключення"
-    assert page.locator('#planMatch').inner_text() == '97%'
+    assert share.text_content() == "На 30 хв"
+    assert share.get_attribute("data-caption") == "більше світла"
+    assert page.locator('#planMatch').inner_text() == '96%'
     assert page.evaluate("""() => {
         const el = document.querySelector('#planMatch');
         const caption = getComputedStyle(el,'::after').content;
-        return caption.includes('Відповідність') && !caption.includes('год') &&
+        return caption.includes('Збіг') && !caption.includes('год') &&
             el.getBoundingClientRect().top < document.querySelector('.metric-primary').getBoundingClientRect().bottom;
     }""")
+    page.locator(".actual-help").click()
+    page.locator("#siteHelpPopover").filter(has_text="На 30 хв більше світла").wait_for()
+    assert "Точні виміри" not in page.locator("#siteHelpPopover").inner_text()
+    page.keyboard.press("Escape")
     page.screenshot(path=out/"schedule.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
     page.locator('[data-site-view="statistics"]').click()
     page.locator('#historyGraph [aria-label="Факт за добу"]').wait_for()
-    assert "щонайменше на 43 хв" in page.locator('#historyGraph').inner_text()
+    assert "щонайменше на 45 хв" in page.locator('#historyGraph').inner_text()
     page.screenshot(path=out/"history.png", animations="disabled")
     page.locator("#viewMenuToggle").click()
     page.locator('[data-site-view="schedule"]').click()
@@ -129,7 +133,7 @@ def check_early_transport(ctx, url, errors):
     assert len(pending) == 1
     pending.pop().continue_()
     page.locator('[data-eco-soc-key="dacha:dp3"][data-eco-soc]').wait_for()
-    page.locator("#planMatch").filter(has_text="97%").wait_for()
+    page.locator("#planMatch").filter(has_text="96%").wait_for()
     assert len(snapshots) == 1, len(snapshots)
     page.close()
     print("First snapshot available before card script, one request", flush=True)
@@ -184,7 +188,7 @@ def check_dashboard_opening(ctx, url, errors, *, installed=False):
             assert page.locator("#launch").count() == 0
             assert not page.evaluate("openingProbe.bars.length")
             page.evaluate("openingProbe.release()")
-        page.locator('#planMatch').filter(has_text="97%").wait_for()
+        page.locator('#planMatch').filter(has_text="96%").wait_for()
         page.locator('[data-eco-soc-key="dacha:dp3"]').wait_for()
         if phase != "reduced":
             page.wait_for_function("() => window.openingProbe.bars.length > 0")
@@ -248,7 +252,7 @@ def check_metric_rows(page):
             return Math.abs(main.bottom-delta.bottom)<3 && Math.abs(light.bottom-main.bottom)<3
                 && main.right<=light.left && light.right<=delta.left
                 && match.bottom<=delta.top && Math.abs(match.left-delta.left)<1
-                && getComputedStyle(document.querySelector('#planMatch'),'::after').content.includes('Відповідність графіку')
+                && getComputedStyle(document.querySelector('#planMatch'),'::after').content.includes('Збіг із графіком')
                 && Math.max(match.right,delta.right)<=info.left && info.right<=innerWidth;
         }"""), width
 

@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=213" defer></script><script src="./ecoflow.js?v=213" defer></script>
+<script src="./ecoflow-live.js?v=214" defer></script><script src="./ecoflow.js?v=214" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -583,24 +583,23 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  #display .metric-secondary strong,#factNote,#planMatch{font-size:19px}
 }
 @media(max-width:680px){
- #display #factNote,#display .desktop-duration{display:none}
+ #display #factNote{display:none}
  #display .metric-summary{column-gap:clamp(4px,1.5vw,10px);row-gap:6px;justify-content:space-between}
  #display .metric-summary .metric-info-control{margin-left:0}
  #display .metric-primary strong,#display .metric-secondary strong,#planMatch{font-size:clamp(14px,3.72vw,21px);line-height:1.2}
  #display .metric-primary>span,#display .metric-secondary>span,#planMatch::after{font-size:clamp(10px,2.6vw,12px)}
- #planMatch::after{content:"Відповідність"}
+ #planMatch::after{content:"Збіг"}
  #planMatch[data-state="waiting"],#planMatch[data-state="missing"]{font-size:11px;max-width:70px}
 }
 @media(max-width:380px){
  #display .metric-primary strong,#display .metric-secondary strong{font-size:clamp(12px,3.72vw,14px)}
- #planMatch::after{content:"Збіг"}
 }
 @media(max-width:680px){
  #planMatch[data-state="waiting"]::after,#planMatch[data-state="missing"]::after{content:none}
 }
-#planMatch[data-tone="good"],#factNote[data-tone="good"]{color:#4ade80}
-#planMatch[data-tone="fair"]{color:#facc15}
-#planMatch[data-tone="bad"],#factNote[data-tone="bad"]{color:#fb7185}
+#factNote[data-tone="good"]{color:#4ade80}
+#planMatch[data-state="ready"]{color:#bfdbfe}
+#factNote[data-tone="bad"]{color:#fb7185}
 @media(min-width:681px){
  .metric-comparison{display:flex;flex-direction:column;gap:2px;justify-content:center;min-height:42px}
  #planMatch,#factNote{display:flex;flex-direction:row;align-items:baseline;gap:7px;white-space:nowrap;font-size:17px;line-height:1.18}
@@ -631,7 +630,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  main .schedule-card{padding:12px}
  main .schedule-card details>summary{padding-block:7px;border-color:transparent!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=213">
+</style><link rel="stylesheet" href="./ecoflow.css?v=214">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -802,7 +801,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
      const [label,value]=rows[i],row=document.createElement('div');
      row.className='site-help-row'+(i===0?' site-help-heading':label==='Наступний збір MQTT'?' site-help-section':'');
      const name=document.createElement('span'),detail=document.createElement('span');
-     if(t.dataset.siteHelpSource==='actualInfoDetail'&&['Позначки часу','Шкала'].includes(label))row.classList.add('site-help-note');
+     if(t.dataset.siteHelpSource==='actualInfoDetail'&&['Оцінка','Шкала'].includes(label))row.classList.add('site-help-note');
      name.textContent=label;detail.textContent=value;row.append(name,detail);pop.append(row);
    }
  }
@@ -823,12 +822,11 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}
 function timelineSegment(mode,a,b,gaps=0,actual=false,visualA=a,visualB=b){
  const length=b-a;if(length<=0)return '';
- const observed=length-gaps;
- const shown=actual?roundActualTime(b)-roundActualTime(a):observed;
+ const shown=actual?roundActualTime(b)-roundActualTime(a):length;
  const cls=mode==='2'?'off':mode==='1'?'timeline-on':'timeline-generator';
  const description=actual&&shown===0?'Менше 15 хв':outageDurationText(shown);
  const title=mode==='2'?'Відключення: '+description:mode==='1'?'Зі світлом: '+description:'Генератор: '+description;
- return '<i class="'+cls+'" style="left:'+pct(visualA)+'%;width:'+pct(visualB-visualA)+'%" title="'+esc(title+(gaps?' · '+gaps+' хв без даних; точний облік: '+outageDurationText(observed):''))+'">'+(mode==='2'&&shown>=60?'<span class="outage-duration" aria-label="Відключення '+esc(description)+'"><span class="duration-full">'+esc(description)+'</span><span class="duration-short">'+esc(outageDurationCompact(shown))+'</span></span>':'')+'</i>';
+ return '<i class="'+cls+'" style="left:'+pct(visualA)+'%;width:'+pct(visualB-visualA)+'%" title="'+esc(title+(gaps?' · Частину інтервалу оцінено':''))+'">'+(mode==='2'&&shown>=60?'<span class="outage-duration" aria-label="Відключення '+esc(description)+'"><span class="duration-full">'+esc(description)+'</span><span class="duration-short">'+esc(outageDurationCompact(shown))+'</span></span>':'')+'</i>';
 }function outageDurationText(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+' год'+(remainder?' '+remainder+' хв':'')}function outageDurationCompact(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+':'+String(remainder).padStart(2,'0')}function esc(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}function safeExternalUrl(value,fallback){
  try{const u=new URL(value);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
  return fallback;
@@ -973,12 +971,13 @@ if(preliminaryZero){
   '<button type="button" class="site-help-button" data-site-help="'+esc(source+' повідомляє, що відключення на цей день не заплановані. Інші джерела ще не підтвердили зміну.')+'" aria-label="Деталі попереднього графіка" aria-expanded="false" aria-controls="siteHelpPopover">i</button></div>';
 }
 const compareToday=tab==='today'&&actualNames[locationId];
-if(known)html+='<div class="metric-summary"><div class="metric-primary"><strong>'+mins+'</strong><span>'+'Без світла'+'</span></div><div class="metric-secondary"><strong>'+lightMins+'</strong><span>'+'Зі світлом'+'</span></div>'+(compareToday?'<div class="metric-comparison"><div id="planMatch" role="group" data-caption="Відповідність графіку">Очікуємо</div><div id="factNote" role="group"></div></div>':'')+'<span class="metric-info-control count-control" id="metricInfoControl"><button type="button" class="metric-info-trigger" id="metricInfoTrigger" aria-label="Пояснення годин і відповідності графіку" aria-describedby="metricInfoTooltip" aria-expanded="false">i</button><span class="count-tooltip metric-info-tooltip" id="metricInfoTooltip" role="tooltip"><b>Що означають ці цифри?</b><span>Години показують план на добу.</span>'+(compareToday?'<span><strong>Відповідність</strong> показує частку відомих хвилин, що збіглися з планом. Генератор виключено.</span><span class="desktop-duration"><strong>Тривалість</strong> порівнюємо від опівночі. За наявності значних пропусків показуємо мінімальну підтверджену різницю у хвилинах.</span>':'')+'</span></span></span></div>';if(status==='stale')html+='<div class="alert">Останній відомий графік. Нові джерела його не підтвердили.</div>';if(status==='suspended')html+='<div class="alert">Графік не діє. Показано заплановані раніше години.</div>';html+='<div class="graph'+(tab==='today'&&actualNames[locationId]?' graph-with-actual':'')+'"><div class="bar '+(!known?'unknown ':emergencyOn||status==='stale'||status==='suspended'?'stale':status==='preliminary'&&!buildingPlan?'preliminary':'')+'">';if(known)out.forEach(x=>{html+=timelineSegment('2',minute(x[0]),minute(x[1]))});html+='</div>'+(tab==='today'&&actualNames[locationId]?'<span class="actual-plan-label">План</span><span class="actual-fact-label">Факт</span><div id="actualGraphLayer" class="bar unknown actual-integrated" aria-label="Фактичні спостереження"></div><div id="actualBoundaryLayer" class="actual-boundary-layer"></div><div id="actualScheduleHost" class="actual-info-control"><button type="button" class="site-help-button actual-help" data-site-help-source="actualInfoDetail" aria-label="Деталі фактичних спостережень" aria-expanded="false" aria-controls="siteHelpPopover">i</button><span id="actualInfoDetail" hidden>Очікуємо серверні дані.</span></div>':'')+'<span class="axis start">00:00</span><span class="axis end">24:00</span>';if(known){const boundaries=[...new Set(out.flatMap(x=>x).filter(t=>t!=='00:00'&&t!=='24:00'))];boundaries.forEach(t=>{html+='<span class="axis up outage-boundary" data-boundary-minute="'+minute(t)+'" style="left:'+pct(minute(t))+'%">'+esc(t)+'</span>'})}if(tab==='today')html+='<div class="marker" id="marker" aria-label="Поточний час"><i></i></div>';html+='<div class="inspector" id="inspector" hidden><em id="inspectLabel">00:00</em><i></i></div></div>';html+='<details class="schedule-details" '+(wasExpanded?'open':'')+'><summary>Інтервали та джерела <span class="chevron" aria-hidden="true"></span></summary><div class="schedule-body">';if(known)html+=out.length?'<div class="intervals">'+out.map(x=>{const palette=sourcePalette;const dots=Object.entries(e.source_reports||{}).filter(([name,r])=>['match','preliminary'].includes(r.status)&&Array.isArray(r.outages)&&r.outages.some(v=>v[0]===x[0]&&v[1]===x[1])).map(([name])=>'<i class="interval-source-dot" style="background:'+palette[name]+'" title="'+esc(name)+'"></i>').join('');return '<span>'+esc(x[0])+'–'+esc(x[1])+'<span class="interval-confirmers">'+dots+'</span></span>'}).join('')+'</div>':'<div class="muted">Відключень немає</div>';else html+='<div class="muted">'+(preliminaryZero
+if(known)html+='<div class="metric-summary"><div class="metric-primary"><strong>'+mins+'</strong><span>'+'Без світла'+'</span></div><div class="metric-secondary"><strong>'+lightMins+'</strong><span>'+'Зі світлом'+'</span></div>'+(compareToday?'<div class="metric-comparison"><div id="planMatch" role="group" data-caption="Збіг із графіком">Очікуємо</div><div id="factNote" role="group"></div></div>':'')+'<span class="metric-info-control count-control" id="metricInfoControl"><button type="button" class="metric-info-trigger" id="metricInfoTrigger" aria-label="Пояснення годин і збігу із графіком" aria-describedby="metricInfoTooltip" aria-expanded="false">i</button><span class="count-tooltip metric-info-tooltip" id="metricInfoTooltip" role="tooltip"><b>Що означають ці цифри?</b><span>Години показують план на добу.</span>'+(compareToday?'<span><strong>Збіг із графіком</strong> показує, яку частину часу стан мережі збігався з планом. Пропуски та роботу генератора не враховуємо.</span><span>Якщо світло вимкнули й повернули на 15 хв пізніше, збіг зменшиться, а тривалість залишиться тією самою.</span>':'')+'</span></span></span></div>';if(status==='stale')html+='<div class="alert">Останній відомий графік. Нові джерела його не підтвердили.</div>';if(status==='suspended')html+='<div class="alert">Графік не діє. Показано заплановані раніше години.</div>';html+='<div class="graph'+(tab==='today'&&actualNames[locationId]?' graph-with-actual':'')+'"><div class="bar '+(!known?'unknown ':emergencyOn||status==='stale'||status==='suspended'?'stale':status==='preliminary'&&!buildingPlan?'preliminary':'')+'">';if(known)out.forEach(x=>{html+=timelineSegment('2',minute(x[0]),minute(x[1]))});html+='</div>'+(tab==='today'&&actualNames[locationId]?'<span class="actual-plan-label">План</span><span class="actual-fact-label">Факт</span><div id="actualGraphLayer" class="bar unknown actual-integrated" aria-label="Фактичні спостереження"></div><div id="actualBoundaryLayer" class="actual-boundary-layer"></div><div id="actualScheduleHost" class="actual-info-control"><button type="button" class="site-help-button actual-help" data-site-help-source="actualInfoDetail" aria-label="Деталі фактичних спостережень" aria-expanded="false" aria-controls="siteHelpPopover">i</button><span id="actualInfoDetail" hidden>Очікуємо серверні дані.</span></div>':'')+'<span class="axis start">00:00</span><span class="axis end">24:00</span>';if(known){const boundaries=[...new Set(out.flatMap(x=>x).filter(t=>t!=='00:00'&&t!=='24:00'))];boundaries.forEach(t=>{html+='<span class="axis up outage-boundary" data-boundary-minute="'+minute(t)+'" style="left:'+pct(minute(t))+'%">'+esc(t)+'</span>'})}if(tab==='today')html+='<div class="marker" id="marker" aria-label="Поточний час"><i></i></div>';html+='<div class="inspector" id="inspector" hidden><em id="inspectLabel">00:00</em><i></i></div></div>';html+='<details class="schedule-details" '+(wasExpanded?'open':'')+'><summary>Інтервали та джерела <span class="chevron" aria-hidden="true"></span></summary><div class="schedule-body">';if(known)html+=out.length?'<div class="intervals">'+out.map(x=>{const palette=sourcePalette;const dots=Object.entries(e.source_reports||{}).filter(([name,r])=>['match','preliminary'].includes(r.status)&&Array.isArray(r.outages)&&r.outages.some(v=>v[0]===x[0]&&v[1]===x[1])).map(([name])=>'<i class="interval-source-dot" style="background:'+palette[name]+'" title="'+esc(name)+'"></i>').join('');return '<span>'+esc(x[0])+'–'+esc(x[1])+'<span class="interval-confirmers">'+dots+'</span></span>'}).join('')+'</div>':'<div class="muted">Відключень немає</div>';else html+='<div class="muted">'+(preliminaryZero
  ? 'Попередньо без відключень. Очікуємо незалежне підтвердження.'
- : esc(e.detail||'Очікуємо підтвердження'))+'</div>';if(locationId!=='dacha'&&!activeLocation()?.address_verified)html+='<div class="address-note">Група з попереднього адресного довідника; потрібна перевірка ДТЕК</div>';if(e.address_conflict)html+='<div class="alert">Графік черги '+esc(activeLocation()?.group||'')+' не підтверджено для цього будинку. Перевірте чергу за адресою в ДТЕК.</div>';if(e.local_report)html+='<div class="address-note">Графік будинку надано вручну. Зафіксовано відключення о '+esc(e.local_report.observed_off_at)+'. Вебджерела нижче показують неперевірену чергу '+esc(activeLocation()?.group||'')+'.</div>';if(status==='preliminary'&&!preliminaryZero){const others=(e.alternatives||[]).map(v=>esc(v.sources.join(', '))+': '+esc(v.outages.map(x=>x.join('–')).join(', ')||'Без відключень')).join('; ');html+='<div class="alert">Попередні дані з '+esc((e.sources||[]).join(', '))+'. Графік ще не підтверджений.'+(others?' Інші джерела показують інші години: '+others+'.':'')+' Години можуть змінитися.</div>';}html+='<div class="source-list" id="sources"></div><div id="truthOverall" class="source-overall"></div></div></details>';const detailsAt=html.indexOf('<details class="schedule-details"');if(detailsAt<0)throw Error('Schedule details missing');$('display').innerHTML=html.slice(0,detailsAt);$('scheduleDetailsHost').innerHTML=html.slice(detailsAt);prepareBoundaryLabels(out);const city=locationId!=='dacha',urls=city?{'Карта світла':e.url||'https://mapasvitla.com.ua/kyiv','GPV':'https://gpv-ua.com/kyiv','Powercut':'https://powercut.io/ua/kyiv/'}:{'Карта світла':e.url||'https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1','GPV':'https://gpv-ua.com/kyivska-oblast','Київщина.info':'https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/'},colors=sourcePalette,rows=e.source_reports||{},allMatch=Object.keys(urls).filter(name=>rows[name]?.status==='match').length;const states={match:'Збігається',preliminary:'Попередні дані',unconfirmed:'Потребує підтвердження',diff:'Інший графік',partial:'Погодинний прогноз',old:'Застарілий знімок',unavailable:'Не підтверджено',unreadable:'Не зчитано',fetch_error:'Сайт недоступний',unpublished:'Не опубліковано'};function fmtRanges(r){if(!Array.isArray(r?.outages))return r?.status==='unreadable'?'Сторінку отримано, але графік не зчитано':r?.status==='unpublished'?'На цю дату графік ще не опубліковано':r?.status==='fetch_error'?'Не вдалося отримати сторінку':'Години не отримано';const periods=r.outages.map(x=>esc(x[0])+'–'+esc(x[1]));if(Array.isArray(r.partial)&&r.partial.length)periods.push('Частково: '+r.partial.map(esc).join(', '));return periods.length?periods.join(' · '):'Без планових відключень'}$('sources').innerHTML=Object.entries(urls).map(([name,url])=>{const r=rows[name]||{status:'unavailable',outages:null},type=r.status||'unavailable',sourceUrl=r.url||url;return '<div class="source-row"><span class="source-icon" style="background:'+colors[name]+'"></span><div class="source-main"><div class="source-head"><a href="'+esc(safeExternalUrl(sourceUrl,safeExternalUrl(url,'https://www.dtek-kem.com.ua/ua/shutdowns')))+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a><span class="source-verdict '+(type==='match'?'source-good':['preliminary','unconfirmed','diff','partial'].includes(type)?'source-preliminary':['unreadable','fetch_error'].includes(type)?'source-bad':'source-muted')+'"><i></i>'+esc(r.fetch_failed?'Недоступне серверу':states[type]||'Немає даних')+'</span></div><div class="source-times">'+(r.fetch_failed&&Array.isArray(r.outages)?'Попередні дані: ':'')+fmtRanges(r)+'</div>'+(r.attempted_at||r.checked_at||r.data_seen_at||r.provider_updated_label||r.recent_checks?.length?'<div class="source-meta">'+(r.fetch_failed&&r.attempted_at?'Спроба: '+esc(formatChecked(r.attempted_at)):r.checked_at?'Перевірено: '+esc(formatChecked(r.checked_at)):'')+(r.data_seen_at&&['old','unavailable','fetch_error','unreadable'].includes(type)?' · Останні зчитані години: '+esc(formatChecked(r.data_seen_at)):'')+(r.provider_updated_label?(r.fetch_failed?' · Останнє відоме оновлення: ':' · На сайті: ') +esc(r.provider_updated_label):'')+(Array.isArray(r.recent_checks)&&r.recent_checks.length?' · Зчитано '+r.recent_checks.filter(x=>x==='parsed').length+'/'+r.recent_checks.length+' перевірок':'')+'</div>':'')+'</div></div>'}).join('')+(city?'<div class="source-row source-manual"><span class="source-icon" style="background:'+colors['ДТЕК']+'"></span><div class="source-main"><div class="source-head"><a href="https://www.dtek-kem.com.ua/ua/shutdowns" target="_blank" rel="noopener">ДТЕК</a><span class="source-verdict source-manual-verdict">За адресою</span></div><div class="source-times">Перевірити вручну на сайті ДТЕК</div></div></div>':'')+'<div class="last-check"><span class="verified-time">Перевірено: '+esc(formatChecked(data?.updated_at))+'</span><span class="refresh-clock" title="Індикатор давності останнього фактичного збору. Натисни, щоб оновити сторінку"><svg class="refresh-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"></circle><circle class="ring-progress" id="refreshArc" cx="12" cy="12" r="9"></circle></svg><span id="refreshCountdown">Перевіряємо стан</span></span></div>';const conflictCount=Object.keys(urls).filter(name=>rows[name]?.status==='diff').length;const contested=status==='normal'&&allMatch>=2&&conflictCount>0;const healthy=status==='normal'&&allMatch>=2&&!contested;$('truthOverall').innerHTML='<span class="overall-state '+(e.address_conflict?'is-conflict':healthy?'is-healthy':contested?'is-conflict':'is-unhealthy')+'"><i></i>'+(buildingPlan?'Графік будинку (окремо від черги)':e.address_conflict?'Збіг лише для неперевіреної черги':healthy?'Графік підтверджено':contested?'Є розбіжності між джерелами':status==='preliminary'?'Є попередні дані, очікуємо підтвердження':status==='unknown'?'Графік не підтверджено':'Останній графік не підтверджено')+'</span><span class="overall-count">Збігаються: '+allMatch+' з '+Object.keys(urls).length+(conflictCount?' · інші години: '+conflictCount:'')+'</span>';document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));modeShown=status;updateTomorrowTab();bindInspector(out,known&&!emergencyOn);move(n);updateCurrentPower(n);updateRefreshRing();renderActualSchedule(n)}function bindInspector(out,known){const graph=document.querySelector('#display .graph'),inspect=$('inspector'),label=$('inspectLabel');if(!graph||!inspect||!label)return;const show=e=>{const box=graph.getBoundingClientRect();if(!box.width)return;const p=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),m=Math.min(1439,Math.floor(p*1440)),hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0'),isOff=out.some(a=>m>=minute(a[0])&&m<minute(a[1]));inspect.style.left=(p*100)+'%';inspect.hidden=false;const planLabel=!known?'невідомо':isOff?'без світла':'зі світлом';
- const n=now(),fact=actualWallState?.location===locationId&&actualWallState?.iso===n.iso?actualWallState.wall[m]:null;
- const inferred=fact==='0'&&locationId!=='home'?actualWallState?.gaps?.find(g=>m>=g.a&&m<g.b):null;
- const factLabel=inferred?(inferred.mode==='2'?'без світла':'зі світлом')+' (оцінка переходу)':fact==='1'?(actualWallState?.liveTail&&m>=actualWallState.liveTail.start&&m<actualWallState.liveTail.end?'зі світлом (оцінка)':'зі світлом'):fact==='2'?'без світла':fact==='3'?'генератор':m>=n.h*60+n.m?'ще не минуло':['home','solovky'].includes(locationId)&&actualWallState?'зі світлом (припущення, немає виміру)':'немає даних';
+ : esc(e.detail||'Очікуємо підтвердження'))+'</div>';if(locationId!=='dacha'&&!activeLocation()?.address_verified)html+='<div class="address-note">Група з попереднього адресного довідника; потрібна перевірка ДТЕК</div>';if(e.address_conflict)html+='<div class="alert">Графік черги '+esc(activeLocation()?.group||'')+' не підтверджено для цього будинку. Перевірте чергу за адресою в ДТЕК.</div>';if(e.local_report)html+='<div class="address-note">Графік будинку надано вручну. Зафіксовано відключення о '+esc(e.local_report.observed_off_at)+'. Вебджерела нижче показують неперевірену чергу '+esc(activeLocation()?.group||'')+'.</div>';if(status==='preliminary'&&!preliminaryZero){const others=(e.alternatives||[]).map(v=>esc(v.sources.join(', '))+': '+esc(v.outages.map(x=>x.join('–')).join(', ')||'Без відключень')).join('; ');html+='<div class="alert">Попередні дані з '+esc((e.sources||[]).join(', '))+'. Графік ще не підтверджений.'+(others?' Інші джерела показують інші години: '+others+'.':'')+' Години можуть змінитися.</div>';}html+='<div class="source-list" id="sources"></div><div id="truthOverall" class="source-overall"></div></div></details>';const detailsAt=html.indexOf('<details class="schedule-details"');if(detailsAt<0)throw Error('Schedule details missing');$('display').innerHTML=html.slice(0,detailsAt);$('scheduleDetailsHost').innerHTML=html.slice(detailsAt);prepareBoundaryLabels(out);const city=locationId!=='dacha',urls=city?{'Карта світла':e.url||'https://mapasvitla.com.ua/kyiv','GPV':'https://gpv-ua.com/kyiv','Powercut':'https://powercut.io/ua/kyiv/'}:{'Карта світла':e.url||'https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1','GPV':'https://gpv-ua.com/kyivska-oblast','Київщина.info':'https://kyivshchyna.info/hrafik-vidkliuchen-svitla-kyivska-oblast/'},colors=sourcePalette,rows=e.source_reports||{},allMatch=Object.keys(urls).filter(name=>rows[name]?.status==='match').length;const states={match:'Збігається',preliminary:'Попередні дані',unconfirmed:'Потребує підтвердження',diff:'Інший графік',partial:'Погодинний прогноз',old:'Застарілий знімок',unavailable:'Не підтверджено',unreadable:'Не зчитано',fetch_error:'Сайт недоступний',unpublished:'Не опубліковано'};function fmtRanges(r){if(!Array.isArray(r?.outages))return r?.status==='unreadable'?'Сторінку отримано, але графік не зчитано':r?.status==='unpublished'?'На цю дату графік ще не опубліковано':r?.status==='fetch_error'?'Не вдалося отримати сторінку':'Години не отримано';const periods=r.outages.map(x=>esc(x[0])+'–'+esc(x[1]));if(Array.isArray(r.partial)&&r.partial.length)periods.push('Частково: '+r.partial.map(esc).join(', '));return periods.length?periods.join(' · '):'Без планових відключень'}$('sources').innerHTML=Object.entries(urls).map(([name,url])=>{const r=rows[name]||{status:'unavailable',outages:null},type=r.status||'unavailable',sourceUrl=r.url||url;return '<div class="source-row"><span class="source-icon" style="background:'+colors[name]+'"></span><div class="source-main"><div class="source-head"><a href="'+esc(safeExternalUrl(sourceUrl,safeExternalUrl(url,'https://www.dtek-kem.com.ua/ua/shutdowns')))+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a><span class="source-verdict '+(type==='match'?'source-good':['preliminary','unconfirmed','diff','partial'].includes(type)?'source-preliminary':['unreadable','fetch_error'].includes(type)?'source-bad':'source-muted')+'"><i></i>'+esc(r.fetch_failed?'Недоступне серверу':states[type]||'Немає даних')+'</span></div><div class="source-times">'+(r.fetch_failed&&Array.isArray(r.outages)?'Попередні дані: ':'')+fmtRanges(r)+'</div>'+(r.attempted_at||r.checked_at||r.data_seen_at||r.provider_updated_label||r.recent_checks?.length?'<div class="source-meta">'+(r.fetch_failed&&r.attempted_at?'Спроба: '+esc(formatChecked(r.attempted_at)):r.checked_at?'Перевірено: '+esc(formatChecked(r.checked_at)):'')+(r.data_seen_at&&['old','unavailable','fetch_error','unreadable'].includes(type)?' · Останні зчитані години: '+esc(formatChecked(r.data_seen_at)):'')+(r.provider_updated_label?(r.fetch_failed?' · Останнє відоме оновлення: ':' · На сайті: ') +esc(r.provider_updated_label):'')+(Array.isArray(r.recent_checks)&&r.recent_checks.length?' · Зчитано '+r.recent_checks.filter(x=>x==='parsed').length+'/'+r.recent_checks.length+' перевірок':'')+'</div>':'')+'</div></div>'}).join('')+(city?'<div class="source-row source-manual"><span class="source-icon" style="background:'+colors['ДТЕК']+'"></span><div class="source-main"><div class="source-head"><a href="https://www.dtek-kem.com.ua/ua/shutdowns" target="_blank" rel="noopener">ДТЕК</a><span class="source-verdict source-manual-verdict">За адресою</span></div><div class="source-times">Перевірити вручну на сайті ДТЕК</div></div></div>':'')+'<div class="last-check"><span class="verified-time">Перевірено: '+esc(formatChecked(data?.updated_at))+'</span><span class="refresh-clock" title="Індикатор давності останнього фактичного збору. Натисни, щоб оновити сторінку"><svg class="refresh-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="9"></circle><circle class="ring-progress" id="refreshArc" cx="12" cy="12" r="9"></circle></svg><span id="refreshCountdown">Перевіряємо стан</span></span></div>';const conflictCount=Object.keys(urls).filter(name=>rows[name]?.status==='diff').length;const contested=status==='normal'&&allMatch>=2&&conflictCount>0;const healthy=status==='normal'&&allMatch>=2&&!contested;$('truthOverall').innerHTML='<span class="overall-state '+(e.address_conflict?'is-conflict':healthy?'is-healthy':contested?'is-conflict':'is-unhealthy')+'"><i></i>'+(buildingPlan?'Графік будинку (окремо від черги)':e.address_conflict?'Збіг лише для неперевіреної черги':healthy?'Графік підтверджено':contested?'Є розбіжності між джерелами':status==='preliminary'?'Є попередні дані, очікуємо підтвердження':status==='unknown'?'Графік не підтверджено':'Останній графік не підтверджено')+'</span><span class="overall-count">Збігаються: '+allMatch+' з '+Object.keys(urls).length+(conflictCount?' · інші години: '+conflictCount:'')+'</span>';document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));modeShown=status;updateTomorrowTab();bindInspector(out,known&&!emergencyOn);move(n);updateCurrentPower(n);updateRefreshRing();renderActualSchedule(n)}function bindInspector(out,known){const graph=document.querySelector('#display .graph'),inspect=$('inspector'),label=$('inspectLabel');if(!graph||!inspect||!label)return;const show=e=>{const box=graph.getBoundingClientRect();if(!box.width)return;const p=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),m=Math.min(1425,Math.floor(p*96)*15),hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0'),isOff=out.some(a=>m>=minute(a[0])&&m<minute(a[1]));inspect.style.left=(p*100)+'%';inspect.hidden=false;const planLabel=!known?'невідомо':isOff?'без світла':'зі світлом';
+ const n=now(),sample=Math.max(m,Math.min(m+7,n.h*60+n.m-1)),fact=actualWallState?.location===locationId&&actualWallState?.iso===n.iso?actualWallState.visual.find(r=>r.visualA<=sample&&sample<r.visualB)?.mode:null;
+ const inferred=fact?actualWallState.gaps.find(g=>g.mode===fact&&sample>=g.a&&sample<g.b):null;
+ const assumed=fact==='1'&&['home','solovky'].includes(locationId)&&actualWallState?.wall[sample]==='0';
+ const factLabel=inferred?(inferred.mode==='2'?'без світла':'зі світлом')+' (оцінка переходу)':assumed?'зі світлом (припущення, немає виміру)':fact==='1'?(actualWallState?.liveTail&&sample>=actualWallState.liveTail.start&&sample<actualWallState.liveTail.end?'зі світлом (оцінка)':'зі світлом'):fact==='2'?'без світла':fact==='3'?'генератор':m>=n.h*60+n.m?'ще не минуло':['home','solovky'].includes(locationId)&&actualWallState?'зі світлом (припущення, немає виміру)':'немає даних';
  label.textContent=hh+':'+mm+' · '+(graph.classList.contains('graph-with-actual')?'План: '+planLabel+' · Факт: '+factLabel:planLabel);label.style.transform=p<0.17?'translateX(0)':p>0.83?'translateX(-100%)':'translateX(-50%)';label.style.left=p<0.17||p>0.83?'0':'50%';inspect.classList.toggle('during-outage',known&&isOff)};graph.addEventListener('pointerenter',show);graph.addEventListener('pointermove',show);graph.addEventListener('pointerdown',show);graph.addEventListener('pointerleave',()=>{inspect.hidden=true});graph.addEventListener('pointerup',e=>{if(e.pointerType==='touch'||e.pointerType==='pen')inspect.hidden=true});graph.addEventListener('pointercancel',()=>{inspect.hidden=true});graph.addEventListener('touchend',()=>{inspect.hidden=true},{passive:true});graph.addEventListener('touchcancel',()=>{inspect.hidden=true},{passive:true});}
 // One listener for releases outside the graph, even after repeated location changes.
 document.addEventListener('pointerup',e=>{
@@ -1715,7 +1714,7 @@ function actualDateTime(value){
 }
 function actualMinutes(value){
  if(!Number.isFinite(value))return 'Немає даних';
- const m=Math.round(value),h=Math.floor(m/60);return (h?h+' год':'')+(m%60?(h?' ':'')+m%60+' хв':'')||'0 хв';
+ const m=Math.round(value/15)*15,h=Math.floor(m/60);return (h?h+' год':'')+(m%60?(h?' ':'')+m%60+' хв':'')||'0 хв';
 }
 // Owner-confirmed brief outage visible around 19:10 Kyiv on Dec 5.
 // Restore only the bounded unknown run, not the surrounding measured green.
@@ -2061,33 +2060,59 @@ function selectFactBoundaryGroups(groups,runs){
  for(const g of [visible[0],visible[visible.length-1]])if(chosen.length<6&&!chosen.includes(g)&&chosen.every(x=>Math.abs(x.minute-g.minute)>=45))chosen.push(g);
  return chosen.sort((a,b)=>a.minute-b.minute);
 }
-function observedToday(runs,elapsed,ranges){
- let on=0,off=0,planned=0,end=0;
- for(const r of runs){
-  if(r.start>=elapsed)break;
-  const duration=Math.min(elapsed,r.end)-r.start;
-  if(r.mode==='1'||r.mode==='4')on+=duration;
-  if(r.mode==='2'||r.mode==='5')off+=duration;
- }
- const valid=ranges?.every(([a,b])=>{
+// Sample the middle minute of each quarter. This is equivalent to rounding
+// both edges, including the current cursor, without reading future samples.
+function quarterStats(visual,elapsed,ranges,wall,gaps=[]){
+ let end=0;
+ const available=!!ranges?.every(([a,b])=>{
   if(!Number.isInteger(a)||!Number.isInteger(b)||a<end||b<=a||b>1440)return false;
-  planned+=Math.max(0,Math.min(b,elapsed)-a);
-  end=b;
-  return true;
+  end=b;return true;
  });
- return {on,off,planned:valid?planned:null,partial:on+off<elapsed,excess:valid?Math.max(0,off-planned):0};
+ let on=0,off=0,generator=0,unknown=0,planned=0,matched=0,missingOff=0,i=0;
+ for(let m=7;m<elapsed;m+=15){
+  while(i<visual.length&&visual[i].visualB<=m)i++;
+  const r=visual[i],scheduled=available&&ranges.some(([a,b])=>a<=m&&m<b);
+  let mode=r&&r.visualA<=m?r.mode:'0';
+  // A default green background at Home or Solovky is not evidence.
+  if(wall?.[m]==='3')mode='3';
+  else if(wall?.[m]==='0'&&!gaps.some(g=>g.a<=m&&m<g.b))mode='0';
+  if(mode==='3'){generator+=15;continue;}
+  if(mode!=='1'&&mode!=='2'){unknown+=15;if(scheduled)missingOff+=15;continue;}
+  if(mode==='2')off+=15;else on+=15;
+  if(scheduled)planned+=15;
+  if(available&&scheduled===(mode==='2'))matched+=15;
+ }
+ return {on,off,generator,unknown,planned,missingOff,matched,compared:on+off,available};
+}
+function lightDifference(stats,usingGenerator){
+ const {available,compared,planned,off,unknown,missingOff,generator}=stats;
+ if(!available||!compared||usingGenerator||generator)return 0;
+ // A gap could be entirely on or entirely off. Only show the guaranteed gain or loss.
+ const best=planned+missingOff-off,worst=best-unknown;
+ return worst>0?worst:best<0?best:0;
+}
+// Keep the 10-minute noise threshold for a single isolated change.
+// Multiple shifted edges can cancel in raw minutes, but still move whole quarters.
+function visibleDifference(stats,usingGenerator,wall,gaps,ranges,elapsed){
+ const delta=lightDifference(stats,usingGenerator);
+ if(!delta||stats.compared-stats.matched!==15)return delta;
+ let support=0;
+ for(let m=0;m<elapsed;m++){
+  const mode=wall[m]==='0'?gaps.find(g=>g.a<=m&&m<g.b)?.mode:wall[m];
+  if(mode!==(delta>0?'1':'2'))continue;
+  if(ranges.some(([a,b])=>a<=m&&m<b)===(delta>0)&&++support>=10)return delta;
+ }
+ return 0;
 }
 function showPlanMatch(matched,compared,elapsed,available){
  const node=$('planMatch');
  if(!node)return;
 
- const value=available&&compared?matchPercent(matched,compared):available?(elapsed?'Немає даних':'Очікуємо'):'Недоступно';
- const caption='Відповідність графіку';
- const label=caption+' '+value+(available&&compared?' · Збіг стану мережі з планом за відомі хвилини без генератора':'');
+ const value=available&&compared?matchPercent(matched,compared):available?(elapsed>=8?'Немає даних':'Очікуємо'):'Недоступно';
+ const caption='Збіг із графіком';
+ const label=caption+' '+value+(available&&compared?' · Частка інтервалів, у яких стан мережі збігався з планом':'');
  if(node.getAttribute('aria-label')===label)return;
- node.dataset.state=available&&compared?'ready':available&&!elapsed?'waiting':'missing';
- const percent=available&&compared?Math.round(100*matched/compared):null;
- node.setAttribute('data-tone',!Number.isFinite(percent)?'neutral':matched===compared?'good':percent>=90?'fair':'bad');
+ node.dataset.state=available&&compared?'ready':available&&elapsed<8?'waiting':'missing';
  node.textContent=value;
  node.setAttribute('data-caption',caption);
  node.setAttribute('aria-label',label);
@@ -2097,56 +2122,19 @@ function matchPercent(matched,compared){
  const rounded=Math.round(100*matched/compared);
  return rounded===100&&matched<compared?'<100%':rounded+'%';
 }
-// Actual outage minutes lie in [off, elapsed-on]. Report only a direction
-// that holds at both endpoints, without filling a single missing minute.
-function durationBound({on,off,planned},elapsed,generator){
- if(generator||planned===null||elapsed-on-off<=Math.min(15,elapsed*.05))return null;
- if(off>planned)return {minutes:off-planned,direction:'довше'};
- if(elapsed-on<planned)return {minutes:planned-(elapsed-on),direction:'менше'};
- return null;
-}
-function showToday(text='',bound=null){
+function showToday(delta=0,partial=false){
  const note=$('factNote');
- if(!note)return;
- if(bound)text='Зі світлом щонайменше на '+bound.minutes+' хв '+(bound.direction==='менше'?'більше':'менше')+', ніж за планом';
- const unplanned=text==='Відключення поза планом';
- const change=text.match(/на (.+%) (менше|довше)/);
- // Round only the visible label. Keep the exact lower bound in the tooltip.
- const minutes=bound?Math.round(bound.minutes/15)*15:null;
- const value=bound?'На '+minutes+' хв':unplanned?'Поза планом':change?'На '+change[1]:text?'100%':'';
- if(note.getAttribute('aria-label')===text)return;
- const direction=bound?.direction||change?.[2];
- note.setAttribute('data-tone',unplanned||direction==='довше'?'bad':text?'good':'neutral');
- note.textContent=value;
- const shorter=direction==='менше';
- const caption=bound?(shorter?'більше зі світлом':'менше зі світлом'):
-  change?(shorter?'коротші відключення':'довші відключення'):
-  unplanned?'Відключення':'Збіг тривалості';
- note.setAttribute('data-caption',caption);
- note.setAttribute('data-short',bound?(shorter?'більше':'менше'):change?(shorter?'коротші':'довші'):unplanned?'Відключення':'Збіг часу');
- note.classList.toggle('unplanned',unplanned);
- note.setAttribute('aria-label',text);
- note.title=text;
-}
-function todayShare(stats,rendered,elapsed,generator){
- const {planned,on,off}=stats;
- // Allow small sampling gaps only. Do not turn an incomplete day into zero outages.
- if(planned===null||generator||!elapsed||elapsed-on-off>Math.min(15,elapsed*.05))return '';
- let shown=0;
- for(const r of rendered){
-  if(r.mode!=='2'||r.a>=elapsed)continue;
-  const start=roundActualTime(r.a);
-  const end=r.b>=elapsed?elapsed:roundActualTime(r.b);
-  shown+=Math.max(0,Math.min(elapsed,end)-start);
+ const value=delta?(partial?'Щонайменше на ':'На ')+actualMinutes(Math.abs(delta)):'';
+ const caption=delta>0?'більше світла':delta<0?'менше світла':'';
+ const text=delta?value+' '+caption+', ніж за графіком':'';
+ if(note&&note.getAttribute('aria-label')!==text){
+  note.setAttribute('data-tone',delta>0?'good':delta<0?'bad':'neutral');
+  note.textContent=value;
+  note.setAttribute('data-caption',caption);
+  note.setAttribute('aria-label',text);
+  note.title=text;
  }
- if(!planned)return shown>=10&&off>=10?'Відключення поза планом':'';
- if(!shown&&off)return '';
- const delta=shown-planned;
- if(!delta)return 'Збіг тривалості відключень із планом 100%';
- if(Math.abs(delta)<10||Math.abs(off-planned)<10)return '';
- const percent=Math.round(100*Math.abs(delta)/planned);
- const amount=percent?percent+'%':'<1%';
- return 'Без світла на '+amount+(delta<0?' менше':' довше')+', ніж за планом';
+ return text;
 }
 function renderActualSchedule(n=now()){
  const host=$('actualScheduleHost'),info=$('actualInfoDetail'),layer=$('actualGraphLayer'),boundaryLayer=$('actualBoundaryLayer'),live=window.NasheSvitloEcoFlowLive?.actual?.();
@@ -2174,8 +2162,7 @@ function renderActualSchedule(n=now()){
  }
  if(locationId==='home'&&n.iso==='2026-12-08')days=homeDec8ReferenceDays(days??{},actualKyivMidnight(n.iso)+(n.h*60+n.m)*60000);
  if(locationId==='home'&&n.iso==='2026-12-11')days=homeDec11ReferenceDays(days??{},actualKyivMidnight(n.iso)+(n.h*60+n.m)*60000);
- const {start,count,runs,totals,elapsed}=actualRuns(days,n.iso,n.h*60+n.m);
- const on=totals['1']+totals['4'],off=totals['2']+totals['5'],known=on+off;
+ const {start,count,runs,totals}=actualRuns(days,n.iso,n.h*60+n.m);
  const clock=i=>actualTimeFormat.format(new Date(start+i*60000));
  const normalized=m=>m==='4'?'1':m==='5'?'2':m;
  // Use the same wall-clock coordinate system and segment renderer as Plan.
@@ -2221,13 +2208,13 @@ function renderActualSchedule(n=now()){
  for(const [a,b,mode] of homeEstimates)gaps.push({a,b,mode,reason:'home-history',avr:false});
  const solovky=locationId==='solovky'?solovkyFactWall(wall,count===1440?flow:null,minuteNow,start):null;
  if(solovky){gaps.length=0;gaps.push(...solovky.gaps);}
- actualWallState={location:locationId,iso:n.iso,wall,liveTail,gaps};
  const binaryFact=locationId==='home'||locationId==='solovky';
  const rendered=binaryFact?homeFactRuns(solovky?.wall??wall,minuteNow):display;
  if(solovky)for(const r of rendered)if(r.mode!=='0'){
   r.gaps=0;for(let m=r.a;m<r.b;m++)if(wall[m]==='0')r.gaps++;
  }
  const visual=binaryFact?rendered:actualVisualGeometry(rendered);
+ actualWallState={location:locationId,iso:n.iso,visual,wall,liveTail,gaps};
  const colors={'1':'var(--green)','2':'var(--red)','3':'#f59e0b'};
  // One hard-stop gradient eliminates subpixel seams between positioned elements.
  const stops=visual.map(r=>(colors[r.mode]??'transparent')+' '+pct(r.visualA)+'%, '+(colors[r.mode]??'transparent')+' '+pct(r.visualB)+'%').join(', ');
@@ -2245,35 +2232,26 @@ function renderActualSchedule(n=now()){
  const boundaryGroups=groupActualBoundaries(transitions),visibleGroups=selectFactBoundaryGroups(boundaryGroups,rendered);
  const labels=visibleGroups.map(t=>'<span class="axis down outage-boundary fact-boundary" data-boundary-minute="'+t.visualMinute+'" data-observed-minute="'+t.minute+'" style="left:'+pct(t.visualMinute)+'%" title="'+esc('За спостереженнями: '+timeLabel(t.rounded)+(t.members.length>1?' · '+t.members.length+' перемикання у межах 15 хв':'') )+'">'+timeLabel(t.rounded)+'</span>').join('');
  if(patchFactLayer(boundaryLayer,labels))updateBoundaryLanes(n);
- const e=selected(n).entry;let compared=0,matched=0,planned=0,observedOff=0;
- const ranges=currentStatus(e)==='normal'&&Array.isArray(e.outages)?e.outages.map(([a,b])=>[minute(a),minute(b)]):null;
- if(ranges){
-  for(const r of runs)if(['1','2'].includes(normalized(r.mode)))for(let i=r.start;i<Math.min(r.end,elapsed);i++){
-   const m=count===1440?i:minute(clock(i)),scheduled=ranges.some(([a,b])=>a<=m&&m<b);
-   compared++;observedOff+=normalized(r.mode)==='2';matched+=scheduled===(normalized(r.mode)==='2');planned+=scheduled;
-  }
- }
- const last=runs.filter(r=>['1','2'].includes(normalized(r.mode))).slice(-1)[0];
- const observed=last?'Останні дані до '+clock(last.end):'Очікуємо стабільних вимірів';
- const comparable=count===1440&&ranges&&!e.address_conflict&&
-  !["active","partial"].includes(effectiveEmergency(locationId)?.level);
- showPlanMatch(matched,compared,elapsed,Boolean(comparable));
+ const e=selected(n).entry;
+ const comparable=count===1440&&currentStatus(e)==='normal'&&Array.isArray(e.outages)&&!e.address_conflict&&
+  !['active','partial'].includes(effectiveEmergency(locationId)?.level);
+ const ranges=comparable?e.outages.map(([a,b])=>[minute(a),minute(b)]):null;
+ const stats=quarterStats(visual,minuteNow,ranges,binaryFact?wall:null,gaps);
+ const {matched,compared,available,on,off,unknown,planned,generator}=stats;
+ showPlanMatch(matched,compared,minuteNow,available);
  window.svitloOpening?.update('fact');
- const stats=observedToday(runs,elapsed,comparable?ranges:null);
- const generator=running||totals['3']>0;
- const difference=durationBound(stats,elapsed,generator);
- const bound=difference?.minutes>=10?difference:null;
- showToday(todayShare(stats,rendered,elapsed,generator),bound);
- const unknown=Math.max(0,elapsed-known-totals['3']);
- const estimatedMinutes=gaps.reduce((sum,g)=>sum+g.b-g.a,0)+(liveTail?liveTail.end-liveTail.start:0);
- const rows=[['Фактичні спостереження',''],['Без світла',actualMinutes(off)],['Зі світлом',actualMinutes(on)],['Без даних',actualMinutes(Math.max(0,unknown-estimatedMinutes))]];
- if(bound)rows.push(['Без світла порівняно з планом','Щонайменше на '+bound.minutes+' хв '+bound.direction]);
- if(estimatedMinutes)rows.push(['Стан оцінено окремо',actualMinutes(estimatedMinutes)+'; не входить до точних підсумків']);
- if(locationId==='dacha')rows.push(['Генератор',actualMinutes(totals['3'])]);
- if(compared)rows.push(['План / факт (спільний час)',actualMinutes(planned)+' / '+actualMinutes(observedOff)],['Збіг',matchPercent(matched,compared)]);
- if(totals['4']+totals['5'])rows.push(['Відновлено за підтвердженням власника',actualMinutes(totals['4']+totals['5'])]);
- if(liveTail)rows.push(['Поточний зелений період',actualMinutes(liveTail.end-liveTail.start)+' (оцінка)']);
- rows.push(['Актуальність',known?observed:'Накопичуємо дані'],['Позначки часу','Точні виміри збережено.'],['Шкала',locationId==='solovky'?'Червоне: розряд DELTA 2 (вхід до 75% виходу), округлено до 15 хв. Заряд від 200 Вт без виходу або 0/0 Вт означають наявність мережі за налаштуваннями AVR. Короткі проміжки між однаковими станами та актуальний стан оцінюються; решта минулого часу зелена за замовчуванням, не підтверджена виміром. Темне: майбутнє. Точні підсумки не змінено.':locationId==='home'?'Червоне: зафіксоване відключення, округлене до 15 хв. Решта минулого часу зелена, у тому числі проміжки без вимірів (припущення, не підтвердження). Темне: майбутнє. Точні підсумки не змінено.':'Темне: майбутнє. Сіре: немає підтверджених даних. Оцінені проміжки не входять до точних підсумків. EcoFlow не вимірює напругу ДТЕК напряму.']);
+ const delta=visibleDifference(stats,running||totals['3']>0,wall,gaps,ranges,minuteNow);
+ const difference=showToday(delta,unknown>0);
+ const rows=[['Фактичні спостереження',''],['Без світла',actualMinutes(off)],['Зі світлом',actualMinutes(on)],['Без даних',actualMinutes(unknown)]];
+ if(locationId==='dacha')rows.push(['Генератор',actualMinutes(generator)]);
+ if(available&&compared){
+  rows.push(['Без світла за планом / фактично (спільний час)',actualMinutes(planned)+' / '+actualMinutes(off)],['Збіг із графіком',matchPercent(matched,compared)]);
+  if(difference)rows.push(['Різниця',difference]);
+ }
+ if(totals['4']+totals['5'])rows.push(['Відновлено за підтвердженням власника','Так']);
+ if(gaps.length||liveTail)rows.push(['Оцінка',liveTail?'Поточний зелений період оцінено за станом станції.':'Частину інтервалів оцінено за даними станції.']);
+ if(!compared&&!generator)rows.push(['Актуальність','Накопичуємо дані']);
+ rows.push(['Шкала',locationId==='solovky'?'Червоний колір позначає розряд DELTA 2. Зелений без вимірів є припущенням.':locationId==='home'?'Червоний колір позначає зафіксоване відключення. Зелений без вимірів є припущенням.':'Темний колір позначає майбутнє, сірий вказує на відсутність даних. EcoFlow не вимірює напругу ДТЕК напряму.']);
  if(info){
   const help=JSON.stringify(rows);
   if(info.dataset.helpRows!==help){
@@ -2291,7 +2269,7 @@ function actualStatsMarkup(report){
   const metric=(label,val)=>'<div class="season-kpi"><div class="season-kpi-heading">'+label+'</div><strong>'+esc(val)+'</strong></div>';
   const recent=(r.recent??[]).map(d=>'<tr><td>'+esc(d.date.slice(8)+'.'+d.date.slice(5,7))+'</td><td>'+actualMinutes(d.off)+'</td><td>'+actualMinutes(d.on+d.off)+'</td><td>'+esc(d.plan?actualMinutes(d.plan.total):'—')+'</td><td>'+esc(d.plan?.covered?matchPercent(d.plan.matched,d.plan.covered):'—')+'</td></tr>').join('');
   return '<article class="season-location"><h3>'+name+'</h3><p class="muted">'+r.days+' дн. · спостережень '+actualMinutes(r.observed)+' · невідомо '+actualMinutes(r.unknown)+(r.recovered?' · відновлено вручну '+actualMinutes(r.recovered):'')+(key==='dacha'?' · генератор '+actualMinutes(r.generator):'')+'</p><div class="season-kpis">'+
-   metric('Без живлення / 24 год',actualMinutes(r.off_per_24h))+metric('Разом без живлення',actualMinutes(r.off))+metric('Виявлено початків / 24 год',r.starts_per_24h??'—')+metric('Збіг з графіком',r.agreement==null?'—':r.agreement+'%')+
+   metric('Без живлення / 24 год',actualMinutes(r.off_per_24h))+metric('Разом без живлення',actualMinutes(r.off))+metric('Виявлено початків / 24 год',r.starts_per_24h??'—')+metric('Збіг із графіком',r.agreement==null?'—':r.agreement+'%')+
    metric('За графіком (спільний час)',actualMinutes(r.compare_minutes?r.planned_covered_off:null))+metric('За EcoFlow (спільний час)',actualMinutes(r.compare_minutes?r.observed_comparable_off:null))+'</div>'+
    '<details class="actual-history"><summary>Останні дні</summary><div class="actual-table"><table><thead><tr><th>Дата</th><th>Без живл.</th><th>Покриття</th><th>План за добу</th><th>Збіг</th></tr></thead><tbody>'+recent+'</tbody></table></div></details></article>';
  }).join('')+'</div></div>';
@@ -2437,16 +2415,20 @@ function outageExcess(summary,plan,ranges,size){
   total+=b-a;end=b;
  }
  if(plan.total_minutes!=null&&plan.total_minutes!==total)return '';
- const excess=summary.observedOff-total;
- if(excess<=0)return '';
+ const excess=Math.round((summary.observedOff-total)/15)*15;
+ if(summary.observedOff-total<10||excess<=0)return '';
  const partial=summary.observedOn+summary.observedOff!==size;
  return 'За даними EcoFlow, відключення перевищили графік '+(partial?'щонайменше ':'')+'на '+seasonMinutes(excess)+'.';
+}
+function historyQuarters(segments){
+ return segments.map(([a,b,m])=>[Math.round(a/15)*15,Math.round(b/15)*15,m]).filter(([a,b])=>b>a);
 }
 function renderHistoryGraph(){
  const host=$('historyGraph'),key=$('historyLocation').value,iso=$('historyDate').value;
  const row=dailyHistoryReport?.[key]?.[iso];
  if(!row){host.innerHTML='<p class="muted">За цією локацією архівних даних поки немає.</p>';return}
- const plan=row.plan,actual=row.actual,changes=row.changes;
+ const plan=row.plan,raw=row.actual,changes=row.changes;
+ const actual=raw?{...raw,segments:historyQuarters(raw.segments||[])}:null;
  const ranges=(plan?.outages||[]).map(([a,b])=>[minute(a),minute(b)]);
  const size=actual?.day_minutes||1440;
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -2456,7 +2438,7 @@ function renderHistoryGraph(){
   return '<i class="h'+mode+'" style="left:'+a*100/total+'%;width:'+(b-a)*100/total+'%" title="'+esc(label)+'">'+((b-a)/total>=.11&&String(mode)==='2'?esc(outageDurationCompact(b-a)):'')+'</i>';
  };
  const planBar=plan?segment(0,1440,'1',1440)+ranges.map(([a,b])=>segment(a,b,'2',1440)).join(''):'';
- const homeEstimates=key==='home'&&size===1440?homeHistoryEstimates(actual?.segments||[],1440,iso):[];
+ const homeEstimates=key==='home'&&size===1440?historyQuarters(homeHistoryEstimates(raw?.segments||[],1440,iso)):[];
  const summary=dailyHistorySummary(actual,homeEstimates,ranges,Boolean(plan));
  const excess=outageExcess(summary,plan,ranges,size);
  const estimatedMinutes=summary?.estimated||0;
@@ -2481,10 +2463,10 @@ function renderHistoryGraph(){
  metric('Без даних',duration(summary?.unknown))+
  metric('Виявлені відключення',summary?String(summary.starts):'Немає даних','',summary&&(summary.unknown||summary.estimated)?'Мінімальна кількість за спостереженнями':'')+
  metric('Змін графіка',Array.isArray(changes)?String(changes.length):'Немає даних')+
- metric(estimatedMinutes?'Збіг із планом (з оцінкою)':'Збіг плану і факту',percent(summary?.agreement),'',estimatedMinutes?'Лише підтверджені: '+percent(summary?.observedAgreement):'')+'</div>'+
+ metric(estimatedMinutes?'Збіг із графіком (з оцінкою)':'Збіг із графіком',percent(summary?.agreement),'',estimatedMinutes?'Лише підтверджені: '+percent(summary?.observedAgreement):'')+'</div>'+
  (size!==1440?'<p class="muted">Доба зі зміною часу: факт показано за тривалістю доби, не за місцевим годинником; порівняння вимкнено.</p>':'')+
  (estimatedMinutes?'<p class="muted">Штрихування: оцінені інтервали. Включені до добового підсумку окремо від підтверджених станів, але не до підтвердженої сезонної статистики.</p>':'')+
- (key==='home'&&iso==='2026-12-08'?'<p class="muted">Інтервали 06:18–08:20 та 13:36–17:11 підтверджені будинковим ботом; автоматична телеметрія за цю добу перевіряється.</p>':key==='home'&&iso==='2026-12-11'?'<p class="muted">Відключення 06:08–08:56 підтверджене будинковим ботом. При зависанні потужності стан оцінюється за динамікою заряду.</p>':'')+
+ (key==='home'&&iso==='2026-12-08'?'<p class="muted">Інтервали підтверджені будинковим ботом. Автоматична телеметрія за цю добу перевіряється.</p>':key==='home'&&iso==='2026-12-11'?'<p class="muted">Відключення підтверджене будинковим ботом. При зависанні потужності стан оцінюється за динамікою заряду.</p>':'')+
  '<p class="muted">Факт визначено за EcoFlow, а не прямим вимірюванням напруги. Для Дому нові дані: червоний - розряджання PowerOcean, зелений - заряджання або підтримка. Збіг не враховує невідомі хвилини та генератор.</p>'+
  '<details><summary>Інтервали та джерела</summary><p><b>План:</b> '+planList+'</p>'+
  (plan?.sources?.length?'<p>Джерела: '+esc(plan.sources.join(', '))+'</p>':'')+

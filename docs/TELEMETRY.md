@@ -22,9 +22,13 @@ The gateway limits MQTT readings to 240 seconds and official API readings to 150
 
 ## Comparing outage durations
 
-The percentage labeled «Відповідність» is the fraction of comparable minutes where the observed state matched the plan. Unknown minutes, future minutes and generator time are excluded. For partial coverage the caption gives the duration used. The display reserves 100% for a perfect match.
+«Збіг із графіком» compares the states of the Plan and Fact bars for each elapsed quarter of an hour. Sampling minute 7 of each 15-minute interval is equivalent to rounding both switching times and the current cursor to the nearest quarter. The percentage is neutral. An outage that starts and ends one quarter late changes two slots, even when its duration is unchanged.
 
-A separate duration comparison uses the rounded timeline from Kyiv midnight to the current minute. Equal durations may occur at different hours. If unknown time exceeds 15 minutes or 5% of elapsed time, the rounded comparison is suppressed. The possible outage duration then ranges from observed outage minutes to elapsed minutes minus observed on-time. A plan outside that range produces a conservative lower bound marked ≥. A plan inside or touching that range yields no direction. Generator use, uncertain plans and clock-change days disable the duration comparison. The details preserve the raw minutes.
+The signed difference is scheduled outage time minus displayed outage time. Green means more time with power and red means less. Equal totals have no extra label. For a single differing quarter, the 10-minute noise threshold still applies. Multiple shifted edges can cancel in minute-level data, so the visible quarters determine the result. At 21:25 on December 17 the example with three differing quarters gives 97% agreement and 15 minutes more with power.
+
+Bounded estimates drawn on the timeline count as displayed. Default green backgrounds without evidence, unknown time and generator use do not count toward agreement. For gaps, the duration label reports only the minimum gain or loss guaranteed even if every missing slot had the opposite state. Generator use disables the difference. Unconfirmed schedules, emergency restrictions, address conflicts and clock changes disable both comparisons.
+
+Labels, details and history use quarter-hour durations. Historical segment boundaries are rounded on a copy for display. The minute archive, live status countdown and telemetry timestamps are unchanged.
 
 ## Diagnosing a gap
 
