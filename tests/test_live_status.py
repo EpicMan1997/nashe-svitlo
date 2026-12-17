@@ -8,6 +8,32 @@ from check_live_status import check
 
 
 class MonitorTests(unittest.TestCase):
+    def test_history_metrics_use_completed_minutes_and_separate_contact(self):
+        from check_live_status import check_actual
+        now = datetime.fromisoformat("2026-12-17T00:03:42+00:00")
+        days = {"2026-12-16": "1"*1439 + "0", "2026-12-17": "021" + "0"*1437}
+        loc = {"days": days, "coverage": {"2026-12-16": "1"*1440}}
+        actual = {"version": 1, "locations": dict.fromkeys(("home", "dacha", "solovky"), loc)}
+        rows = list(check_actual(actual, now))
+        self.assertEqual(len(rows), 6)
+        row = next(r for r in rows if r["location"] == "dacha" and r["period"] == "today")
+        self.assertEqual((row["minutes"], row["unknown"], row["gaps"]), (123, 2, 1))
+        self.assertEqual(row["gap_boundaries"]["between_changes"], {"minutes": 2, "with_contact": 1})
+        self.assertNotIn("days", row)
+        self.assertNotIn("coverage", row)
+
+    def test_history_metrics_respect_kyiv_clock_change(self):
+        from check_live_status import history_metrics
+        for stamp, minutes in (("2026-03-30", 1380), ("2026-10-26", 1500)):
+            now = datetime.fromisoformat(stamp + "T00:00:00+00:00")
+            rows = list(history_metrics({"locations": {}}, now))
+            for row in rows:
+                if row["period"] == "yesterday":
+                    self.assertEqual(row["minutes"], minutes)
+                    self.assertEqual(row["missing_minutes"], minutes)
+                    self.assertEqual(row["unknown"], minutes)
+                    self.assertEqual(row["contact_minutes"], 0)
+
     def test_powerocean_verification_uses_gateway_clock_and_mqtt(self):
         from check_live_status import powerocean_observation
         now = datetime(2026, 12, 17, 3, tzinfo=timezone.utc)

@@ -4,9 +4,8 @@ import math
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone, timedelta
-from itertools import groupby
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
+from history_quality import gap_summary, history_quality
 from check_powerocean_health import fetch, age, signal_states
 from check_live_status import delta_pro_signals, measured, powerocean_observation
 
@@ -185,95 +184,6 @@ def cycle_totals(cycles):
         river2_power += result["river2_power_origin"] != "missing"
     return {"count": len(cycles), "complete": complete,
             "powerocean_soc": powerocean_soc, "river2_power": river2_power}
-
-def gap_summary(series, contact):
-    """Group within one Kyiv day. Contact changes do not split a supply gap."""
-    gaps = []
-    continuous = []
-    boundaries = {key: {"minutes": 0, "with_contact": 0}
-                  for key in ("same_state", "between_changes", "unresolved")}
-    normalized = series.translate(str.maketrans("45", "12"))
-    offset = 0
-    for unknown, rows in groupby(zip(normalized, contact, strict=True), key=lambda row: row[0] == "0"):
-        start = offset
-        flags = [flag for _, flag in rows]
-        offset += len(flags)
-        if unknown:
-            left = normalized[start-1] if start else None
-            right = normalized[offset] if offset < len(normalized) else None
-            bucket = "unresolved"
-            if left in ("1", "2") and right in ("1", "2"):
-                bucket = "same_state" if left == right else "between_changes"
-            hits = flags.count("1")
-            boundaries[bucket]["minutes"] += len(flags)
-            boundaries[bucket]["with_contact"] += hits
-            gaps.append((len(flags), hits))
-            continuous.extend(sum(1 for _ in run) for flag, run in groupby(flags) if flag == "1")
-    long_gaps = [(size, hits) for size, hits in gaps if size >= 30]
-    return {
-        "gap_boundaries": boundaries,
-        "gap_count": len(gaps),
-        "longest_unknown_with_contact": max(continuous, default=0),
-        "contact_runs_30m_plus": sum(length >= 30 for length in continuous),
-        "longest_gap": max((size for size, _ in gaps), default=0),
-        "gaps_30m_plus": len(long_gaps),
-        "minutes_in_gaps_30m_plus": sum(size for size, _ in long_gaps),
-        "contact_minutes_in_gaps_30m_plus": sum(hits for _, hits in long_gaps),
-    }
-
-
-def history_quality(actual, now):
-    """Aggregate the last complete Kyiv day and completed minutes today from UTC bins."""
-    if not isinstance(actual, dict) or not isinstance(actual.get("locations"), dict):
-        raise ValueError("missing history")
-    zone = ZoneInfo("Europe/Kyiv")
-    midnight = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
-    today = midnight.astimezone(timezone.utc)
-    yesterday = (midnight - timedelta(days=1)).astimezone(timezone.utc)
-    end = now.astimezone(timezone.utc).replace(second=0, microsecond=0)
-    report = {}
-    for place in ("dacha", "home", "solovky"):
-        location = actual["locations"].get(place, {})
-        days = location.get("days", {})
-        coverage = location.get("coverage") or {}
-        report[place] = {}
-        for period, start, stop in (("yesterday", yesterday, today), ("today", today, end)):
-            cursor, chunks, absent, invalid = start, [], 0, 0
-            tracked = []
-            while cursor < stop:
-                utc_day = cursor.replace(hour=0, minute=0)
-                until = min(stop, utc_day + timedelta(days=1))
-                offset = cursor.hour * 60 + cursor.minute
-                size = int((until - cursor).total_seconds() // 60)
-                bins = days.get(cursor.date().isoformat())
-                if bins is None:
-                    absent += size
-                    chunks.append("0" * size)
-                elif not isinstance(bins, str) or len(bins) != 1440 or set(bins) - set("012345"):
-                    invalid += size
-                    chunks.append("0" * size)
-                else:
-                    chunks.append(bins[offset:offset + size])
-                covered = coverage.get(cursor.date().isoformat())
-                if isinstance(covered, str) and len(covered) == 1440 and not set(covered)-set("01"):
-                    tracked.append(covered[offset:offset+size])
-                else:
-                    tracked.append("0"*size)
-                cursor = until
-            series = "".join(chunks)
-            counts = Counter(series)
-            # Positive contact is evidence. Empty coverage also includes pre-rollout time.
-            contact = "".join(tracked)
-            ambiguous = sum(v == "0" and c == "1" for v,c in zip(series, contact))
-            report[place][period] = {
-                "contact_minutes": contact.count("1"), "unknown_with_contact": ambiguous,
-                "unknown_without_confirmed_contact": counts["0"]-ambiguous,
-                "minutes": len(series), "inferred": counts["1"] + counts["2"],
-                "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
-                "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,
-                **gap_summary(series, contact),
-            }
-    return report
 
 def solovky_observation(frame, row):
     """Compare the DELTA 2 sample clock to the actual history cursor, without logging values."""

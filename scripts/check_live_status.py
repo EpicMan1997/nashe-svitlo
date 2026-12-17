@@ -6,6 +6,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
+from history_quality import history_quality
 
 BASE = "https://epicman1997.github.io/nashe-svitlo/"
 HEALTH = "https://nashe-svitlo-ecoflow.ssolovko.workers.dev/health"
@@ -146,6 +147,21 @@ def check_samples(frame, now):
     return charge, river
 
 
+def history_metrics(actual, now):
+    """Emit only counts. Missing contact evidence does not imply disconnection."""
+    quality = history_quality(actual, now)
+    for location, periods in quality.items():
+        for period, row in periods.items():
+            yield {
+                "location": location, "period": period,
+                "minutes": row["minutes"], "excluded": row["excluded"],
+                "unknown": row["unknown"], "missing_minutes": row["missing_minutes"],
+                "gaps": row["gap_count"], "longest_gap": row["longest_gap"],
+                "contact_minutes": row["contact_minutes"],
+                "gap_boundaries": row["gap_boundaries"],
+            }
+
+
 def check_actual(actual, now):
     """Validate public minute bins independently of station count and transport health."""
     if not isinstance(actual,dict) or type(actual.get("version")) is not int or actual["version"]!=1:
@@ -153,7 +169,8 @@ def check_actual(actual, now):
     locations=actual.get("locations")
     if not isinstance(locations,dict):
         raise ValueError("missing history")
-    today=now.astimezone(timezone.utc).date()
+    utc_now = now.astimezone(timezone.utc)
+    today = utc_now.date()
     for key in ("home","dacha","solovky"):
         loc=locations.get(key)
         if not isinstance(loc,dict) or not isinstance(loc.get("days"),dict):
@@ -168,10 +185,11 @@ def check_actual(actual, now):
                 if not isinstance(bins,str) or len(bins)!=1440 or set(bins)-set(allowed):
                     raise ValueError("history bins")
         # Include yesterday when checking a window that crosses UTC midnight.
-        offset=now.astimezone(timezone.utc).hour*60+now.minute
+        offset=utc_now.hour*60+utc_now.minute
         bins="".join(loc["days"].get(str(today-timedelta(days=i)),"0"*1440) for i in (1,0))
         if not set(bins[1440+offset-60:1440+offset])-{"0"}:
             print("::warning::No classified minutes in the last hour for "+key)
+    return history_metrics(actual, now)
 
 
 def check(name, body, now):
@@ -187,7 +205,8 @@ def check(name, body, now):
             raise ValueError("snapshot age")
         check_samples(data,now)
         check_delta_pro(data,now)
-        check_actual(data.get("actual"),now)
+        for metric in check_actual(data.get("actual"),now):
+            print("HISTORY_QUALITY " + json.dumps(metric, separators=(",", ":")))
     elif name=="schedule":
         if not -300<=age(data["updated_at"],now)<=4500:
             raise ValueError("schedule age")
