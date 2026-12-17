@@ -89,7 +89,7 @@ def capture(p, url, out):
     share = page.locator(".metric-summary #factNote")
     assert share.is_hidden()
     assert share.text_content() == "На 10%"
-    assert share.get_attribute("data-caption") == "менше без світла"
+    assert share.get_attribute("data-caption") == "коротші відключення"
     assert page.locator('#planMatch').inner_text() == '97%'
     assert page.evaluate("""() => {
         const el = document.querySelector('#planMatch');
@@ -220,7 +220,7 @@ def check_fractional_totals(ctx, url, frame, errors):
                lambda r: r.fulfill(json=sample, headers={"Access-Control-Allow-Origin":"*"}))
     page.goto(url)
     page.locator("#factNote").filter(has_text="50 хв").wait_for(state="attached", timeout=8000)
-    assert page.locator("#factNote").text_content() == "50 хв"
+    assert page.locator("#factNote").text_content() == "На 50 хв"
     page.locator("#planMatch").wait_for()
     assert page.locator(".metric-primary strong").inner_text() == "13 год 30 хв"
     check_metric_rows(page)

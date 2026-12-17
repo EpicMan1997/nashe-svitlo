@@ -1342,16 +1342,21 @@ test('partial outage difference stays distinct from minute agreement and clears 
  const days={'2026-12-14':'1'.repeat(1320)+'2'.repeat(120),'2026-12-15':'2'.repeat(60)+'0'.repeat(20)+'1'.repeat(1360)};
  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({locations:{dacha:{days}}})};
  r.windowEvents['svitlo:actual-update']();
- assert.equal(r.node('factNote').textContent,'40 хв');
- assert.equal(r.node('factNote').getAttribute('data-caption'),'менше без світла');
- assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв менше/);
+ assert.equal(r.node('factNote').textContent,'На 40 хв');
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'більше зі світлом');
+ assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв більше/);
  assert.equal(r.node('planMatch').textContent,'94%');
- for(const [minutes,shown] of [[27,25],[29,25],[30,30],[4,4],[1,1]]){
+ for(const [minutes,shown] of [[27,25],[29,25],[30,30],[4,4],[2,2],[1,1]]){
   days['2026-12-15']='2'.repeat(100-minutes)+'0'.repeat(20)+'1'.repeat(1320+minutes);
   r.windowEvents['svitlo:actual-update']();
-  assert.equal(r.node('factNote').textContent,shown+' хв');
+  assert.equal(r.node('factNote').textContent,'На '+shown+' хв');
   assert.ok(r.node('factNote').getAttribute('aria-label').includes('на '+minutes+' хв'));
  }
+ days['2026-12-15']='2'.repeat(122)+'0'.repeat(20)+'1'.repeat(1298);
+ r.windowEvents['svitlo:actual-update']();
+ assert.equal(r.node('factNote').textContent,'На 2 хв');
+ assert.equal(r.node('factNote').getAttribute('data-caption'),'менше зі світлом');
+ assert.equal(r.node('factNote').getAttribute('data-tone'),'bad');
  days['2026-12-15']='2'.repeat(120)+'1'.repeat(1320);
  r.windowEvents['svitlo:actual-update']();
  assert.equal(r.node('factNote').textContent,'100%');
