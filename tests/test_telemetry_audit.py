@@ -9,6 +9,70 @@ from audit_telemetry_health import history_quality, river_power_origin, solovky_
 
 
 class CollectorPathTests(unittest.TestCase):
+    def test_unknown_supply_is_independent_of_charge_and_operation(self):
+        from audit_telemetry_health import cycle_diagnostics, record_paths
+        paths = {}
+        for n, changes in enumerate((
+            {"socPercent": 53},
+            {},
+            {"poEvidenceReason": "power", "operation": "holding"},
+            {"supplyMode": "1", "poEvidenceReason": "soc-full"},
+            {"retained": True},
+            {"updatedAt": "2026-12-17T05:59:59Z"},
+            {"batteryW": None, "socPercent": 53},
+            {"supplyMode": None},
+        )):
+            stamp = f"2026-12-17T06:0{n}:00Z"
+            row = {"source": "private-mqtt", "updatedAt": stamp, "batteryW": -1234,
+                   "supplyMode": "0", "poEvidenceReason": "power-stuck", **changes}
+            frame = {"mqttCollectionAt": stamp, "devices": {"home:po": row}}
+            for _ in range(2):
+                record_paths(paths, frame, {}, datetime.fromisoformat(stamp))
+        report = cycle_diagnostics(paths)
+        self.assertEqual(report["cycles"], 8)
+        self.assertEqual(report["po_modes"], {"known": 1, "power-stuck": 2, "other-unknown": 1,
+                                             "unavailable": 2, "no-power-fields": 1, "unclassified": 1})
+        self.assertEqual(report["po_unknown"], 3)
+        self.assertEqual(report["po_stuck_pct_of_unknown"], 66.67)
+        self.assertEqual(report["po_unknown_by_soc"], {
+            "power-stuck/direct": 1, "power-stuck/missing": 1, "other-unknown/missing": 1})
+        self.assertNotIn("1234", str(report))
+        self.assertNotIn(stamp, str(report))
+        self.assertIsNone(cycle_diagnostics({})["po_stuck_pct_of_unknown"])
+
+    def test_river_field_age_is_paired_and_never_rounded_into_freshness(self):
+        from audit_telemetry_health import cycle_diagnostics, record_paths
+        paths = {}
+        for n, (oldest, changes) in enumerate((
+            (240, {"updatedAt": "2026-12-17T05:55:59.999Z"}),
+            (240.001, {}),
+            (1, {"outputW": None}),
+            (120, {"retained": True}),
+        )):
+            stamp = f"2026-12-17T06:0{n}:00Z"
+            row = {"source": "private-mqtt", "updatedAt": stamp, "inputW": 0, "outputW": 0, **changes}
+            frame = {"mqttCollectionAt": stamp, "devices": {"solovky:r2": row}}
+            collector = {"lastAttemptAt": stamp, "fieldCacheStatus": {
+                "solovky:r2": {"inputW": 0, "outputW": oldest}}}
+            for private in ({}, collector, {}):
+                record_paths(paths, frame, private, datetime.fromisoformat(stamp))
+        self.assertEqual(cycle_diagnostics(paths)["river_pair_age"], {
+            "present/missing/over120-240s/expired": 1, "expired/available/expired/fresh": 1,
+            "present/missing/0-120s/partial": 1, "present/retained/0-120s/fresh": 1})
+
+    def test_separate_charge_and_unmatched_collector(self):
+        from audit_telemetry_health import cycle_diagnostics, record_paths
+        stamp = "2026-12-17T06:00:00Z"
+        sample = {"updatedAt": stamp, "source": "private-mqtt"}
+        frame = {"mqttCollectionAt": stamp, "cachedPowerOcean": {**sample, "socPercent": 60},
+                 "devices": {"home:po": {**sample, "inputW": 0, "supplyMode": "0",
+                                         "poEvidenceReason": "power-stuck"}}}
+        paths = {}
+        record_paths(paths, frame, {"lastAttemptAt": "other"}, datetime.fromisoformat(stamp))
+        report = cycle_diagnostics(paths)
+        self.assertEqual(report["river_pair_age"], {"unverified": 1})
+        self.assertEqual(report["po_unknown_by_soc"], {"power-stuck/separate": 1})
+
     def test_powerocean_power_survives_missing_charge_and_cycle_skew(self):
         from audit_telemetry_health import path_counts, record_paths
         stamp = "2026-12-17T06:00:00+00:00"

@@ -76,3 +76,11 @@ The report orders cycles by collector time. DELTA Pro 3 charge and power have se
 The gateway derives the home contact mask from stored power and charge observations. It uses their measurement times, including an independently timed charge, and joins consecutive observations up to four minutes apart. A repeated timestamp cannot extend coverage. The first pass uses the available UTC days already read for replay. Later passes include 23 minutes to accommodate delayed observations. A missing mask before rollout provides no evidence of a disconnect.
 
 Only the contact mask and the latest contact timestamp are added to the public history. Supply, generator exclusions, withdrawn inferences and confidence thresholds stay independent. The scheduled monitor compares unknown minutes with this mask under `HISTORY_QUALITY`. A measurement can establish contact even if the available signals cannot establish the supply state.
+
+## Діагностика за циклами збору
+
+`CYCLE_DIAGNOSTICS` використовує ті самі цикли, що й `COLLECTOR_GATEWAY_PATHS`. Для кожного часу збору береться остання узгоджена пара відповідей збирача і шлюзу. Коли пари немає, використовується остання відповідь шлюзу, а шлях RIVER 2 позначається як `unverified`. Різні цикли можуть містити той самий вимір. Просування часу вимірів перевіряйте в `MEASUREMENT_PROGRESS`.
+
+Для PowerOcean знаменник `po_unknown` включає лише свіжі пакети MQTT з полями потужності та явним `supplyMode=0`. Оцінки, збережені пакети й записи без потужності виключено. `po_stuck_pct_of_unknown` показує частку позначок шлюзу `power-stuck` у цій вибірці. За порожньої вибірки результат дорівнює `null`. Шлюз ставить цю позначку також за недоступної сирої історії. `po_unknown_by_soc` групує ті самі цикли за причиною та незалежною перевіркою свіжості заряду. Ці частки не можна переносити на хвилини архіву.
+
+Ключі `river_pair_age` містять стан полів збирача, стан пари на шлюзі, вік старшого поля збирача на час звіту та стан пакета шлюзу. Наприклад, `present/missing/0-120s/expired` означає, що обидва поля збирача мали вік до двох хвилин, а пакет шлюзу вже перевищив 240 секунд. Відсутній пакет, неповна пара та прострочений пакет обліковуються окремо.
