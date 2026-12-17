@@ -168,6 +168,41 @@ class ActualHistoryTests(unittest.TestCase):
             r=day_record({'2026-12-08':raw},d)
             self.assertEqual(r['off_starts'],expected)
 
+    def test_generator_exclusion_survives_replayed_supply_across_utc_midnight(self):
+        day = date(2026, 12, 16)
+        before, after = str(day-timedelta(days=1)), str(day)
+        old = day_record({before:'1'*1438+'33', after:'33'+'2'*1438}, day)
+        for replacement in '1245':
+            fresh = {before:'1'*1438+replacement*2, after:replacement*2+'1'*1438}
+            record = day_record(fresh, day, {'outages':[]}, old)
+            self.assertEqual(record['generator'], 4)
+            self.assertIn([118,122,'3'], record['segments'])
+            self.assertEqual(record['plan']['covered'], 1436)
+            self.assertEqual(record['on'], 1436)
+
+    def test_partial_midnight_replay_keeps_previous_transition(self):
+        day = date(2026, 12, 16)
+        before = str(day-timedelta(days=1))
+        previous = day_record({before:'1'*1440},day-timedelta(days=1))
+        records = {before:previous}
+        archive = {'locations':{'dacha':records}}
+        frame = {'version':1,'locations':{'dacha':{'days':{before:'0'*1320+'2'*120}}}}
+        archive_frame(archive,frame,{},{},day+timedelta(days=1))
+        self.assertEqual(records[str(day)]['off_starts'],1)
+
+    def test_midnight_fallback_respects_retraction_and_generator(self):
+        day = date(2026,12,16)
+        before = str(day-timedelta(days=1))
+        fresh = {before:'0'*1320+'2'*120}
+        masks = {before:'0'*1315+'1'*5+'0'*120}
+        for mode, expected in [('1',0), ('3',0), ('4',1)]:
+            previous = day_record({before:mode*1440},day-timedelta(days=1))
+            result = day_record(fresh,day,previous=previous,masks=masks)
+            self.assertEqual(result['off_starts'],expected)
+        previous = day_record({before:'3'*1440},day-timedelta(days=1))
+        replay = {before:'1'*1320+'2'*120}
+        self.assertEqual(day_record(replay,day,previous=previous)['off_starts'],0)
+
 class WithdrawalTests(unittest.TestCase):
     def test_only_explicit_powerocean_withdrawals_replace_inference(self):
         d=date(2026,12,12)

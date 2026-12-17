@@ -33,10 +33,6 @@ def valid_days(raw):
         except (ValueError,TypeError):pass
     return result
 
-def get_minute(days,t):
-    value=days.get(t.date().isoformat())
-    return value[t.hour*60+t.minute] if value else '0'
-
 HOME_REFERENCE_DAY=date(2026,12,8)
 HOME_REFERENCE=[(378,500,'5'),(500,816,'4'),(816,1031,'5'),(1031,1032,'4')]
 HOME_REFERENCES={HOME_REFERENCE_DAY:HOME_REFERENCE,date(2026,12,11):[(368,536,'5'),(536,537,'4')]}
@@ -85,7 +81,31 @@ def local_minutes(start,count):
     local=((start+i*MIN).astimezone(KYIV) for i in range(count))
     return tuple(t.hour*60+t.minute for t in local)
 
-def day_record(days,day,plan=None,old=None,withdrawn=None):
+def prior_minutes(days, start, previous, masks):
+    """Use only the five minutes needed to identify a midnight transition."""
+    tail = list(read_bins(days, start-5*MIN, 5))
+    if not previous:
+        return tail
+    end = previous['day_minutes']
+    flags = read_bins(masks or {}, start-5*MIN, 5)
+    for a,b,mode in reversed(previous['segments']):
+        if b <= end-5:
+            break
+        for i in range(max(a,end-5), b):
+            pos = i - end + 5
+            if mode == '3' or (tail[pos] == '0' and flags[pos] != '1'):
+                tail[pos] = mode
+    for a,b,mode in reversed(previous.get('confirmed', [])):
+        if b <= end-5:
+            break
+        for i in range(max(a,end-5), b):
+            pos = i - end + 5
+            if tail[pos] in '012':
+                tail[pos] = mode
+    return tail
+
+
+def day_record(days,day,plan=None,old=None,withdrawn=None,*,previous=None,masks=None):
     start,end=utc_minute(day),utc_minute(day+timedelta(days=1))
     count=int((end-start).total_seconds()/60)
     raw_bins=read_bins(days,start,count)
@@ -102,8 +122,9 @@ def day_record(days,day,plan=None,old=None,withdrawn=None):
     # than four minutes away. Beginning observation during an outage is not a
     # measured outage start. Generator/unknown gaps are not outage events.
     prev=None;prev_index=-999;off_starts=0;on_starts=0
+    tail = prior_minutes(days, start, previous, masks)
     for i in range(-5,count):
-        mode=get_minute(days,start+i*MIN) if i<0 else bins[i]
+        mode=tail[i] if i<0 else bins[i]
         mode={'4':'1','5':'2'}.get(mode,mode)
         if mode=='3':prev=None;prev_index=-999
         if mode not in ('1','2'):continue
@@ -181,7 +202,8 @@ def merge_observations(old, fresh, start, withdrawn=None):
         if any(v!='0' for v in previous[lo:hi]) and not any(
                 previous[i]!='0' and fresh[i]!='0' for i in range(lo,hi)):
             return fresh  # coverage guard below rejects this frame
-    return ''.join(prior if new=='0' or (prior in '45' and new in '12') else new
+    # A generator exclusion can only be cleared by an explicit correction.
+    return ''.join(prior if prior=='3' or new=='0' or (prior in '45' and new in '12') else new
                    for prior,new in zip(previous,fresh))
 
 
@@ -213,7 +235,7 @@ def archive_frame(archive,frame,plans,season_archive,today):
         masks={k:v for k,v in valid_days(loc.get('withdrawn')).items()
                if key=='home' and k in days and set(v)<=set('01')}
         records=archive.setdefault('locations',{}).setdefault(key,{})
-        for offset in range(1,8):
+        for offset in range(7,0,-1):
             day=today-timedelta(days=offset);iso=day.isoformat()
             local=plans.get('days',{}) if key=='dacha' else plans.get('locations',{}).get(key,{}).get('days',{})
             plan=local.get(iso)
@@ -230,7 +252,8 @@ def archive_frame(archive,frame,plans,season_archive,today):
                 count=int((utc_minute(day+timedelta(days=1))-start).total_seconds()/60)
                 mask=read_bins(masks,start,count)
                 if '1' in mask:withdrawn=mask
-            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan,old,withdrawn)
+            record=day_record(apply_home_reference(days,day) if key=='home' else days,day,plan,old,withdrawn,
+                              previous=records.get(str(day-timedelta(days=1))),masks=masks)
             if record:
                 if key=='home' and day in HOME_REFERENCES:
                     record['reference_source']='building_bot_owner_confirmed'
