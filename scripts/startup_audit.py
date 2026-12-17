@@ -23,6 +23,13 @@ PHASES = ("cold", "warm", "slow_html")
 
 class DelayedHandler(Handler):
     hits = []
+    css_status = []
+    cache_versioned = False
+
+    def send_response(self, code, message=None):
+        if urlsplit(self.path).path == "/ecoflow.css":
+            self.css_status.append(code)
+        super().send_response(code, message)
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -39,6 +46,11 @@ class DelayedHandler(Handler):
         super().do_GET()
 
     def end_headers(self):
+        # Opt in only for the static, versioned resources. Never cache schedule data.
+        url = urlsplit(self.path)
+        if (self.cache_versioned and url.query.startswith("v=") and
+                url.path in ("/ecoflow.css", "/ecoflow.js", "/ecoflow-live.js")):
+            self.send_header("Cache-Control", "max-age=600")
         if self.path == "/?slow_html":
             self.send_header("X-Audit-Delayed", "1")
         super().end_headers()
@@ -95,6 +107,7 @@ def sample(browser, url, verify_cache, schedule):
     rows = []
     for phase in PHASES:
         DelayedHandler.hits.clear()
+        DelayedHandler.css_status.clear()
         if phase == "slow_html":
             schedule.write_text(json.dumps(outage))
         target = url + "?slow_html" if phase == "slow_html" else url
@@ -135,6 +148,10 @@ def sample(browser, url, verify_cache, schedule):
         hits = tuple(DelayedHandler.hits)
         for key, name in names.items():
             entry[key] = hits.count("/" + name)
+        css_status = tuple(DelayedHandler.css_status)
+        entry["css_200"] = css_status.count(200)
+        entry["css_304"] = css_status.count(304)
+        assert entry["css_200"] + entry["css_304"] == entry["css_gets"], css_status
         entry["asset_gets"] = sum(entry[key] for key in names)
         entry["repeat_gets"] = sum(max(0, entry[key] - 1) for key in names)
         if phase != "cold" and verify_cache:
@@ -182,7 +199,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, default=Path("site"))
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--pages-cache", action="store_true",
+                        help="Model the observed 600 second Pages lifetime for versioned CSS and JS")
     args = parser.parse_args()
+    DelayedHandler.cache_versioned = args.pages_cache
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp) / "site"
         shutil.copytree(args.site, root)

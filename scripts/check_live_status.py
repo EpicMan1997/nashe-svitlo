@@ -87,17 +87,28 @@ def powerocean_observation(frame, now):
     """Compare independent SOC clocks, without reporting readings or timestamps."""
     direct = (frame.get("devices") or {}).get("home:po")
     cached = frame.get("cachedPowerOcean")
+    # A response may reach the monitor after a newer measurement was taken.
+    # Only measurements already possible when this frame was emitted can verify SOC.
+    try:
+        frame_age = age(frame["emittedAt"], now) if "emittedAt" in frame else 0
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return "missing", None
     candidates = []
     for source, row in (("direct", direct), ("separate", cached)):
         if measured(row, now, ("socPercent",), "socUpdatedAt"):
             elapsed = age(row.get("socUpdatedAt", row.get("updatedAt")), now)
-            candidates.append((elapsed, source, row["socPercent"]))
+            if elapsed >= frame_age:
+                candidates.append((elapsed, source, row["socPercent"]))
     if not candidates:
         return "missing", None
     elapsed, source, value = min(candidates)
     if any(seconds == elapsed and other != value for seconds, _, other in candidates):
         return "conflict", None
     row = direct if source == "direct" else cached
+    if row.get("retained") is True:
+        return "retained", None
+    if source == "direct" and row["source"] == "official-api":
+        return "fallback", None
     stamp = row.get("socUpdatedAt", row.get("updatedAt"))
     return source, datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
@@ -120,11 +131,17 @@ def check_samples(frame, now):
     source = powerocean_charge_source(frame, now)
     charge = source in ("direct", "separate")
     river = measured(devices.get("solovky:r2"),now,("inputW","outputW"))
-    if source == "conflict":
+    if source == "retained":
+        print("::warning::PowerOcean charge is retained from an earlier packet")
+    elif source == "fallback":
+        print("::warning::PowerOcean charge is from the fallback API")
+    elif source == "conflict":
         print("::warning::PowerOcean charge conflict at the same observation time")
     elif not charge:
         print("::warning::PowerOcean charge missing or expired")
-    if not river:
+    if river and devices["solovky:r2"].get("retained") is True:
+        print("::warning::RIVER 2 power is retained from an earlier packet")
+    elif not river:
         print("::warning::RIVER 2 power missing or expired")
     return charge, river
 

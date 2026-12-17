@@ -100,3 +100,26 @@ Version 1.3.7 adds a timed observation to `python scripts/portfolio.py`. The tim
 The deferred transport starts as soon as it can validate the requested configuration. The card renderer can subscribe later and read the first frame from memory. In a mobile Chromium fixture with a 350 ms delay on the card script and a 400 ms delay on the station response, the median reveal moved from 785 to 462 ms across three navigations and three reloads per version. This measures overlap after the document starts executing, with no service worker. It does not predict gateway latency on a phone.
 
 The regular startup audit also runs the synthetic station and schedule together with the real service worker. It verifies one snapshot request per opening, a controlled reload, a late station, and reduced motion. A held response must not block the schedule indefinitely. Once released it must update the charge without a second reveal. These checks use a fixed clock and are separate from the timing medians.
+
+## Conditional stylesheet requests on 17 December 2026
+
+The mobile Chromium test now separates CSS responses carrying a file (200) from
+conditional validations (304). Compare the default server with an optional
+600-second freshness lifetime on the three versioned assets. GitHub Pages
+returned this lifetime for the published stylesheet. The fixture leaves live
+data and HTML unchanged.
+
+```sh
+python scripts/startup_audit.py --runs 3
+python scripts/startup_audit.py --runs 3 --pages-cache
+```
+
+| Median of three runs | CSS 200 / 304 on cold start | Cold visible status | Warm visible status | Warm asset requests |
+| --- | --- | ---: | ---: | ---: |
+| Default local server | 1 / 1 | 374 ms | 294 ms | 0 |
+| Modeled Pages cache | 1 / 0 | 354 ms | 303 ms | 0 |
+
+Both configurations transferred the stylesheet once. The extra GET in the
+default fixture validated the cached copy during installation. These are two
+server configurations of the same app, so timing differences do not establish
+a production speedup. The service worker and offline asset list are unchanged.

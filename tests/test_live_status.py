@@ -8,6 +8,39 @@ from check_live_status import check
 
 
 class MonitorTests(unittest.TestCase):
+    def test_powerocean_verification_uses_gateway_clock_and_mqtt(self):
+        from check_live_status import powerocean_observation
+        now = datetime(2026, 12, 17, 3, tzinfo=timezone.utc)
+        emitted = now - timedelta(seconds=10)
+        row = dict(source="private-mqtt", socPercent=60, updatedAt=emitted.isoformat())
+        frame = dict(emittedAt=emitted.isoformat(), devices={"home:po": row})
+        self.assertEqual(powerocean_observation(frame, now), ("direct", emitted))
+        row["socUpdatedAt"] = (emitted + timedelta(milliseconds=1)).isoformat()
+        self.assertEqual(powerocean_observation(frame, now), ("missing", None))
+        frame["cachedPowerOcean"] = dict(row, socUpdatedAt=emitted.isoformat())
+        self.assertEqual(powerocean_observation(frame, now), ("separate", emitted))
+        del frame["cachedPowerOcean"]
+        row.update(source="official-api", socUpdatedAt=emitted.isoformat())
+        self.assertEqual(powerocean_observation(frame, now), ("fallback", None))
+        row["source"] = "private-mqtt"
+        frame["emittedAt"] = "invalid"
+        self.assertEqual(powerocean_observation(frame, now), ("missing", None))
+
+    def test_retained_measurements_are_named_and_never_advance_charge(self):
+        from check_live_status import check_samples, powerocean_observation
+        from contextlib import redirect_stdout
+        from io import StringIO
+        now = datetime(2026, 12, 17, 3, tzinfo=timezone.utc)
+        row = dict(source="private-mqtt", socPercent=72, updatedAt=now.isoformat(), retained=True)
+        frame = dict(version=1, mode="worker-poll", mqttEnabled=True, mqttCollectionAt=now.isoformat(),
+                     devices={"home:po": row, "solovky:r2": dict(row, inputW=987, outputW=0)})
+        self.assertEqual(powerocean_observation(frame, now), ("retained", None))
+        with redirect_stdout(StringIO()) as log:
+            check_samples(frame, now)
+        self.assertEqual(log.getvalue().count("retained"), 2)
+        self.assertNotIn("987", log.getvalue())
+        self.assertNotIn("72", log.getvalue())
+
     def test_midnight_and_stale(self):
         now=datetime(2026,12,12,23,tzinfo=timezone.utc)
         day="2026-12-13"
