@@ -1216,7 +1216,8 @@ test('elapsed share follows rounded Fact without rounding the archive or countin
  assert.match(ratio(270,300),/на 10% менше/);
  assert.match(ratio(330,300),/на 10% довше/);
  assert.equal(ratio(240,241),'');
- assert.equal(ratio(240,254),'');
+ assert.equal(ratio(240,249),'');
+ assert.match(ratio(240,250),/на 4% менше/);
  assert.match(ratio(240,255),/на 6% менше/);
  assert.match(ratio(130,130,0,false,730),/100%/);
  assert.equal(ratio(240,null),'');
@@ -1348,13 +1349,13 @@ test('partial outage difference stays distinct from minute agreement and clears 
  assert.equal(r.node('factNote').getAttribute('data-caption'),'більше зі світлом');
  assert.match(r.node('factNote').getAttribute('aria-label'),/щонайменше на 40 хв більше/);
  assert.equal(r.node('planMatch').textContent,'94%');
- for(const [minutes,shown] of [[15,15],[22,15],[23,30],[27,30],[29,30],[30,30],[37,30],[38,45]]){
+ for(const [minutes,shown] of [[10,15],[14,15],[15,15],[22,15],[23,30],[27,30],[29,30],[30,30],[37,30],[38,45]]){
   days['2026-12-15']='2'.repeat(100-minutes)+'0'.repeat(20)+'1'.repeat(1320+minutes);
   r.windowEvents['svitlo:actual-update']();
   assert.equal(r.node('factNote').textContent,'На '+shown+' хв');
   assert.ok(r.node('factNote').getAttribute('aria-label').includes('на '+minutes+' хв'));
  }
- for(const off of [86,98,99,121,122,134]){
+ for(const off of [91,98,99,121,122,129]){
   days['2026-12-15']='2'.repeat(off)+'0'.repeat(20)+'1'.repeat(1420-off);
   r.windowEvents['svitlo:actual-update']();
   assert.equal(r.node('factNote').textContent,'');

@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=212" defer></script><script src="./ecoflow.js?v=212" defer></script>
+<script src="./ecoflow-live.js?v=213" defer></script><script src="./ecoflow.js?v=213" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -631,7 +631,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  main .schedule-card{padding:12px}
  main .schedule-card details>summary{padding-block:7px;border-color:transparent!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=212">
+</style><link rel="stylesheet" href="./ecoflow.css?v=213">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -2139,11 +2139,11 @@ function todayShare(stats,rendered,elapsed,generator){
   const end=r.b>=elapsed?elapsed:roundActualTime(r.b);
   shown+=Math.max(0,Math.min(elapsed,end)-start);
  }
- if(!planned)return shown>=15&&off>=15?'Відключення поза планом':'';
+ if(!planned)return shown>=10&&off>=10?'Відключення поза планом':'';
  if(!shown&&off)return '';
  const delta=shown-planned;
  if(!delta)return 'Збіг тривалості відключень із планом 100%';
- if(Math.abs(delta)<15||Math.abs(off-planned)<15)return '';
+ if(Math.abs(delta)<10||Math.abs(off-planned)<10)return '';
  const percent=Math.round(100*Math.abs(delta)/planned);
  const amount=percent?percent+'%':'<1%';
  return 'Без світла на '+amount+(delta<0?' менше':' довше')+', ніж за планом';
@@ -2262,7 +2262,7 @@ function renderActualSchedule(n=now()){
  const stats=observedToday(runs,elapsed,comparable?ranges:null);
  const generator=running||totals['3']>0;
  const difference=durationBound(stats,elapsed,generator);
- const bound=difference?.minutes>=15?difference:null;
+ const bound=difference?.minutes>=10?difference:null;
  showToday(todayShare(stats,rendered,elapsed,generator),bound);
  const unknown=Math.max(0,elapsed-known-totals['3']);
  const estimatedMinutes=gaps.reduce((sum,g)=>sum+g.b-g.a,0)+(liveTail?liveTail.end-liveTail.start:0);
