@@ -1,6 +1,8 @@
 import sys
 import unittest
 from pathlib import Path
+from contextlib import redirect_stdout
+from io import StringIO
 from datetime import datetime,timedelta,timezone
 from unittest.mock import patch
 from tempfile import TemporaryDirectory
@@ -63,18 +65,20 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(result["river_watts"],["unreported","missing"])
         with TemporaryDirectory() as root:
             path=Path(root)/"summary.md"
-            with patch.dict("os.environ",GITHUB_STEP_SUMMARY=str(path)):
+            log = StringIO()
+            with patch.dict("os.environ", GITHUB_STEP_SUMMARY=str(path)), redirect_stdout(log):
                 report_signals(self.private,self.frame,self.now)
+            self.assertEqual(log.getvalue().count("CYCLE_DIAGNOSTICS "), 1)
+            self.assertEqual(log.getvalue().count("SIGNAL_STATES "), 1)
             body=path.read_text()
             self.assertIn("RIVER 2",body)
             self.assertIn("Потужність PowerOcean",body)
             for value in ("237","65","2026","private-mqtt"):
                 self.assertNotIn(value,body)
+                self.assertNotIn(value,log.getvalue())
 
     def test_both_monitors_reject_simultaneous_conflicts_and_prefer_the_newest(self):
         from check_live_status import check_samples
-        from contextlib import redirect_stdout
-        from io import StringIO
         self.frame.update(version=1,mode="worker-poll",mqttEnabled=True)
         self.po["socUpdatedAt"] = (self.now-timedelta(seconds=20)).isoformat()
         cached = self.frame["cachedPowerOcean"] = dict(self.po,socPercent=72)

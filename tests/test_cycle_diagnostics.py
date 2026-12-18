@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from audit_telemetry_health import cycle_evidence, river_power_origin, summarize
@@ -32,7 +33,7 @@ class CycleDiagnosticsTests(unittest.TestCase):
 
     def report(self):
         out = StringIO()
-        with redirect_stdout(out):
+        with patch.dict("os.environ", GITHUB_STEP_SUMMARY=""), redirect_stdout(out):
             report_signals(self.private, self.frame, self.now)
         for value in ("2026", "1234", "393", "-987", "private-mqtt"):
             self.assertNotIn(value, out.getvalue())
