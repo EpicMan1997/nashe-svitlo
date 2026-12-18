@@ -7,6 +7,7 @@ import os
 from check_live_status import delta_pro_signals, measured, powerocean_charge_source
 import urllib.request
 import urllib.error
+from telemetry_cycles import age, cycle_diagnostics, powerocean_mode, river_age_path, river_delivery
 
 HOST='ssolovko.workers.dev'
 HEADERS={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}
@@ -16,9 +17,6 @@ def fetch(worker,path):
     with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(
         'https://'+worker+'.'+HOST+'/'+path,headers=HEADERS),timeout=12) as r:
         return json.loads(r.read(2000000))
-def age(stamp,now):
-    try:return (now-datetime.fromisoformat(stamp.replace('Z','+00:00'))).total_seconds()
-    except (AttributeError,ValueError,TypeError):return None
 def numeric(v):return type(v) in (int,float)
 def powerocean_watts(row, now):
     """Accept signed battery power or a complete energy balance, independent of SOC."""
@@ -85,9 +83,30 @@ def signal_states(private, frame, now):
     }
 
 
+def record_paths(paths, frame, private, now, *, signals=None):
+    """Pair by collector ID. A subsequent unmatched poll cannot invalidate a pair."""
+    stamp = frame.get("mqttCollectionAt")
+    elapsed = age(stamp, now)
+    if elapsed is None or not 0 <= elapsed <= 360:
+        return False
+    paired = private.get("lastAttemptAt") == stamp
+    if paired or stamp not in paths or paths[stamp]["river_watts"][0] == "unverified":
+        states = dict(signals) if signals is not None else signal_states(private, frame, now)
+        states["po_mode"] = powerocean_mode((frame.get("devices") or {}).get("home:po"), now)
+        states["river_age_path"] = river_age_path(frame, private, now, states["river_watts"])
+        states["river_delivery"] = river_delivery(frame, private, now, states["river_watts"])
+        paths[stamp] = states
+    return True
+
+
 def report_signals(private, frame, now):
     states = signal_states(private,frame,now)
     print("SIGNAL_STATES " + json.dumps(states,sort_keys=True))
+    paths = {}
+    if record_paths(paths, frame, private, now, signals=states):
+        print("CYCLE_DIAGNOSTICS " + json.dumps(cycle_diagnostics(paths), sort_keys=True))
+    else:
+        print("::warning::Cycle diagnostics skipped for missing or stale collector clock")
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path,"a",encoding="utf-8") as summary:
