@@ -146,3 +146,8 @@ jobs:
             state/season.json
             state/actual_history.json
             state/workflow_health.json
+      - name: Sample telemetry after archive handling
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python scripts/refresh_telemetry.py
