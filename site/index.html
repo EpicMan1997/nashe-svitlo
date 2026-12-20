@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=218" defer></script><script src="./ecoflow.js?v=218" defer></script>
+<script src="./ecoflow-live.js?v=219" defer></script><script src="./ecoflow.js?v=219" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -592,6 +592,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  #display .metric-primary strong,#display .metric-secondary strong,#planMatch{font-size:clamp(14px,3.72vw,21px);line-height:1.2}
  #display .metric-primary>span,#display .metric-secondary>span,#planMatch::after{font-size:clamp(10px,2.6vw,12px)}
  #planMatch::after{content:"Збіг"}
+ html[lang="en"] #planMatch::after{content:"Match"}
  #planMatch[data-state="waiting"],#planMatch[data-state="missing"]{font-size:11px;max-width:70px}
 }
 @media(max-width:380px){
@@ -633,8 +634,13 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  main .schedule-card{padding:12px}
  main .schedule-card details>summary{padding-block:7px;border-color:transparent!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=218">
-<div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
+#languageToggle{grid-column:3;grid-row:1;justify-self:end;flex:none;min-width:44px;min-height:40px;border:1px solid #40546f;border-radius:12px;background:#19283d;color:#c4ddff;font:700 14px system-ui;cursor:pointer}
+#languageToggle:hover,#languageToggle:focus-visible{background:#29466a;color:white}
+@media(max-width:390px){main>header .head-icon{display:none}body main>header .location-button #locationLabel{font-size:18px}}
+@media(max-width:350px){body main>header .location-button #locationLabel{font-size:16px}.location-button{padding-inline:2px}}
+html[lang=en] .fact-prefix:empty{display:none}
+</style><link rel="stylesheet" href="./ecoflow.css?v=219">
+<div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
 <nav class="tabs" id="dayTabs"><button data-tab="today" aria-selected="true">Сьогодні</button><div class="view-switch">
@@ -787,4 +793,5 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 </main>
 <div id="siteHelpPopover" role="tooltip" hidden></div>
 <script src="./help.js"></script>
-<script src="./dashboard.js"></script></html>
+<script src="./dashboard.js"></script>
+<script src="./language.js"></script></html>

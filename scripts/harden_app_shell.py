@@ -7,7 +7,7 @@ from pathlib import Path
 POLICY_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">')
 INLINE_SCRIPT = re.compile(r'<script\b([^>]*)>([\s\S]*?)</script\s*>', re.I)
 
-SHELL_SCRIPTS = ("help.js", "dashboard.js")
+SHELL_SCRIPTS = ("help.js", "dashboard.js", "language.js")
 
 
 def assemble_html(html, root=None):

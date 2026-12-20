@@ -11,7 +11,7 @@ A mobile outage tracker for Ukraine. Compare the published schedule with what ba
 [![Live availability and freshness](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml)
 [![Release](https://img.shields.io/github/v/release/EpicMan1997/nashe-svitlo)](https://github.com/EpicMan1997/nashe-svitlo/releases)
 
-[**Interactive case study**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application](https://epicman1997.github.io/nashe-svitlo/) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
+[**Interactive case study**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application in English](https://epicman1997.github.io/nashe-svitlo/?lang=en) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
 
 </div>
 

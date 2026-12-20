@@ -103,6 +103,27 @@ def check(browser, url, width, height, standalone):
         check_layout(page, width, height)
     page.reload(wait_until="domcontentloaded")
     page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+    language = page.locator("#languageToggle")
+    language.tap()
+    assert page.locator("html").get_attribute("lang") == "en"
+    page.locator("#powerNow").filter(has_text="Power on").wait_for()
+    trigger.tap()
+    tooltip.wait_for(state="visible")
+    assert "Schedule match" in tooltip.inner_text()
+    trigger.tap()
+    page.locator('[data-tab="tomorrow"]').tap()
+    page.locator("#locationButton").tap()
+    page.locator('[data-location="naumenky"]').tap()
+    page.locator("#locationLabel").filter(has_text="Naumenky").wait_for()
+    check_layout(page, 320, height)
+    assert page.locator("#locationButton").bounding_box()["x"] + page.locator("#locationButton").bounding_box()["width"] <= language.bounding_box()["x"]
+    page.goto(url)
+    assert page.locator("html").get_attribute("lang") == "en"
+    language.tap()
+    assert page.locator("html").get_attribute("lang") == "uk"
+    assert page.locator('[data-tab="today"]').inner_text() == "Сьогодні"
+    page.goto(url + "?lang=en")
+    assert page.locator("html").get_attribute("lang") == "en"
     assert not errors, errors
     ctx.close()
     print("PASS mobile WebKit", width, height, "standalone flag", standalone, flush=True)
