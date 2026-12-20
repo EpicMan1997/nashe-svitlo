@@ -7,7 +7,25 @@ from pathlib import Path
 POLICY_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="[^"]*">')
 INLINE_SCRIPT = re.compile(r'<script\b([^>]*)>([\s\S]*?)</script\s*>', re.I)
 
+SHELL_SCRIPTS = ("help.js", "dashboard.js")
+
+
+def assemble_html(html, root=None):
+    """Keep local script sources separate and ship one self-contained dashboard."""
+    root = root or Path(__file__).resolve().parents[1] / "site"
+    for name in SHELL_SCRIPTS:
+        tag = f'<script src="./{name}"></script>'
+        if tag not in html:
+            continue
+        body = (root / name).read_text(encoding="utf-8")
+        if html.count(tag) != 1 or "</script" in body.lower():
+            raise ValueError(f"Unsafe or duplicate script: {name}")
+        html = html.replace(tag, f"<script>{body}</script>")
+    return html
+
+
 def harden_html(html):
+    html = assemble_html(html)
     html = POLICY_META.sub("", html)
     hashes = []
     for attributes, body in INLINE_SCRIPT.findall(html):

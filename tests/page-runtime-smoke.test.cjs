@@ -1,13 +1,12 @@
-/* Exercise the inline outage dashboard in Node without network or browser packages. */
+/* Exercise the outage dashboard in Node without network or browser packages. */
 const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const html=fs.readFileSync('site/index.html','utf8');
-const source=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
-  .find(m=>!/\bsrc\s*=/.test(m[1])&&m[2].includes('function updateCurrentPower'))?.[2];
-assert.ok(source,'Expected one embedded dashboard script');
-
+const source=fs.readFileSync('site/dashboard.js','utf8');
+assert.ok(html.includes('<script src="./dashboard.js"></script>'));
+assert.ok(source.includes('function updateCurrentPower'));
 class NodeStub {
   constructor(id) {
     this.id=id;this.dataset={};this.style={

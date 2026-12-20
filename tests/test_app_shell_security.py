@@ -22,7 +22,12 @@ class AppShellSecurityTests(unittest.TestCase):
     def test_actual_app_has_three_hashed_inline_scripts(self):
         raw = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
         output = harden_html(raw)
-        inline = re.findall(r"<script>(.*?)</script>", raw, re.S)
+        inline = re.findall(r"<script>(.*?)</script>", output, re.S)
+        for name in ("help.js", "dashboard.js"):
+            self.assertIn(f'src="./{name}"', raw)
+            self.assertNotIn(f'src="./{name}"', output)
+            self.assertIn((Path(__file__).resolve().parents[1] / "site" / name).read_text(), inline)
+        self.assertEqual(harden_html(output), output)
         self.assertEqual(len(inline), 3)
         expected = [base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() for body in inline]
         self.assertEqual(re.findall(r"'sha256-([^']+)'", output), expected)

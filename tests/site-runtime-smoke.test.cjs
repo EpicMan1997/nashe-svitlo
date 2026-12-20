@@ -97,6 +97,10 @@ test('inline main page JS syntax is valid', () => {
   const blocks = [...index.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
     .filter(match => !/\bsrc\s*=/.test(match[1]));
   assert.ok(blocks.length >= 1);
+  for(const name of ['help.js','dashboard.js']){
+    assert.ok(index.includes(`src="./${name}"`));
+    assert.doesNotThrow(()=>new vm.Script(fs.readFileSync('site/'+name,'utf8')));
+  }
   for(const block of blocks) assert.doesNotThrow(() => new vm.Script(block[2]));
 });
 

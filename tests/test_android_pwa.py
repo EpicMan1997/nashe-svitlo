@@ -1,9 +1,13 @@
 """Android installability contract, intentionally static with no browser mock."""
 import json
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from harden_app_shell import assemble_html
+
 SITE = ROOT / 'site'
 
 class AndroidPwaTests(unittest.TestCase):
@@ -26,7 +30,7 @@ class AndroidPwaTests(unittest.TestCase):
         self.assertEqual(icon_sizes['180x180']['type'], 'image/png')
 
     def test_manifest_and_service_worker_are_relative_to_renamed_site(self):
-        html = (SITE / 'index.html').read_text(encoding='utf-8')
+        html = assemble_html((SITE / 'index.html').read_text(encoding='utf-8'))
         worker = (SITE / 'sw.js').read_text(encoding='utf-8')
         self.assertIn('<link rel="manifest" href="./manifest.webmanifest">', html)
         self.assertIn("navigator.serviceWorker.register('./sw.js'", html)

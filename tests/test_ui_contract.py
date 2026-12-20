@@ -1,8 +1,12 @@
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-HTML = ROOT.joinpath("site/index.html").read_text(encoding="utf-8")
+sys.path.insert(0, str(ROOT / "scripts"))
+from harden_app_shell import assemble_html
+
+HTML = assemble_html(ROOT.joinpath("site/index.html").read_text(encoding="utf-8"))
 CSS = ROOT.joinpath("site/ecoflow.css").read_text(encoding="utf-8")
 
 

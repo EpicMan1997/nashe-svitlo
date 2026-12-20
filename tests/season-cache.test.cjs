@@ -5,8 +5,8 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 function fixture(fetch){
- const html=fs.readFileSync(path.join(__dirname,'../site/index.html'),'utf8');
- const block=html.slice(html.indexOf('let seasonLoading='),html.indexOf('function closeViewMenu('));
+ const source=fs.readFileSync(path.join(__dirname,'../site/dashboard.js'),'utf8');
+ const block=source.slice(source.indexOf('let seasonLoading='),source.indexOf('function closeViewMenu('));
  const rendered=[];
  const context={fetch,renderSeasonStats:data=>rendered.push(data),seasonResponse:null,
   setTimeout,clearTimeout,AbortController,$:()=>({})};
