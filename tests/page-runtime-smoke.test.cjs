@@ -21,6 +21,10 @@ class NodeStub {
       toggle(x,force){if(force===false || (force===undefined&&state.has(x))){state.delete(x);return false;}state.add(x);return true;},
       contains:x=>state.has(x)};
   }
+  replaceChildren(...parts){
+    this.parts=parts;
+    this.textContent=parts.map(part=>part.textContent??part).join('');
+  }
   addEventListener(ev, fn){this.events[ev]=fn;}
   setAttribute(k,v){this.attributes.set(k,String(v));}
   getAttribute(k){return this.attributes.get(k)??null;}
@@ -1285,6 +1289,10 @@ test('61% match and 5h30 deficit turn red and reset when observations disappear'
  }
  update('2'.repeat(330)+'1'.repeat(510));
  assert.equal(r.node('planMatch').textContent,'61%');
+ const [lead,duration]=r.node('factNote').parts;
+ assert.equal(lead.className,'fact-prefix');
+ assert.equal(lead.textContent,'На ');
+ assert.equal(duration,'5 год 30 хв');
  assert.equal(r.node('factNote').textContent,'На 5 год 30 хв');
  assert.equal(r.node('planMatch').getAttribute('data-tone'),'bad');
  update('0'.repeat(840));

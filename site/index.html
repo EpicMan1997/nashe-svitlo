@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=217" defer></script><script src="./ecoflow.js?v=217" defer></script>
+<script src="./ecoflow-live.js?v=218" defer></script><script src="./ecoflow.js?v=218" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -577,6 +577,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #planMatch{display:flex;flex-direction:column;font-size:clamp(19px,3vw,23px);font-weight:700;line-height:1.25;color:#f8fafc;font-variant-numeric:tabular-nums}
 #planMatch::after{content:attr(data-caption);font-size:12px;font-weight:550;color:#cbd5e1;margin-top:2px}
 #factNote{color:#f8fafc;font-size:clamp(19px,3vw,23px);font-weight:700;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums}
+#factNote .fact-prefix{color:#cbd5e1}
 #factNote:empty{display:none}
 #factNote::after{display:block;content:attr(data-caption);margin-top:2px;font-size:12px;font-weight:550;color:#cbd5e1;line-height:normal}
 @media(min-width:681px) and (max-width:900px){
@@ -632,7 +633,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  main .schedule-card{padding:12px}
  main .schedule-card details>summary{padding-block:7px;border-color:transparent!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=217">
+</style><link rel="stylesheet" href="./ecoflow.css?v=218">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -2139,14 +2140,21 @@ function matchPercent(matched,compared){
 }
 function showToday(delta=0,partial=false){
  const note=$('factNote');
- const value=delta?(partial?'Щонайменше на ':'На ')+actualMinutes(Math.abs(delta)):'';
+ const prefix=partial?'Щонайменше на ':'На ';
+ const duration=delta?actualMinutes(Math.abs(delta)):'';
+ const value=delta?prefix+duration:'';
  const caption=delta>0?'більше світла':delta<0?'менше світла':'';
  const text=delta?value+' '+caption+', ніж за графіком':'';
  const detail=$('lightDifferenceInfo');
  if(detail&&detail.textContent!==text)detail.textContent=text;
  if(note&&note.getAttribute('aria-label')!==text){
   note.setAttribute('data-tone',delta>0?'good':delta<0?'bad':'neutral');
-  note.textContent=value;
+  if(delta){
+   const lead=document.createElement('span');
+   lead.className='fact-prefix';
+   lead.textContent=prefix;
+   note.replaceChildren(lead,duration);
+  }else note.replaceChildren();
   note.setAttribute('data-caption',caption);
   note.setAttribute('aria-label',text);
   note.title=text;
