@@ -22,7 +22,7 @@ The gateway limits MQTT readings to 240 seconds and official API readings to 150
 
 ## Comparing outage durations
 
-«Збіг із графіком» compares the states of the Plan and Fact bars for each elapsed quarter of an hour. Sampling minute 7 of each 15-minute interval is equivalent to rounding both switching times and the current cursor to the nearest quarter. The percentage is neutral. An outage that starts and ends one quarter late changes two slots, even when its duration is unchanged.
+«Збіг із графіком» compares the states of the Plan and Fact bars for each elapsed quarter of an hour. Sampling minute 7 of each 15-minute interval is equivalent to rounding both switching times and the current cursor to the nearest quarter. The percentage turns red below 90% only when the displayed difference also shows less light than planned. An outage that starts and ends one quarter late changes two slots, even when its duration is unchanged.
 
 The signed difference is scheduled outage time minus displayed outage time. Green means more time with power and red means less. Equal totals have no extra label. For a single differing quarter, the 10-minute noise threshold still applies. Multiple shifted edges can cancel in minute-level data, so the visible quarters determine the result. At 21:25 on December 17 the example with three differing quarters gives 97% agreement and 15 minutes more with power.
 

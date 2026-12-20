@@ -34,12 +34,12 @@ function fixture(storage=new Map()) {
       return id;
     },
     clearTimeout(id){timers.delete(id);},
-    async fetch(url) {
+    async fetch(url,options) {
       if (url === './ecoflow-live-config.json') return {
         ok: true, async json() { return config; }
       };
       snapshotCalls.push(url);
-      if (snapshotResponder) return snapshotResponder(url);
+      if (snapshotResponder) return snapshotResponder(url,options);
       return { ok: true, async json() {
         return { version: 1, emittedAt: new Date(time).toISOString(), devices: {} };
       } };
@@ -739,4 +739,44 @@ test('charge-only RIVER 2 packets never supply watts or runtime', async()=>{
  const row=f.api.reading(key);
  assert.equal(row.socPercent,50);
  for(const field of ['inputW','outputW','runtimeMinutes'])assert.equal(row[field],null);
+});
+
+test('two minutes of polling revalidate only the backup and never renew stale readings',async()=>{
+ const url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ for(const complete of [true,false]){
+  const f=fixture(),start=f.now(),tags=[];
+  f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+  const keys=complete?['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2']:['dacha:dp3'];
+  let bodies=0;
+  f.setSnapshotResponder(async (u,options)=>{
+   const tag=options.headers?.['If-None-Match'];
+   if(u===url){
+    tags.push(['primary',tag]);
+    return {ok:true,json:async()=>({version:1,mode:'worker-poll',emittedAt:new Date(f.now()).toISOString(),
+     devices:Object.fromEntries(keys.map(k=>[k,{socPercent:60,inputW:0,outputW:10}])),
+     availability:Object.fromEntries(keys.map(k=>[k,'readable']))})};
+   }
+   tags.push(['backup',tag]);
+   if(tag)return {status:304,ok:false};
+   return {ok:true,headers:{get:()=>'"sample"'},json:async()=>{
+    bodies++;
+    return {version:1,mode:'scheduled',emittedAt:new Date(f.now()).toISOString(),devices:{'dacha:d2':{socPercent:50}}};
+   }};
+  });
+  await f.api.start();
+  for(let i=1;i<6;i++)await f.poll();
+  assert.ok(f.now()-start<120000&&f.now()-start+20000>120000);
+  assert.deepEqual(tags.filter(([type])=>type==='primary'),Array(6).fill(['primary',undefined]));
+  assert.deepEqual(tags.filter(([type])=>type==='backup'),complete?[]:[['backup',undefined],...Array(5).fill(['backup','"sample"'])]);
+  assert.equal(bodies,complete?0:1);
+  if(!complete){
+   assert.equal(f.api.statusFor('dacha:d2'),'published');
+   f.advance(26*60000);
+   await f.poll();
+   assert.equal(f.api.statusFor('dacha:d2'),'stale');
+   await f.poll();
+   assert.equal(bodies,2);
+   assert.equal(f.api.statusFor('dacha:d2'),'published');
+  }
+ }
 });

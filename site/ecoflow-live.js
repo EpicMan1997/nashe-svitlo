@@ -21,6 +21,8 @@
   let mqttEnabled=false, nextCollectionMs=null, nextCollectionEstimated=false, mqttCollectionMs=null, collectionChangedMs=null;
   const WORKER_URL = 'https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
   let fallbackUrl = null;
+  // Keep the validator and its exact response together, only in this page.
+  let fallbackCache = null;
   let workerReadings = new Map(), fallbackReadings = new Map(), serverHistory=null, actualHistory=null,actualSignature='';
   const POWER_OCEAN_CACHE_KEY='nashe-svitlo-powerocean-history-v1';
   let powerOceanHistory=null, powerOceanHistoryLoaded=false, disputedSocMs=-1;
@@ -403,7 +405,7 @@
   }
   // Bound both fetching and parsing, including browsers without AbortSignal.timeout.
   // A slow upstream must not hold the entire polling loop open indefinitely.
-  async function boundedJson(url,timeoutMs){
+  async function boundedJson(url,timeoutMs,backup=false){
     const controller=typeof AbortController==='function'?new AbortController():null;
     let timer;
     try{
@@ -411,9 +413,13 @@
         (async()=>{
           const options={cache:'no-store',credentials:'omit'};
           if(controller)options.signal=controller.signal;
+          const cached=backup&&fallbackCache;
+          if(cached)options.headers={'If-None-Match':cached.tag};
           const response=await fetch(url,options);
+          if(response.status===304&&cached)return cached;
           if(!response.ok)throw new Error('HTTP '+response.status);
-          return await response.json();
+          const frame=await response.json();
+          return backup?{tag:response.headers?.get?.('ETag'),frame}:frame;
         })(),
         new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(new Error('snapshot-timeout'));},timeoutMs);})
       ]);
@@ -433,8 +439,10 @@
     }
     if(!primaryOk||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
       try{
-        fallbackOk=acceptWorkerFrame(await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000),'fallback');
-      }catch(_){}
+        const backup=await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000,true);
+        fallbackOk=acceptWorkerFrame(backup.frame,'fallback');
+        fallbackCache=fallbackOk&&backup.tag?backup:null;
+      }catch(_){fallbackCache=null;}
     }
     refreshStatus();
     return primaryOk||fallbackOk;
