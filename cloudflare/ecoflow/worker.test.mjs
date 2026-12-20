@@ -1365,3 +1365,39 @@ test('PowerOcean unavailable history and unmatched observations are not frozen p
   assert.equal(inferSupply(key,po),null);
  }
 });
+
+test('DP3 independent MQTT power can confirm a run without altering the fallback card',async t=>{
+ let now=Date.parse('2026-12-20T12:00:00Z');
+ t.mock.method(Date,'now',()=>now);
+ const key='dacha:dp3',map=new Map();
+ const gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{});
+ const fallback={source:'official-api',socPercent:80,inputW:0,outputW:0};
+ async function sample(fields={},age=0){
+  const data={updatedAt:new Date(now-age).toISOString(),inputW:0,outputW:50,...fields};
+  const frame={devices:{[key]:{...fallback}}};
+  await gate.observeActual({frame,privateFrame:{devices:{[key]:data}}});
+  assert.deepEqual(frame.devices[key],fallback);
+  return (await gate.history()).locations.dacha;
+ }
+ for(const bad of [{outputW:null},{inputW:NaN},{estimated:true},{retained:true},{socOnly:true},
+                   {source:'official-api'},{outputW:0},{outputW:21000},{socPercent:-1}]){
+  assert.equal(await sample(bad),undefined);
+ }
+ for(const age of [-1,240001])assert.equal(await sample({},age),undefined);
+ assert.equal((await sample()).confirmed,false);
+ for(let i=0;i<5;i++){
+  now+=60000;
+  const loc=await sample();
+  assert.equal(loc.confirmed,i===4);
+  assert.equal(loc.mode,'2');
+ }
+ assert.equal((await gate.history()).locations.dacha.days['2026-12-20'].slice(720,725),'22222');
+ now+=60000;
+ assert.equal((await sample({outputW:49})).mode,null);
+ assert.equal(inferSupply(key,{inputW:4,outputW:20}),null);
+ now+=60000;
+ const charging=await sample({inputW:100,outputW:0});
+ assert.equal(charging.mode,'1');
+ assert.equal(charging.confirmed,false);
+ assert.equal(charging.days['2026-12-20'].slice(725,727),'00');
+});
