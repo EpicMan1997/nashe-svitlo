@@ -13,6 +13,32 @@ def day(iso, outages, sources=('Карта світла', 'Alerts Energy'), stat
 
 
 class SeasonTests(unittest.TestCase):
+    def test_confirmations_and_source_switches_do_not_duplicate_a_return(self):
+        from datetime import datetime, timedelta
+        from schedule_decisions import change, make_log_event
+
+        target = date(2026, 12, 19)
+        iso = str(target)
+        start = datetime.fromisoformat("2026-12-18T23:40+02:00")
+        original = day(iso, [["08:00", "10:00"]])
+        other_sources = day(iso, original["outages"], sources=("GPV", "Powercut"))
+        revised = day(iso, [["08:00", "11:00"]])
+        previous, logs = {}, []
+        for n, plan in enumerate((original, original, other_sources, revised, revised, original, other_sources)):
+            message = change(previous, plan)
+            if message:
+                logs.append(make_log_event(start + timedelta(minutes=5*n), target, previous, plan, message))
+            previous = plan
+        self.assertEqual([event["kind"] for event in logs], ["published", "changed", "changed"])
+        self.assertEqual(logs[-1]["before"], revised["outages"])
+        self.assertEqual(logs[-1]["after"], original["outages"])
+        archive = {"seasons": {}}
+        today = target + timedelta(days=1)
+        for _ in range(2):
+            archive_completed(archive, {"days": {iso: original}, "logs": logs}, today)
+        history = season_payload(archive, today)["history"]["dacha"][iso]
+        self.assertEqual(sorted(item["at"] for item in history["changes"]), [e["at"] for e in logs[1:]])
+
     def test_season_bounds(self):
         self.assertEqual(season_for(date(2026, 10, 28))[0], '2026/27')
         self.assertEqual(season_for(date(2027, 2, 15))[0], '2026/27')
