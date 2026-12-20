@@ -5,6 +5,19 @@ from itertools import groupby
 from zoneinfo import ZoneInfo
 
 
+def dp3_contact_gaps(actual):
+    """Log only bounded counts. Rolling windows overlap and must not be summed."""
+    counts = actual.get("dp3ContactGaps24h")
+    keys = {"partial", "classified", "idle", "low_load", "other", "mixed", "untagged"}
+    if (not isinstance(counts, dict) or counts.keys() != keys
+            or any(type(v) is not int or not 0 <= v <= 1440 for v in counts.values())):
+        return None
+    total = sum(counts.values())
+    if total > 1440 or 0 < total < 10:
+        return None
+    return {**counts, "minutes": total, "tagged_minutes": total - counts["untagged"]}
+
+
 def weekly_quality(actual, today):
     """Seven completed Kyiv dates from the gateway, independent of the plan and Git."""
     targets = {"dacha": 99, "home": 95, "solovky": 90}

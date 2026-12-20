@@ -81,9 +81,9 @@ def powerocean_mode(row, now):
         return "known"
     if row.get("supplyMode") != "0":
         return "unclassified"
-    # The worker also sets this reason when raw history cannot be read.
-    if row.get("poEvidenceReason") == "power-stuck":
-        return "power-stuck"
+    reason = row.get("poEvidenceReason")
+    if reason in ("power-stuck", "history-unavailable", "no-matching-sample"):
+        return reason
     return "other-unknown"
 
 
@@ -191,11 +191,11 @@ def cycle_diagnostics(paths):
         clocks[cycle["river_clocks"]] += 1
         mode = cycle["po_mode"]
         modes[mode] += 1
-        if mode in ("power-stuck", "other-unknown"):
+        if mode in ("power-stuck", "history-unavailable", "no-matching-sample", "other-unknown"):
             unknown_soc[mode + "/" + cycle["po_soc"][1]] += 1
         river[cycle["river_age_path"]] += 1
         delivery[cycle["river_delivery"]] += 1
-    unknown = modes["power-stuck"] + modes["other-unknown"]
+    unknown = sum(unknown_soc.values())
     return {"cycles": len(paths), "po_modes": dict(modes), "po_unknown": unknown,
             "po_stuck_pct_of_unknown": round(100 * modes["power-stuck"] / unknown, 2) if unknown else None,
             "po_unknown_by_soc": dict(unknown_soc), "river_pair_age": dict(river),

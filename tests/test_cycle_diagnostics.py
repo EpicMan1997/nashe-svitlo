@@ -123,3 +123,26 @@ class CycleDiagnosticsTests(unittest.TestCase):
         self.packet.update(missing=[], cachedUpdatedAt=self.ago(181))
         self.assertEqual(self.report()[0]["river_delivery"],
                          {"present/available/both/within-ttl/newer-gateway": 1})
+
+    def test_history_failure_and_missing_match_are_not_power_stuck(self):
+        paths = {}
+        for n, reason in enumerate(("power-stuck", "history-unavailable", "no-matching-sample", "sensitive")):
+            self.po["poEvidenceReason"] = reason
+            self.frame["mqttCollectionAt"] = self.ago(n)
+            record_paths(paths, self.frame, {}, self.now)
+        summary = cycle_diagnostics(paths)
+        self.assertEqual(summary["po_unknown"], 4)
+        self.assertEqual(summary["po_stuck_pct_of_unknown"], 25)
+        self.assertEqual(summary["po_unknown_by_soc"], {
+            "power-stuck/missing": 1, "history-unavailable/missing": 1,
+            "no-matching-sample/missing": 1, "other-unknown/missing": 1})
+        self.assertNotIn("sensitive", str(summary))
+
+    def test_gap_report_rejects_unknown_labels_and_impossible_totals(self):
+        from history_quality import dp3_contact_gaps
+        counts = dict(classified=1, idle=2, partial=0, mixed=0, other=0, untagged=3, low_load=4)
+        self.assertEqual(dp3_contact_gaps({"dp3ContactGaps24h": counts}),
+                         dict(counts, minutes=10, tagged_minutes=7))
+        for invalid in (None, {}, dict(counts, low_load=3), dict(counts, idle=True),
+                        dict(counts, partial=1440), dict(counts, raw=1), dict(counts, idle=-1)):
+            self.assertIsNone(dp3_contact_gaps({"dp3ContactGaps24h": invalid}))

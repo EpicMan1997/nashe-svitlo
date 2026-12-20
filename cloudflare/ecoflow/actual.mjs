@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=32;
+export const SUPPLY_INFERENCE_VERSION=33;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -98,6 +98,51 @@ function prune(days,now){
  return Object.fromEntries(Object.entries(days??{}).filter(([k])=>k>=first));
 }
 function reset(p,now){return {...p,lastAt:Math.max(p?.lastAt??0,now),mode:null,runStart:null,confirmed:false,coverageAt:null};}
+// Keep only a bounded categorical trace in the existing private history write.
+// Multiple different decisions in a minute must not overwrite each other.
+function dp3Trace(previous,raw,mode,at,now){
+ const key=dateKey(at),index=Math.floor(at/MIN)%1440;
+ const trace={};
+ for(const day of [dateKey(now-DAY),dateKey(now)]){
+  const bins=previous?.[day];
+  if(typeof bins==='string'&&bins.length===1440)trace[day]=bins;
+ }
+ const i=raw.inputW,o=raw.outputW;
+ let code='O';
+ if(raw.socOnly===true||!finite(i)||!finite(o)||i<0||o<0||i>20000||o>20000)code='P';
+ else if(mode!==null)code='C';
+ else if(i===0&&o===0)code='I';
+ else if(i<=10&&o-i>2&&o-i<50)code='L';
+ const bins=trace[key]??zero;
+ if(bins[index]!=='0'&&bins[index]!==code)code='M';
+ trace[key]=bins.slice(0,index)+code+bins.slice(index+1);
+ return trace;
+}
+
+// Re-evaluate against the projected history: a confirmed run can fill earlier
+// minutes, and generator corrections must remove them from the diagnostic.
+function dp3ContactGaps(trace,loc,now){
+ const labels={P:'partial',C:'classified',I:'idle',L:'low_load',O:'other',M:'mixed'};
+ const counts={partial:0,classified:0,idle:0,low_load:0,other:0,mixed:0,untagged:0};
+ const end=Math.floor(now/MIN);
+ const midnight=Math.floor(now/DAY)*1440,today=dateKey(now),yesterday=dateKey(now-DAY);
+ const pending=[];
+ for(let m=end-1440;m<end;m++){
+  const key=m<midnight?yesterday:today;
+  const index=m%1440;
+  if(loc.coverage?.[key]?.[index]!=='1'||loc.days[key]?.[index]!=='0'){
+   pending.length=0;
+   continue;
+  }
+  const label=labels[trace?.[key]?.[index]]??'untagged';
+  if(pending.length<10){
+   pending.push(label);
+   if(pending.length===10)for(const name of pending)counts[name]++;
+  }else counts[label]++;
+ }
+ return counts;
+}
+
 export function observeSupply(p,raw,key,now,excluded=false){
  p=p??{};
  const at=Date.parse(raw?.updatedAt??'');
@@ -128,7 +173,9 @@ export function observeSupply(p,raw,key,now,excluded=false){
   if(valid&&finite(p.coverageAt)&&at>p.coverageAt&&at-p.coverageAt<=GAP){
    coverage=fill(coverage,Math.floor(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
   }
-  return {...p,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null,
+  const trace=key==='dacha:dp3'&&valid&&raw.source==='private-mqtt'&&!raw.retained
+   ?{dp3Trace:dp3Trace(p.dp3Trace,raw,mode,at,now)}:{};
+  return {...p,...trace,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null,
    ...(key==='solovky:d2'?{solovkyFlowVersion:2}:{})};
  }
  return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:{})};
@@ -548,7 +595,9 @@ export function publicActual(prior,now,days=3){
  if(days>3&&p.locations.home?.withdrawn){
   locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));
  }
- return {version:1,generatorSince:p.generatorSince??null,locations};
+ const result={version:1,generatorSince:p.generatorSince??null,locations};
+ if(days>3)result.dp3ContactGaps24h=dp3ContactGaps(p.locations.dacha?.dp3Trace,locations.dacha,now);
+ return result;
 }
 export function authorizedActual(token,header){
  if(typeof token!=='string'||! /^[a-f0-9]{64}$/i.test(token)||typeof header!=='string'||!/^Bearer [a-f0-9]{64}$/i.test(header))return false;

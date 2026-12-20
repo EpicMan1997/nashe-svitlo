@@ -1300,3 +1300,68 @@ test('PowerOcean contact reaches the public history after storage restart withou
  assert.equal(Object.values(home.coverage).join('').split('1').length-1,2);
  assert.ok(!Object.values(home.days).join('').match(/[12]/));
 });
+
+test('DP3 gap counts cross UTC midnight, keep only categories and ignore duplicate clocks',()=>{
+ const start=Date.parse('2026-12-19T23:55:00Z'),key='dacha:dp3';
+ let p={days:{'2026-12-19':'0'.repeat(1440),'2026-12-20':'0'.repeat(1440)}};
+ const add=(minute,patch={})=>{
+  const at=start+minute*60000;
+  p=observeSupply(p,{source:'private-mqtt',socPercent:81.234,inputW:0,outputW:18,
+   updatedAt:new Date(at).toISOString(),...patch},key,at);
+ };
+ const view=(minute,days=9)=>publicActual({locations:{dacha:p}},start+minute*60000,days);
+ add(0);
+ add(0,{outputW:1000});
+ add(1,{outputW:0});
+ add(2,{inputW:null});
+ add(3,{outputW:1000});
+ add(3.5,{outputW:0});
+ add(4,{inputW:40,outputW:200});
+ add(6);
+ add(8);
+ add(9,{outputW:1000});
+ assert.equal(Object.values(view(9).dp3ContactGaps24h).reduce((a,b)=>a+b),0);
+ add(10);
+ const frame=view(10);
+ assert.deepEqual(frame.dp3ContactGaps24h,{low_load:3,idle:1,partial:1,mixed:1,other:1,classified:1,untagged:2});
+ assert.equal(view(10,3).dp3ContactGaps24h,undefined);
+ assert.equal(JSON.stringify(frame).includes('dp3Trace'),false);
+ assert.equal(JSON.stringify(p).includes('81.234'),false);
+ assert.equal(JSON.stringify(frame.locations),JSON.stringify(view(10,3).locations));
+ assert.equal(Object.values(view(1451).dp3ContactGaps24h).reduce((a,b)=>a+b),0);
+ add(2890);
+ assert.equal(Object.keys(p.dp3Trace).length,1);
+});
+
+test('confirmed runs and retroactive generator exclusions remove provisional DP3 gaps',()=>{
+ const t=Date.parse('2026-12-20T01:00:00Z'),day='2026-12-20';
+ let state={locations:{dacha:{days:{[day]:'0'.repeat(1440)}}}};
+ const read=m=>publicActual(state,t+m*60000,9).dp3ContactGaps24h;
+ for(let m=0;m<=12;m++){
+  const now=t+m*60000;
+  state=updateActual(state,{'dacha:dp3':{updatedAt:new Date(now).toISOString(),
+   source:'private-mqtt',inputW:0,outputW:m<7?20:400,socPercent:83}},now);
+  if(m===10){
+   assert.equal(read(m).classified,3);
+   const masked=generatorAction(state,{action:'exclude',from:new Date(t+3*60000).toISOString(),
+    to:new Date(t+6*60000).toISOString()},now);
+   assert.equal(publicActual(masked,now,9).dp3ContactGaps24h.low_load,0);
+  }
+ }
+ assert.equal(read(12).classified,0);
+ assert.equal(read(12).low_load,0);
+ assert.equal(state.locations.dacha.days[day].slice(60,72),'000000022222');
+});
+
+test('PowerOcean unavailable history and unmatched observations are not frozen power',async()=>{
+ const now=Date.now(),key='home:po';
+ for(const failed of [false,true]){
+  const storage={async get(k){if(failed&&k.startsWith('po-raw-'))throw Error('read');},async put(){}};
+  const gate=new TelemetryGate({storage},{});
+  const po={source:'private-mqtt',updatedAt:new Date(now).toISOString(),socPercent:42};
+  await gate.observeActual({frame:{devices:{[key]:po}},privateFrame:{devices:{[key]:po}}});
+  assert.equal(po.poEvidenceReason,failed?'history-unavailable':'no-matching-sample');
+  assert.equal(po.operation,'unknown');
+  assert.equal(inferSupply(key,po),null);
+ }
+});
