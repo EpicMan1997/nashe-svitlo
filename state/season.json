@@ -426,6 +426,30 @@
         ],
         "status": "normal",
         "total_minutes": 210
+      },
+      "2026-12-20": {
+        "longest_interval": [
+          "16:30",
+          "19:30"
+        ],
+        "longest_minutes": 180,
+        "outages": [
+          [
+            "07:00",
+            "08:30"
+          ],
+          [
+            "16:30",
+            "19:30"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Карта світла",
+          "Київщина.info"
+        ],
+        "status": "normal",
+        "total_minutes": 270
       }
     },
     "home": {
@@ -852,6 +876,34 @@
         ],
         "status": "normal",
         "total_minutes": 690
+      },
+      "2026-12-20": {
+        "longest_interval": [
+          "10:00",
+          "15:00"
+        ],
+        "longest_minutes": 300,
+        "outages": [
+          [
+            "00:00",
+            "03:30"
+          ],
+          [
+            "10:00",
+            "15:00"
+          ],
+          [
+            "20:30",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 720
       }
     },
     "naumenky": {
@@ -1278,6 +1330,30 @@
         ],
         "status": "normal",
         "total_minutes": 870
+      },
+      "2026-12-20": {
+        "longest_interval": [
+          "15:00",
+          "20:30"
+        ],
+        "longest_minutes": 330,
+        "outages": [
+          [
+            "06:30",
+            "10:00"
+          ],
+          [
+            "15:00",
+            "20:30"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 540
       }
     },
     "solovky": {
@@ -1704,6 +1780,34 @@
         ],
         "status": "normal",
         "total_minutes": 690
+      },
+      "2026-12-20": {
+        "longest_interval": [
+          "10:00",
+          "15:00"
+        ],
+        "longest_minutes": 300,
+        "outages": [
+          [
+            "00:00",
+            "03:30"
+          ],
+          [
+            "10:00",
+            "15:00"
+          ],
+          [
+            "20:30",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Powercut",
+          "Карта світла"
+        ],
+        "status": "normal",
+        "total_minutes": 720
       }
     }
   },
@@ -2121,6 +2225,10 @@
               "[\"2026-12-20T09:21+02:00\", [[\"07:00\", \"08:30\"], [\"16:30\", \"20:00\"]], [[\"07:00\", \"08:30\"], [\"16:30\", \"19:30\"]], \"Змінено графік: 07:00–08:30, 16:30–20:00 → 07:00–08:30, 16:30–19:30\"]"
             ],
             "observed": true
+          },
+          "2026-12-21": {
+            "events": [],
+            "observed": true
           }
         },
         "home": {
@@ -2389,6 +2497,10 @@
             "observed": true
           },
           "2026-12-20": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-21": {
             "events": [],
             "observed": true
           }
@@ -2673,6 +2785,10 @@
           "2026-12-20": {
             "events": [],
             "observed": true
+          },
+          "2026-12-21": {
+            "events": [],
+            "observed": true
           }
         },
         "solovky": {
@@ -2941,6 +3057,10 @@
             "observed": true
           },
           "2026-12-20": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-21": {
             "events": [],
             "observed": true
           }
@@ -4329,6 +4449,24 @@
               ]
             ],
             "total_minutes": 210
+          },
+          "2026-12-20": {
+            "longest_interval": [
+              "16:30",
+              "19:30"
+            ],
+            "longest_minutes": 180,
+            "outages": [
+              [
+                "07:00",
+                "08:30"
+              ],
+              [
+                "16:30",
+                "19:30"
+              ]
+            ],
+            "total_minutes": 270
           }
         },
         "home": {
@@ -5372,6 +5510,28 @@
               ]
             ],
             "total_minutes": 690
+          },
+          "2026-12-20": {
+            "longest_interval": [
+              "10:00",
+              "15:00"
+            ],
+            "longest_minutes": 300,
+            "outages": [
+              [
+                "00:00",
+                "03:30"
+              ],
+              [
+                "10:00",
+                "15:00"
+              ],
+              [
+                "20:30",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 720
           }
         },
         "naumenky": {
@@ -6427,6 +6587,24 @@
               ]
             ],
             "total_minutes": 870
+          },
+          "2026-12-20": {
+            "longest_interval": [
+              "15:00",
+              "20:30"
+            ],
+            "longest_minutes": 330,
+            "outages": [
+              [
+                "06:30",
+                "10:00"
+              ],
+              [
+                "15:00",
+                "20:30"
+              ]
+            ],
+            "total_minutes": 540
           }
         },
         "solovky": {
@@ -7484,6 +7662,28 @@
               ]
             ],
             "total_minutes": 690
+          },
+          "2026-12-20": {
+            "longest_interval": [
+              "10:00",
+              "15:00"
+            ],
+            "longest_minutes": 300,
+            "outages": [
+              [
+                "00:00",
+                "03:30"
+              ],
+              [
+                "10:00",
+                "15:00"
+              ],
+              [
+                "20:30",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 720
           }
         }
       },
