@@ -9,7 +9,8 @@ Try the [interactive case study](https://epicman1997.github.io/nashe-svitlo/case
 | [Architecture](ARCHITECTURE.md) | Components, data flow, reliability and release boundaries |
 | [Mobile performance](PERFORMANCE.md) | Reproducible cold and repeat startup measurements |
 | [Changelog](../CHANGELOG.md) | User-facing releases and version history |
-| [Priorities and progress](PROGRESS.md) | Current direction and remaining audit items |
+| [Reliability priorities](RELIABILITY.md) | Current work, closure evidence and outstanding checks |
+| [Engineering history](PROGRESS.md) | Previous audits and release notes |
 | [Recovery](RESTORE.md) | Backup verification and restore procedure |
 | [Contributing](../CONTRIBUTING.md) | Local development and quality gates |
 | [Release instructions](../AGENTS.md) | Required verification before reporting completion |

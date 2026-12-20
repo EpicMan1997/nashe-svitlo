@@ -4,7 +4,7 @@
 
 # Nashe Svitlo · Наше Світло
 
-A personal, AI-assisted project built to answer a practical question during outages in Ukraine. When does the schedule disagree with the evidence from a backup power station?
+A Ukrainian outage tracker that compares published schedules with observations from backup power stations. Built as a personal, AI-assisted project.
 
 [![Production deployment](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/refresh.yml)
 [![Quality checks](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/security-check.yml)
@@ -22,7 +22,7 @@ A personal, AI-assisted project built to answer a practical question during outa
   <img src="docs/screenshots/history.png" width="310" alt="Historical comparison with outage totals, missing observations and agreement">
 </p>
 
-The [interactive example](https://epicman1997.github.io/nashe-svitlo/case-study/) lets you simulate a 33-minute gap or total signal loss. It runs entirely in the browser with synthetic data.
+**Try the [interactive case study](https://epicman1997.github.io/nashe-svitlo/case-study/).** Remove 33 minutes of observations. The app compares 1,407 observed minutes with the plan. Remove the entire signal and agreement becomes unavailable. The [three scenarios](tests/case-study.test.cjs) use synthetic data and run without station access.
 
 Both screenshots use [synthetic data](scripts/portfolio.py). The dashboard compares the same quarter-hour intervals shown on the timeline. The percentage measures how often power was available or unavailable as scheduled. The second figure shows how much more or less time people had power. A shifted outage can reduce agreement even when its duration stays the same. Grey intervals lack measurements and are excluded from the percentage.
 
@@ -30,6 +30,9 @@ Both screenshots use [synthetic data](scripts/portfolio.py). The dashboard compa
 
 | Challenge | Implementation | Evidence |
 | --- | --- | --- |
+| First visit with an empty cache | Fetch the schedule while the page loads | [331 ms to visible status](https://github.com/EpicMan1997/nashe-svitlo/actions/runs/50622138283/job/156201988729) in a three-run Chromium test with [simulated latency](docs/PERFORMANCE.md) on 1.4.11 |
+| Growing history | Load history on demand and revalidate unchanged data | [Zero history requests on the default view](docs/PERFORMANCE.md#dashboard-requests-in-1412) · [Cache tests](tests/season-cache.test.cjs) |
+| Concurrent archive updates | Preserve independent writes and isolate conflicts for recovery | [Conflict and restore checks](docs/RELIABILITY.md) |
 | Slow repeat visits on mobile | Use the installed shell when HTML stalls and request fresh schedule data | [Mobile benchmark](docs/PERFORMANCE.md#visible-status-in-140) · visible status in 474 ms vs 1,595 ms with a delayed document in local Chromium |
 | Station data arrives late | Show the schedule after a bounded wait and reveal the battery once its reading arrives | [Browser checks](scripts/portfolio.py) cover initial load, reload, a held response and reduced motion |
 | Conflicting schedules | Reconcile provider reports by date and supply group | [Decision rules](scripts/schedule_decisions.py) · [Regression tests](tests/test_refresh.py) |
@@ -47,7 +50,7 @@ A user sees a charge percentage but no power reading. How can you tell whether t
 
 Nashe Svitlo is a Ukrainian-language progressive web application built to make electricity outage schedules and backup power information easier to understand. It combines independent schedule sources with EcoFlow telemetry, compares planned and observed supply, and keeps a daily and seasonal history.
 
-The project addresses a real reliability problem: outage schedules can change without notice, external data sources can disagree, and backup power telemetry is not a direct measurement of grid voltage. The application distinguishes these cases rather than presenting a schedule as a guaranteed supply state.
+Schedules can change without notice and providers can disagree. Battery telemetry offers an independent estimate of supply. A direct voltage measurement would require a separate sensor.
 
 ### Features
 
@@ -132,11 +135,13 @@ See the [documentation index](docs/README.md) for operations, recovery and integ
 
 ## Reliability and limitations
 
-[Project progress](docs/PROGRESS.md) · [Restore a daily backup](docs/RESTORE.md) into an isolated directory and compare all three data sets with the source commit.
+[Current reliability priorities](docs/RELIABILITY.md) · [Historical engineering notes](docs/PROGRESS.md) · [Backup recovery](docs/RESTORE.md)
+
+The public repository includes the gateway, its tests and the [collector verification procedure](cloudflare/COLLECTOR.md). The private collector runs in Cloudflare. A local checkout can reproduce the test cases without production credentials. The repository does not include an open-source license.
 
 The [independent monitor](.github/workflows/live-status.yml) runs twice an hour. It checks the site, schedule, gateway, collector timestamp and individual measurements. A stopped collector, a complete loss of fresh readings or loss of both DELTA Pro 3 signals fails the job after a retry. Its charge and watt pair are checked independently, even when other devices respond. Missing PowerOcean charge or RIVER 2 power produces a separate warning while other stations remain available. Alert delivery depends on GitHub Actions notification settings.
 
-- The application provides information, not an official electricity supply guarantee.
+- Provider schedules can change at short notice.
 - Observed supply is inferred from telemetry. Missing measurements may be displayed as clearly documented estimates; raw observations and confirmed statistics remain separate.
 - Matching outage groups do not prove that two addresses have identical actual outages.
 - Schedule and telemetry freshness depend on external providers and scheduled jobs. No hard real-time SLA is promised.
