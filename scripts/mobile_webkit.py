@@ -137,14 +137,21 @@ def check_case_study(browser, url):
         page.on("pageerror", lambda error: errors.append(type(error).__name__))
         page.on("request", lambda req: requests.append(req.resource_type))
         page.goto(url + "case-study/")
+        assert "22:00" in page.locator("#verdict").inner_text()
+        assert "14h" in page.locator("#impact").inner_text()
+        page.locator(".demo summary").tap()
         for width in (320, 390, 1024):
+            page.locator('input[value="complete"]').tap()
+            for timing, hour in (("late", "22:00"), ("scheduled", "20:00"), ("early", "19:45")):
+                page.locator(f'input[value="{timing}"]').tap()
+                assert hour in page.locator("#verdict").inner_text()
             check_layout(page, width, 800)
             for mode, agreement in (("offline", "N/A"), ("complete", "96.8%"), ("gap", "96.7%")):
                 page.locator(f'input[value="{mode}"]').tap(timeout=4000)
                 assert page.locator("#agreement").inner_text() == agreement
                 assert page.locator("#actual i").first.bounding_box()["width"] > 0
         assert not errors and not set(requests).intersection({"fetch", "xhr", "websocket"})
-        print("PASS case study across three widths and three coverage states")
+        print("PASS demo across three widths, outage timings and coverage states")
     finally:
         context.close()
 

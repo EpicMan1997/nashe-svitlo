@@ -11,13 +11,15 @@ A mobile outage tracker for Ukraine. Compare the published schedule with what ba
 [![Live availability and freshness](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml/badge.svg?branch=main)](https://github.com/EpicMan1997/nashe-svitlo/actions/workflows/live-status.yml)
 [![Release](https://img.shields.io/github/v/release/EpicMan1997/nashe-svitlo)](https://github.com/EpicMan1997/nashe-svitlo/releases)
 
-[**Interactive case study**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application in English](https://epicman1997.github.io/nashe-svitlo/?lang=en) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
+[**Compare plan vs. actual**](https://epicman1997.github.io/nashe-svitlo/case-study/) · [Live application in English](https://epicman1997.github.io/nashe-svitlo/?lang=en) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Changelog](CHANGELOG.md) · [Developer guide](CONTRIBUTING.md)
 
 </div>
 
-## Try a missing-data incident
+## The schedule says 20:00. When did power actually return?
 
-Open the [interactive demo](https://epicman1997.github.io/nashe-svitlo/case-study/) and switch from **Full day** to **33 min gap**. The comparison now covers 1,407 minutes. Select **No signal** and the score disappears. The [demo tests](tests/case-study.test.cjs) reproduce all three cases with synthetic data.
+[Try the interactive demo](https://epicman1997.github.io/nashe-svitlo/case-study/). In this sample day, the evening outage lasts until 22:00. That leaves the household with **14 hours of power instead of 16**. Switch to **On time** or **Early** to compare the same schedule with different readings.
+
+Then select **No signal**. The app keeps the plan visible and leaves the actual result unknown. [See how the comparison is tested](tests/case-study.test.cjs).
 
 <p align="center">
   <img src="docs/screenshots/schedule.png" width="310" alt="Daily schedule compared with EcoFlow observations and current battery state">

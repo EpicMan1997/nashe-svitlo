@@ -7,52 +7,69 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f6f6ef">
   <meta name="description" content="An interactive engineering case study on comparing outage schedules with battery telemetry, handling missing measurements and improving a mobile PWA.">
-  <title>Nashe Svitlo · Engineering case study</title>
+  <title>Nashe Svitlo · Power outage demo</title>
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="./story.css">
   <script defer src="./story.js"></script>
 </head>
 <body>
   <header class="wrap">
-    <a class="brand" href="../"><img src="../favicon.svg" width="34" height="34" alt="">Nashe Svitlo</a>
+    <a class="brand" href="../?lang=en"><img src="../favicon.svg" width="34" height="34" alt="">Nashe Svitlo</a>
     <nav aria-label="Project">
       <a href="https://github.com/EpicMan1997/nashe-svitlo">GitHub</a>
-      <a class="launch" href="../" hreflang="uk">Live app</a>
+      <a class="launch" href="../?lang=en" hreflang="en">Live app</a>
     </nav>
   </header>
   <main class="wrap">
     <section class="hero" aria-labelledby="question">
       <div class="intro">
-        <p class="eyebrow">Engineering case study &nbsp; / &nbsp; Ukraine</p>
-        <h1 id="question">When did the power <em>actually</em> go out?</h1>
-        <p>Families in Ukraine plan their day around outage schedules. Nashe Svitlo compares those plans with signals from backup batteries and shows where the evidence runs out.</p>
-        <a class="under" href="#implementation">Explore the implementation ↓</a>
+        <p class="eyebrow">Power outages in Ukraine</p>
+        <h1 id="question">The plan says 20:00. <em>Is the power back?</em></h1>
+        <p>In Ukraine, a scheduled outage can stretch into the evening. Nashe Svitlo compares the published schedule with readings from a household’s backup batteries to estimate when the grid actually came back.</p>
+        <a class="under" href="../?lang=en">Open the live dashboard ↗</a>
       </div>
       <div class="demo">
-        <div class="top"><h2>One day of power</h2><span class="flag">Synthetic data</span></div>
+        <div class="top"><h2>One day at home</h2><span class="flag">Synthetic data</span></div>
         <fieldset>
-          <legend>Change the available telemetry</legend>
+          <legend>When does power return in the evening?</legend>
           <div class="choices">
-            <label><input name="coverage" value="complete" type="radio"><span>Full day</span></label>
-            <label><input name="coverage" value="gap" type="radio" checked><span>33 min gap</span></label>
-            <label><input name="coverage" value="offline" type="radio"><span>No signal</span></label>
+            <label><input name="timing" value="late" type="radio" checked><span>Late</span></label>
+            <label><input name="timing" value="scheduled" type="radio"><span>On time</span></label>
+            <label><input name="timing" value="early" type="radio"><span>Early</span></label>
           </div>
         </fieldset>
+        <div class="result" aria-live="polite" aria-atomic="true">
+          <strong id="verdict"></strong>
+          <p id="impact"></p>
+        </div>
         <div class="plot" role="img" id="plot" aria-label="Scheduled and inferred supply over 24 hours">
           <div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
           <div class="strip"><span>Plan</span><div id="plan"></div></div>
-          <div class="strip"><span>Inferred</span><div id="actual"></div></div>
+          <div class="strip"><span>Actual*</span><div id="actual"></div></div>
         </div>
         <div class="key"><span>Power on</span><span>Outage</span><span>Unknown</span></div>
         <div aria-live="polite" aria-atomic="true">
           <dl>
-            <div><dt>Inferred outage</dt><dd id="duration"></dd></div>
+            <div><dt>Time off</dt><dd id="duration"></dd></div>
             <div><dt>Unknown</dt><dd id="missing"></dd></div>
-            <div><dt>Agreement</dt><dd id="agreement"></dd></div>
+            <div><dt>Match</dt><dd id="agreement"></dd></div>
           </dl>
-          <p id="explain"></p>
         </div>
-        <noscript>Enable JavaScript to compare three synthetic telemetry scenarios.</noscript>
+        <details>
+          <summary>What if the battery stops reporting?</summary>
+          <fieldset>
+            <legend>Available readings</legend>
+            <div class="choices">
+              <label><input name="coverage" value="complete" type="radio" checked><span>Full day</span></label>
+              <label><input name="coverage" value="gap" type="radio"><span>33 min gap</span></label>
+              <label><input name="coverage" value="offline" type="radio"><span>No signal</span></label>
+            </div>
+          </fieldset>
+          <p id="explain" aria-live="polite"></p>
+        </details>
+        <div class="note">* Estimated from battery readings. Match is the share of observed minutes that agree with the schedule.
+        </div>
+        <noscript>Enable JavaScript to compare sample power outages.</noscript>
       </div>
     </section>
     <section id="implementation" aria-labelledby="inside">

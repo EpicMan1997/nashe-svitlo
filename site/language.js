@@ -314,6 +314,22 @@
       "Фактичний час невідомий": "Actual timing unknown",
       "щонайменше до кінця завтра": "at least through tomorrow",
       "щонайменше до кінця дня": "at least through today",
+      "До кінця завтра": "Through tomorrow",
+      "До кінця дня": "Through today",
+      "Щонайменше до кінця дня": "At least through today",
+      "Щонайменше до кінця завтра": "At least through tomorrow",
+      "Очікуємо підтвердження дати графіка": "Waiting for confirmation of the schedule date",
+      "Графік ще не опубліковано": "Schedule not yet published",
+      "Суперечливі джерела": "Sources disagree",
+      "Немає підтверджених даних": "No confirmed data",
+      "міська черга потребує перевірки": "city group needs verification",
+      "Години щойно зчитано з одного джерела": "One source has just published times",
+      "очікуємо друге": "waiting for a second source",
+      "Джерела показують різні години": "Sources report different times",
+      "Потрібне підтвердження": "Confirmation required",
+      "Перші дані з одного джерела": "Initial report from a single source",
+      "Останній непідтверджений графік": "Last unconfirmed schedule",
+      "нових годин не отримано": "no new times available",
       "до кінця завтра": "through tomorrow",
       "до кінця дня": "through today",
       "Ще": "Remaining",
@@ -829,12 +845,14 @@
 
   function translate(text) {
     if (!/[а-яіїєґ]/i.test(text)) return text;
-    if (text === 'На ') return '';
+    if (text.startsWith('На ')) text = text.slice(3);
     // Match complete phrases before shorter fragments in formatted messages.
     phrases ??= new RegExp('(?<![а-яіїєґА-ЯІЇЄҐ])(' + Object.keys(english)
       .sort((a,b) => b.length - a.length).join('|') + ')(?![а-яіїєґА-ЯІЇЄҐ])', 'gu');
     return text.replace(phrases, word => english[word])
-      .replace(/(\d) (h|min)\b/g, '$1$2').replace(/ +, /g, ', ');
+      .replace(/(\d) (h|min)\b/g, '$1$2').replace(/ +, /g, ', ')
+      .replace('uptime, than scheduled', 'uptime than scheduled')
+      .replace('Share of intervals, when', 'Share of intervals when');
   }
 
   function render(node, attr, en) {
