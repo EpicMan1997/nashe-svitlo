@@ -135,7 +135,7 @@ test('unknown tomorrow does not invent intervals, city tabs remain switchable',a
   assert.match(r.node('display').innerHTML,/Очікуємо графік/);
   assert.doesNotMatch(r.node('display').innerHTML,/class="off"/);
   r.locations[3].onclick();
-  assert.equal(r.node('locationLabel').textContent,'Науменки');
+  assert.equal(r.node('locationLabel').textContent,'Науменко');
   assert.match(r.node('display').innerHTML,/Очікуємо графік/);
 });
 
@@ -808,7 +808,7 @@ test('Home Fact fills elapsed gaps green and rounds only observed outages',()=>{
  assert.equal(paint(brief,825).filter(r=>r.mode==='2').length,0);
 });
 
-test('Solovky Fact bridges only short matching gaps and uses fresh net discharge at the cursor',()=>{
+test('Solovko Fact bridges only short matching gaps and uses fresh net discharge at the cursor',()=>{
  const code=source.slice(source.indexOf('function homeFactRuns('),source.indexOf('function groupActualBoundaries('));
  const {prepare,paint}=vm.runInNewContext('function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}\n'+code+';({prepare:solovkyFactWall,paint:homeFactRuns})');
  const wall=Array(1440).fill('0');

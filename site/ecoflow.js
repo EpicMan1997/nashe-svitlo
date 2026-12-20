@@ -27,7 +27,7 @@
       ]
     },
     solovky: {
-      name: 'Соловки', space: 'Соловки',
+      name: 'Соловко', space: 'Соловко',
       devices: [
         { name: 'DELTA 2', capacityWh: 1024, pct: 54, inputW: 0, outputW: 125, type: 'station', id: 'd2', operation: 'discharging' },
         { name: 'Додаткова батарея DELTA 2', capacityWh: 1024, pct: 49, type: 'battery', parent: 'DELTA 2', parentId: 'd2', id: 'd2eb', operation: 'discharging' },
@@ -35,7 +35,7 @@
       ]
     },
     naumenky: {
-      name: 'Науменки', space: 'Науменки',
+      name: 'Науменко', space: 'Науменко',
       devices: [
         { name: 'DELTA 2', capacityWh: 1024, pct: 71, inputW: 93, outputW: 93, type: 'station', id: 'd2', operation: 'holding' }
       ]

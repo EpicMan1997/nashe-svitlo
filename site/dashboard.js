@@ -797,7 +797,7 @@ async function reload(){
  }
 }
 window.addEventListener('online',()=>{scheduleTag=null;reload();reloadEmergency()});
-function updateLocationHeader(){const names={dacha:'Дача',home:'Дім',solovky:'Соловки',naumenky:'Науменки'};$('locationLabel').textContent=names[locationId]||'Дача';document.querySelectorAll('[data-location]').forEach(b=>{b.classList.toggle('selected',b.dataset.location===locationId);const hint=b.querySelector('.location-group-hint');const group=data?.locations?.[b.dataset.location]?.group;if(hint){const f=tomorrowFingerprintFor(b.dataset.location);const unread=f&&remembered('dubechnya-tomorrow-seen-'+b.dataset.location+'-'+f.iso)!==f.hash;const alert=effectiveEmergency(b.dataset.location);hint.textContent=(group?'Група '+String(group).split('.')[0]:'')+(alert?.level==='active'?' · Екстрені відключення':alert?.level==='partial'?' · Екстрені в окремих районах':'')+(unread?' · Новий графік':'');hint.hidden=!group&&!unread&&!alert}})}function closeLocationMenu(focus=false){const m=$('locationMenu');m.hidden=true;if(focus)$('locationButton').focus();$('locationButton').setAttribute('aria-expanded','false');document.querySelector('main > header')?.classList.remove('location-menu-expanded')}function selectLocation(key){if(!['dacha','home','solovky','naumenky'].includes(key))return;locationId=key;remember('dubechnya-selected-location',key);closeLocationMenu();paint();events();if(tab==='tomorrow'){markTomorrowSeen();updateTomorrowTab()}window.dispatchEvent(new CustomEvent('svitlo:location-change',{detail:{id:key}}))}function installMetricInfoTooltip(){
+function updateLocationHeader(){const names={dacha:'Дача',home:'Дім',solovky:'Соловко',naumenky:'Науменко'};$('locationLabel').textContent=names[locationId]||'Дача';document.querySelectorAll('[data-location]').forEach(b=>{b.classList.toggle('selected',b.dataset.location===locationId);const hint=b.querySelector('.location-group-hint');const group=data?.locations?.[b.dataset.location]?.group;if(hint){const f=tomorrowFingerprintFor(b.dataset.location);const unread=f&&remembered('dubechnya-tomorrow-seen-'+b.dataset.location+'-'+f.iso)!==f.hash;const alert=effectiveEmergency(b.dataset.location);hint.textContent=(group?'Група '+String(group).split('.')[0]:'')+(alert?.level==='active'?' · Екстрені відключення':alert?.level==='partial'?' · Екстрені в окремих районах':'')+(unread?' · Новий графік':'');hint.hidden=!group&&!unread&&!alert}})}function closeLocationMenu(focus=false){const m=$('locationMenu');m.hidden=true;if(focus)$('locationButton').focus();$('locationButton').setAttribute('aria-expanded','false');document.querySelector('main > header')?.classList.remove('location-menu-expanded')}function selectLocation(key){if(!['dacha','home','solovky','naumenky'].includes(key))return;locationId=key;remember('dubechnya-selected-location',key);closeLocationMenu();paint();events();if(tab==='tomorrow'){markTomorrowSeen();updateTomorrowTab()}window.dispatchEvent(new CustomEvent('svitlo:location-change',{detail:{id:key}}))}function installMetricInfoTooltip(){
  let pressTimer=null,fromLongPress=false;
  document.addEventListener('pointerover',event=>{
    if(event.pointerType==='mouse')event.target.closest?.('#metricInfoControl')?.classList.remove('dismissed');
@@ -872,7 +872,7 @@ function installDailyCounterTooltip(){
 }
 
 
-const actualNames={dacha:'Дача',home:'Дім',solovky:'Соловки'};
+const actualNames={dacha:'Дача',home:'Дім',solovky:'Соловко'};
 const actualTimeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function actualKyivMidnight(iso){
  const utc=Date.parse(iso+'T00:00:00Z');
@@ -1191,7 +1191,7 @@ function homeFactRuns(wall,minuteNow){
  push('0',limit,wall.length);
  return result;
 }
-// Solovky uses net battery discharge (the aggregate input includes EB).
+// Solovko uses net battery discharge (the aggregate input includes EB).
 // Join only short gaps bounded by the same state. A fresh sample can extend
 // its own state up to now, never infer an outage from the plan or stale data.
 function solovkyFactWall(wall,flow,minuteNow,start){
@@ -1259,7 +1259,7 @@ function quarterStats(visual,elapsed,ranges,wall,gaps=[]){
   while(i<visual.length&&visual[i].visualB<=m)i++;
   const r=visual[i],scheduled=available&&ranges.some(([a,b])=>a<=m&&m<b);
   let mode=r&&r.visualA<=m?r.mode:'0';
-  // A default green background at Home or Solovky is not evidence.
+  // A default green background at Home or Solovko is not evidence.
   if(wall?.[m]==='3')mode='3';
   else if(wall?.[m]==='0'&&!gaps.some(g=>g.a<=m&&m<g.b))mode='0';
   if(mode==='3'){generator+=15;continue;}
@@ -1519,7 +1519,7 @@ window.addEventListener('pagehide',clearActualGenerator);
 document.addEventListener('click',e=>{if(e.target.closest?.('button[data-location], button[data-eco-panel], button[data-site-view]'))clearActualGenerator();});
 
 let seasonResponse=null,seasonAllExpanded=false,seasonHelpTrigger=null;
-const seasonLabels={dacha:'Дача',home:'Дім',solovky:'Соловки',naumenky:'Науменки'};
+const seasonLabels={dacha:'Дача',home:'Дім',solovky:'Соловко',naumenky:'Науменко'};
 const seasonHelpDescriptions={
  method:'Завершені дні з підтвердженим графіком. Це статистика опублікованих графіків відключень, а не вимірювання лічильника. Пропущені дні не вважаються днями без відключень. Кількість змін рахується лише за днями, коли сайт зберігав історію спостережень. Відновлені архівні графіки включаються в тривалість, але не створюють вигаданих змін.',
  coverage:'Скільки завершених календарних днів сезону мають збережений підтверджений графік. Показник «із ...» — кількість усіх завершених днів від 1 жовтня; дні без надійних даних не входять до статистики тривалості.',

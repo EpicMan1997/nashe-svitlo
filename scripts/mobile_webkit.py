@@ -114,7 +114,7 @@ def check(browser, url, width, height, standalone):
     page.locator('[data-tab="tomorrow"]').tap()
     page.locator("#locationButton").tap()
     page.locator('[data-location="naumenky"]').tap()
-    page.locator("#locationLabel").filter(has_text="Naumenky").wait_for()
+    page.locator("#locationLabel").filter(has_text="Naumenko").wait_for()
     check_layout(page, 320, height)
     assert page.locator("#locationButton").bounding_box()["x"] + page.locator("#locationButton").bounding_box()["width"] <= language.bounding_box()["x"]
     page.goto(url)

@@ -134,9 +134,9 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn("setInterval(reload,15000)", HTML)
 
     def test_public_location_aliases_do_not_disclose_private_addresses(self):
-        for key, label in [('dacha','Дача'),('home','Дім'),('solovky','Соловки'),('naumenky','Науменки')]:
+        for key, label in [('dacha','Дача'),('home','Дім'),('solovky','Соловко'),('naumenky','Науменко')]:
             self.assertIn(f'data-location="{key}">{label} <small class="location-group-hint" hidden></small></button>', HTML)
-        self.assertIn("const names={dacha:'Дача',home:'Дім',solovky:'Соловки',naumenky:'Науменки'}", HTML)
+        self.assertIn("const names={dacha:'Дача',home:'Дім',solovky:'Соловко',naumenky:'Науменко'}", HTML)
         self.assertIn("remember('dubechnya-selected-location',key)", HTML)
         self.assertNotIn('Квіткова 251', HTML)
         self.assertNotIn('Оболонський проспект 54', HTML)
