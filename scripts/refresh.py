@@ -328,10 +328,13 @@ def update_city_locations(now,today,old,errors):
                      'days':days,'logs':logs,'operator':'ДТЕК Київські електромережі'}
     return result
 
-def main():
+def main(*, restore_checks=False):
     now=datetime.now(KYIV);today=now.date();tomorrow=today+timedelta(days=1)
     try: old=json.loads(STATE.read_text(encoding='utf-8'))
     except (FileNotFoundError,ValueError): old={'days':{},'logs':[]}
+    if restore_checks:
+        from refresh_checkpoints import restore
+        old = restore(old)
     errors=[]
     sources={
         'gpv':(GPV_REGION,'GPV Київська область'),
@@ -424,4 +427,4 @@ def main():
                 {name:{'status':r['status'],'outages':r.get('outages'),'recent_checks':r.get('recent_checks',[])}
                  for name,r in e['source_reports'].items()},ensure_ascii=False))
     if errors:print('Warnings:',errors,file=sys.stderr)
-if __name__=='__main__':main()
+if __name__=='__main__':main(restore_checks=True)

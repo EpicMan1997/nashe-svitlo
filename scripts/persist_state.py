@@ -3,6 +3,7 @@ import os
 import subprocess
 import tempfile
 import time
+import refresh_checkpoints
 
 
 def git(*args, env=None, check=True):
@@ -46,6 +47,8 @@ def main():
                                              "workflow_health","ecoflow_compatibility")}
     if not paths or not set(paths) <= allowed:
         raise ValueError("unexpected generated commit")
+    if refresh_checkpoints.save(base, generated, paths):
+        return 0
     candidate = generated
     for attempt in range(3):
         if push(candidate, "main"):

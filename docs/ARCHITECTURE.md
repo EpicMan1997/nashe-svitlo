@@ -60,3 +60,18 @@ Operational notes: [reliable updates](RELIABLE-UPDATES.md), [telemetry gateway](
 A content upload alone does not prove that the active Durable Object is serving the new implementation. The gateway deployment workflow identifies the previous active version, verifies the uploaded source fingerprint and unchanged configuration, explicitly activates the verified version with the documented immediate Durable Object update strategy, and checks both live inference version and active deployment metadata. A failed activation is rolled back to the previous version when no concurrent change is detected. No storage migration is performed. See [Cloudflare deployment API](https://developers.cloudflare.com/api/workers/deployments/methods/create/).
 
 Tooling-only changes run a read-only runtime check rather than re-uploading a working gateway. The check confirms the expected live inference version, active deployment metadata, presence of the telemetry binding, cron configuration and a nonempty device response. A gateway source change still requires exact content verification and explicit activation. A runtime check is not a byte-for-byte source attestation.
+
+## Refresh history
+
+The Pages workflow publishes and verifies the site on every successful run.
+Schedule changes, observations, failures and recoveries go directly to `main`.
+When only provider timestamps and successful run metadata change, the workflow
+stores `state.json` and `workflow_health.json` on `refresh-checkpoints`.
+The first run after one hour or a Kyiv date change writes to `main` again.
+
+The next refresh accepts newer timestamps only for a matching base state blob
+and checks all other fields for equality. It never executes branch contents.
+If the checkpoint cannot be read, the refresh starts with the last state on
+`main`. If saving fails, the usual conflict and archive recovery logic applies.
+See [routing rules](../scripts/refresh_checkpoints.py) and
+[local Git tests](../tests/test_refresh_checkpoints.py).
