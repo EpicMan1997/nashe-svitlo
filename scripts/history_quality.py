@@ -1,8 +1,37 @@
 """Read-only minute aggregates shared by live monitoring and the detailed audit."""
 from collections import Counter
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import groupby
 from zoneinfo import ZoneInfo
+
+
+def weekly_quality(actual, today):
+    """Seven completed Kyiv dates from the gateway, independent of the plan and Git."""
+    targets = {"dacha": 99, "home": 95, "solovky": 90}
+    totals = {place: Counter() for place in targets}
+    zone = ZoneInfo("Europe/Kyiv")
+    for offset in range(7):
+        end = datetime.combine(today - timedelta(days=offset), datetime.min.time(), zone)
+        daily = history_quality(actual, end.astimezone(timezone.utc))
+        for place, counts in totals.items():
+            row = daily[place]["yesterday"]
+            for key in ("minutes", "excluded", "inferred", "confirmed", "unknown",
+                        "unknown_with_contact", "missing_minutes", "invalid_minutes"):
+                counts[key] += row[key]
+
+    report = {}
+    for place, counts in totals.items():
+        observed = counts["inferred"] + counts["confirmed"]
+        eligible = counts["minutes"] - counts["excluded"]
+        complete = eligible > 0 and not counts["missing_minutes"] and not counts["invalid_minutes"]
+        target = targets[place]
+        report[place] = {
+            "start": str(today - timedelta(days=7)), "end": str(today - timedelta(days=1)),
+            **counts, "target_pct": target,
+            "coverage_pct": round(100 * observed / eligible, 2) if complete else None,
+            "target_met": 100 * observed >= target * eligible if complete else None,
+        }
+    return report
 
 
 def gap_summary(series, contact):

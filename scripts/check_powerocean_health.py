@@ -7,7 +7,8 @@ import os
 from check_live_status import delta_pro_signals, measured, powerocean_charge_source
 import urllib.request
 import urllib.error
-from telemetry_cycles import age, cycle_diagnostics, powerocean_mode, river_age_path, river_delivery
+from telemetry_cycles import (age, cycle_diagnostics, dp3_supply_path, powerocean_mode,
+                              river_age_path, river_clock_path, river_delivery)
 
 HOST='ssolovko.workers.dev'
 HEADERS={'Cache-Control':'no-cache','Origin':'https://epicman1997.github.io','User-Agent':'NasheSvitloDiagnostics/1.0'}
@@ -92,6 +93,8 @@ def record_paths(paths, frame, private, now, *, signals=None):
     paired = private.get("lastAttemptAt") == stamp
     if paired or stamp not in paths or paths[stamp]["river_watts"][0] == "unverified":
         states = dict(signals) if signals is not None else signal_states(private, frame, now)
+        states["dp3_supply"] = dp3_supply_path(frame, states["dp3_watts"][1])
+        states["river_clocks"] = river_clock_path(frame, private, now, states["river_watts"])
         states["po_mode"] = powerocean_mode((frame.get("devices") or {}).get("home:po"), now)
         states["river_age_path"] = river_age_path(frame, private, now, states["river_watts"])
         states["river_delivery"] = river_delivery(frame, private, now, states["river_watts"])

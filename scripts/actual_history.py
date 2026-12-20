@@ -2,6 +2,7 @@
 import json
 from copy import deepcopy
 from snapshot_checks import validate_history
+from history_quality import weekly_quality
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -296,6 +297,12 @@ def main():
                       read_json(ROOT/'state'/'season.json',{}),today)
     except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
         print('::warning::Actual history unavailable or inconsistent. Existing archive retained.')
+    else:
+        # Audit the original UTC bins, never a merged day or a schedule.
+        try:
+            print('WEEKLY_QUALITY ' + json.dumps(weekly_quality(frame, today), sort_keys=True))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            print('::warning::Weekly gateway coverage unavailable.')
     ARCHIVE.write_text(json.dumps(archive,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf-8')
     payload=read_json(SEASON,{})
     start=payload.get('start','0000');end=payload.get('end','9999')

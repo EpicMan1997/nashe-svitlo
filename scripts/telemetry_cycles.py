@@ -1,6 +1,6 @@
 """Read-only cycle diagnostics. Return only bounded categories and counts."""
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import math
 
 
@@ -13,6 +13,57 @@ def age(stamp, now):
         return (now - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
     except (AttributeError, ValueError, TypeError, OverflowError):
         return None
+
+
+def dp3_supply_path(frame, power):
+    """Relate a genuine DP3 decision to the archive cursor and preceding ten minutes.
+
+    The gateway can confirm a run later. A gap here is provisional, never a
+    reason to change history or extend a previous supply decision.
+    """
+    if power != "available":
+        return power
+    row = frame["devices"]["dacha:dp3"]
+    actual = frame.get("actual")
+    if not isinstance(actual, dict):
+        actual = {}
+    if valid(actual.get("generatorSince")):
+        return "generator"
+    mode = row.get("supplyMode")
+    if mode in ("1", "2"):
+        decision = "classified"
+    elif mode != "0":
+        decision = "unreported"
+    elif row["inputW"] == row["outputW"] == 0:
+        decision = "ambiguous-idle"
+    elif row["inputW"] <= 10 and 2 < row["outputW"] - row["inputW"] < 50:
+        decision = "ambiguous-low-load"
+    else:
+        decision = "ambiguous-other"
+
+    locations = actual.get("locations")
+    history = locations.get("dacha") if isinstance(locations, dict) else None
+    cursor = history.get("lastAt") if isinstance(history, dict) else None
+    if not valid(cursor):
+        return decision + "/no-cursor"
+    sample = datetime.fromisoformat(row["updatedAt"].replace("Z", "+00:00")).astimezone(timezone.utc)
+    stamp = round(sample.timestamp() * 1000)
+    if stamp != cursor:
+        return decision + ("/history-behind" if stamp > cursor else "/older-sample")
+
+    days, coverage = history.get("days"), history.get("coverage")
+    if not isinstance(days, dict) or not isinstance(coverage, dict):
+        return decision + "/current/unverified"
+    for n in range(1, 11):
+        minute = sample - timedelta(minutes=n)
+        key, index = minute.date().isoformat(), minute.hour * 60 + minute.minute
+        bins, contact = days.get(key), coverage.get(key)
+        if (not isinstance(bins, str) or len(bins) != 1440 or bins[index] not in "012345"
+                or not isinstance(contact, str) or len(contact) != 1440 or contact[index] not in "01"):
+            return decision + "/current/unverified"
+        if bins[index] != "0" or contact[index] != "1":
+            return decision + "/current/no-continuous-gap"
+    return decision + "/current/contact-gap-10m"
 
 
 def powerocean_mode(row, now):
@@ -83,17 +134,7 @@ def river_field_ages(private):
     return pair if all(valid(v) and v >= 0 for v in pair) else None
 
 
-def river_age_path(frame, private, now, path):
-    """Bucket the oldest collector field and the gateway clock at the same probe."""
-    if path[0] == "unverified":
-        return "unverified"
-    pair = river_field_ages(private)
-    if not pair:
-        oldest = "unreported"
-    elif max(pair) > 240:
-        oldest = "expired"
-    else:
-        oldest = "0-120s" if max(pair) <= 120 else "over120-240s"
+def river_gateway(frame, now, path):
     row = (frame.get("devices") or {}).get("solovky:r2") or {}
     elapsed = age(row.get("updatedAt"), now)
     if not row:
@@ -108,14 +149,46 @@ def river_age_path(frame, private, now, path):
         gateway = "partial"
     else:
         gateway = "fresh"
+    return gateway
+
+
+def river_clock_path(frame, private, now, path):
+    """Keep gateway evidence even when field ages belong to a different cycle."""
+    collector = age(private.get("lastAttemptAt"), now)
+    gateway = age(frame.get("mqttCollectionAt"), now)
+    if collector is None or collector < 0 or gateway is None:
+        clocks = "unverified"
+    elif path[0] != "unverified":
+        clocks = "paired"
+    elif collector == gateway:
+        clocks = "different-id"
+    else:
+        clocks = "collector-ahead" if collector < gateway else "collector-behind"
+    return "/".join((clocks, path[1], river_gateway(frame, now, path)))
+
+
+def river_age_path(frame, private, now, path):
+    """Bucket the oldest collector field and the gateway clock at the same probe."""
+    if path[0] == "unverified":
+        return "unverified"
+    pair = river_field_ages(private)
+    if not pair:
+        oldest = "unreported"
+    elif max(pair) > 240:
+        oldest = "expired"
+    else:
+        oldest = "0-120s" if max(pair) <= 120 else "over120-240s"
+    gateway = river_gateway(frame, now, path)
     return "/".join((*path, oldest, gateway))
 
 
 def cycle_diagnostics(paths):
     """Count one decision per cycle. No observations means no percentage."""
     modes, unknown_soc, river = Counter(), Counter(), Counter()
-    delivery = Counter()
+    delivery, dp3, clocks = Counter(), Counter(), Counter()
     for cycle in paths.values():
+        dp3[cycle["dp3_supply"]] += 1
+        clocks[cycle["river_clocks"]] += 1
         mode = cycle["po_mode"]
         modes[mode] += 1
         if mode in ("power-stuck", "other-unknown"):
@@ -126,4 +199,4 @@ def cycle_diagnostics(paths):
     return {"cycles": len(paths), "po_modes": dict(modes), "po_unknown": unknown,
             "po_stuck_pct_of_unknown": round(100 * modes["power-stuck"] / unknown, 2) if unknown else None,
             "po_unknown_by_soc": dict(unknown_soc), "river_pair_age": dict(river),
-            "river_delivery": dict(delivery)}
+            "river_delivery": dict(delivery), "dp3_supply": dict(dp3), "river_clocks": dict(clocks)}

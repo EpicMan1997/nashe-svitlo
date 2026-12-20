@@ -68,6 +68,54 @@ class CycleDiagnosticsTests(unittest.TestCase):
         self.frame["mqttCollectionAt"] = self.ago(361)
         self.assertEqual(self.report(), [])
 
+    def test_river_mismatched_clocks_never_borrow_field_ages(self):
+        self.river["updatedAt"] = self.ago(240.001)
+        for offset, label in ((59, "collector-ahead"), (61, "collector-behind"),
+                              (-1, "unverified")):
+            self.private["lastAttemptAt"] = self.ago(offset)
+            report, = self.report()
+            self.assertEqual(report["river_clocks"], {label + "/missing/expired": 1})
+            self.assertEqual(report["river_pair_age"], {"unverified": 1})
+            self.assertEqual(report["river_delivery"], {"unverified": 1})
+        del self.frame["devices"]["solovky:r2"]
+        self.assertEqual(self.report()[0]["river_clocks"], {"unverified/missing/absent": 1})
+
+    def test_dp3_contact_gap_uses_completed_utc_minutes_across_midnight(self):
+        self.now = self.now.replace(hour=0, minute=3, second=42)
+        self.frame["mqttCollectionAt"] = self.ago(0)
+        self.frame["devices"]["dacha:dp3"] = dict(self.river, updatedAt=self.ago(0),
+                                                   supplyMode="0", inputW=0, outputW=24)
+        loc = {"lastAt": round(self.now.timestamp() * 1000),
+               "days": {"2026-12-17": "1"*1433 + "0"*7, "2026-12-18": "000" + "1"*1437},
+               "coverage": {"2026-12-17": "1"*1440, "2026-12-18": "111" + "0"*1437}}
+        self.frame["actual"] = {"locations": {"dacha": loc}}
+        paths = {}
+        for _ in range(2):
+            record_paths(paths, self.frame, {}, self.now)
+        self.assertEqual(cycle_diagnostics(paths)["dp3_supply"],
+                         {"ambiguous-low-load/current/contact-gap-10m": 1})
+        loc["coverage"]["2026-12-17"] = "1"*1433 + "0" + "1"*6
+        self.assertEqual(self.report()[0]["dp3_supply"],
+                         {"ambiguous-low-load/current/no-continuous-gap": 1})
+        del loc["days"]["2026-12-17"]
+        self.assertEqual(self.report()[0]["dp3_supply"], {"ambiguous-low-load/current/unverified": 1})
+
+    def test_dp3_supply_uses_gateway_decision_and_matching_cursor_only(self):
+        row = self.frame["devices"]["dacha:dp3"] = dict(self.river, supplyMode="0", inputW=0, outputW=0)
+        at = round((self.now - timedelta(seconds=180)).timestamp()*1000)
+        loc = {"lastAt": at - 1}
+        self.frame["actual"] = {"locations": {"dacha": loc}}
+        self.assertEqual(self.report()[0]["dp3_supply"], {"ambiguous-idle/history-behind": 1})
+        row["supplyMode"] = "2"
+        loc["lastAt"] = at + 1
+        self.assertEqual(self.report()[0]["dp3_supply"], {"classified/older-sample": 1})
+        self.frame["actual"]["generatorSince"] = at
+        self.assertEqual(self.report()[0]["dp3_supply"], {"generator": 1})
+        for change, label in ((dict(retained=True), "retained"), (dict(updatedAt=self.ago(241)), "missing"),
+                              (dict(source="official-api", updatedAt=self.ago(1)), "fallback")):
+            self.frame["devices"]["dacha:dp3"] = dict(row, **change)
+            self.assertEqual(self.report()[0]["dp3_supply"], {label: 1})
+
     def test_untrusted_metadata_cannot_supply_log_labels(self):
         self.packet.update(missing=[{}], cachedUpdatedAt="invalid")
         self.assertEqual(self.report()[0]["river_delivery"],
