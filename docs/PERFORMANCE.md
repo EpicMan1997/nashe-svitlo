@@ -123,3 +123,35 @@ Both configurations transferred the stylesheet once. The extra GET in the
 default fixture validated the cached copy during installation. These are two
 server configurations of the same app, so timing differences do not establish
 a production speedup. The service worker and offline asset list are unchanged.
+
+## Dashboard requests in 1.4.12
+
+A foreground visit lasting 120 seconds, including navigation and excluding the
+tick at 120 seconds, makes the following data requests with prompt replies,
+no interaction and no reconnects. These are browser requests, not calls from
+the collector to upstream providers.
+
+| Resource | Complete primary | Missing official station |
+| --- | ---: | ---: |
+| Schedule | 8 | 8 |
+| Emergency feed | 2 | 2 |
+| Configuration | 1 | 1 |
+| Gateway | 6 | 6 |
+| Scheduled backup | 0 | 6 |
+| Season history | 0 | 0 |
+| Total | 17 | 23 |
+
+Reproduce the counts with the two-minute cases in
+[dashboard tests](../tests/page-runtime-smoke.test.cjs) and
+[transport tests](../tests/ecoflow-live.test.cjs), plus the single configuration
+request in [startup checks](../scripts/startup_audit.py). Network delay and
+backgrounding can reduce these counts. The backup is checked separately when
+an official station needs it. With an unchanged ETag, the six checks transfer
+one body. A 304 still counts as a request and retains the original sample time.
+
+On 20 December 2026, Pages returned 148,155 bytes of seasonal history
+(21,078 gzip) on demand and 984 bytes of backup (355 gzip). Both conditional
+GETs with their respective validators and new query timestamps returned 304
+with zero body bytes. A changed schedule returned 200. No archive was trimmed.
+[History tests](../tests/season-cache.test.cjs) cover sharing a pending
+request, loss of a validator and failed updates.

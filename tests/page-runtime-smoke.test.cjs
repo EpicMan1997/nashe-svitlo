@@ -86,7 +86,7 @@ function runDashboard(customizePayload,fixedDate) {
   const current=`${f.year}-${f.month}-${f.day}`;
   const payload=makePayload(current);
   if (customizePayload) customizePayload(payload);
-  const events=[];
+  const events=[],requests=[];
   const window={
     scrollY:0,location:{href:'https://epicman1997.github.io/nashe-svitlo/'},
     addEventListener:(k,fn)=>{windowEvents[k]=fn;},
@@ -97,15 +97,18 @@ function runDashboard(customizePayload,fixedDate) {
     setInterval(fn,ms){timers.push({fn,ms});return timers.length;},clearInterval(){},setTimeout(){return 1;},clearTimeout(){},
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v))},
     CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},
-    fetch:async url=>({ok:true,json:async()=>String(url).includes('season.json')?{
+    fetch:async url=>{
+      requests.push(String(url).split("?")[0]);
+      return {ok:true,json:async()=>String(url).includes('season.json')?{
       season:'2026/27',basis:'confirmed_schedules_not_actual_outages',
       locations:Object.fromEntries(Object.keys(payload.locations).map(k=>[k,{name:k,recorded_days:0}]))
-    }:payload})
+    }:payload};
+    }
   };
   const instrumented=source.replace(/\}\)\(\);\s*$/, 'window.__testRenderActualSchedule=renderActualSchedule;window.__testUpdateCurrentPower=updateCurrentPower;window.__testHistoryChangeDetails=historyChangeDetails;window.__testChangeComparison=changeComparison;})();');
   assert.notEqual(instrumented,source,'Expected dashboard closure for test hook');
   vm.runInNewContext(instrumented,context);
-  return {node,tabs,siteViews,locations,payload,events,context,windowEvents,timers,document,documentListeners};
+  return {node,tabs,siteViews,locations,payload,events,requests,context,windowEvents,timers,document,documentListeners};
 }
 
 test('dashboard initializes, shows loaded schedules and an emergency beside the graph',async()=>{
@@ -173,6 +176,22 @@ test('tomorrow badge belongs to the selected location, not other preliminary sch
  r.locations[0].onclick();
  assert.equal(r.tabs[1].classList.contains('available'),false);
  assert.equal(r.node('tomorrowUnread').hidden,true);
+});
+
+test('two visible minutes use eight schedules and two emergency checks, with no history or hidden polls',async()=>{
+  const r=runDashboard();
+  await new Promise(setImmediate);
+  for(let at=1000;at<120000;at+=1000){
+    for(const {fn,ms} of r.timers)if(at%ms===0)await fn();
+  }
+  const count=name=>r.requests.filter(url=>url.endsWith('/'+name)).length;
+  assert.equal(count('data.json'),8);
+  assert.equal(count('emergency.json'),2);
+  assert.equal(count('season.json'),0);
+  assert.equal(r.requests.length,10);
+  r.document.visibilityState='hidden';
+  for(const {fn} of r.timers)await fn();
+  assert.equal(r.requests.length,10);
 });
 
 test('unchanged 15-second schedule polling does not repaint the timeline', async () => {
