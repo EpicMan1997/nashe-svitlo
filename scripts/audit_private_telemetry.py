@@ -5,6 +5,8 @@ import deploy_po_evidence as dep
 from check_powerocean_health import fetch
 
 def main():
+    from delivery_evidence import probe
+    probe(cf)
     cf.root=cf.root.replace('/nashe-svitlo-ecoflow','/nashe-svitlo-private')
     dep.root=cf.root
     from collector_revision import inspect_active

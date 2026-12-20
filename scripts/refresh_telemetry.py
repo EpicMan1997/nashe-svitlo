@@ -3,7 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 
-from audit_telemetry_health import solovky_observation
+from audit_telemetry_health import STATIONS, solovky_observation
+from check_live_status import measured
 from check_powerocean_health import fetch, record_paths
 from telemetry_cycles import age, cycle_diagnostics
 
@@ -44,10 +45,47 @@ def diagnostics(frame, private, now):
     return signals, cycle_diagnostics(paths), {"evidence": kind, "history": cursor}
 
 
+def station_warnings(frame, signals, cycles, delta, now):
+    """Only emit fixed labels. Missing evidence does not establish a power outage."""
+    rows = frame["devices"]
+    for key in STATIONS:
+        row = rows.get(key)
+        if key == "dacha:dp3":
+            if signals["dp3_soc"][1] == signals["dp3_watts"][1] == "missing":
+                yield "DELTA Pro 3 has no current charge or watt pair"
+                continue
+            fields = (("charge", "dp3_soc"), ("power", "dp3_watts"))
+        elif key == "home:po":
+            if cycles["po_modes"].get("power-stuck"):
+                yield "PowerOcean supply unknown because power readings are frozen"
+            fields = (("charge", "po_soc"), ("power", "po_watts"))
+        elif key == "solovky:r2":
+            fields = (("power", "river_watts"),)
+        else:
+            if not measured(row, now, ("inputW", "outputW")):
+                yield key + " power missing or expired"
+            elif row.get("retained") is True:
+                yield key + " power retained from an earlier packet"
+            elif key == "solovky:d2":
+                if delta["evidence"] == "unavailable":
+                    yield "solovky:d2 has no fresh private supply evidence"
+                elif delta["history"] == "history_behind":
+                    yield "solovky:d2 history behind current measurement"
+            if not measured(row, now, ("socPercent",), "socUpdatedAt"):
+                yield key + " charge missing or expired"
+            continue
+        for label, field in fields:
+            state = signals[field][1]
+            if state in ("missing", "retained", "conflict", "fallback"):
+                yield f"{key} {label} {state}"
+
+
 def main():
     try:
         frame, private = read_pair()
-        signals, cycles, delta = diagnostics(frame, private, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        signals, cycles, delta = diagnostics(frame, private, now)
+        warnings = list(station_warnings(frame, signals, cycles, delta, now))
     except Exception:
         # A failed sample is not evidence of missing readings at a station.
         print("::warning::Refresh telemetry sample unavailable or stale")
@@ -55,8 +93,8 @@ def main():
     print("SIGNAL_STATES " + json.dumps(signals, sort_keys=True))
     print("CYCLE_DIAGNOSTICS " + json.dumps(cycles, sort_keys=True))
     print("SOLOVKY_SAMPLE " + json.dumps(delta, sort_keys=True))
-    if signals["dp3_soc"][1] == signals["dp3_watts"][1] == "missing":
-        print("::warning::DELTA Pro 3 has no current charge or watt pair")
+    for warning in warnings:
+        print("::warning::" + warning)
     return 0
 
 

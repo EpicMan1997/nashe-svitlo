@@ -72,3 +72,36 @@ class RefreshTelemetryTests(unittest.TestCase):
         self.assertIn("::warning::", out.getvalue())
         self.assertNotIn("sensitive", out.getvalue())
         self.assertNotIn("CYCLE_DIAGNOSTICS", out.getvalue())
+
+
+class StationWarningTests(unittest.TestCase):
+    def test_station_degradation_is_independent_and_values_never_reach_warnings(self):
+        from refresh_telemetry import station_warnings, STATIONS
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
+        row = dict(updatedAt=stamp, source="private-mqtt", inputW=0, outputW=0, socPercent=73.21)
+        devices = {key: dict(row) for key in STATIONS}
+        frame = dict(version=1, mode="worker-poll", mqttEnabled=True, emittedAt=stamp,
+                     mqttCollectionAt=stamp, devices=devices)
+        devices["home:po"].update(batteryW=0, operation="holding", supplyMode="1")
+
+        def warnings():
+            return list(station_warnings(frame, *diagnostics(frame, {}, now), now))
+
+        self.assertEqual(warnings(), [])
+        for key in STATIONS:
+            with self.subTest(key=key):
+                original = devices.pop(key)
+                self.assertTrue(warnings())
+                devices[key] = original
+        devices["home:po"].update(supplyMode="0", poEvidenceReason="power-stuck")
+        devices["solovky:r2"]["retained"] = True
+        devices["solovky:d2"]["source"] = "official-api"
+        devices["unknown-secret"] = {}
+        result = warnings()
+        self.assertEqual(len(result), 3)
+        self.assertIn("PowerOcean supply unknown because power readings are frozen", result)
+        self.assertIn("solovky:r2 power retained", result)
+        self.assertIn("solovky:d2 has no fresh private supply evidence", result)
+        self.assertNotIn("73.21", str(result))
+        self.assertNotIn("unknown-secret", str(result))
