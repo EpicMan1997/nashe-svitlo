@@ -1251,7 +1251,28 @@ test('12:10 dashboard shows one perfect match and four hours everywhere',async()
  assert.equal(r.node('factNote').textContent,'');
 });
 
-test('match uses quarters and only the net change in power receives a color',async()=>{
+test('61% match and 5h30 deficit turn red and reset when observations disappear',async()=>{
+ const r=runDashboard(payload=>{
+  const date=payload.today_date;
+  payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[]};
+ },'2026-12-20T12:00:00Z');
+ await new Promise(setImmediate);
+ const days={};
+ r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+ function update(raw){
+  days['2026-12-19']='0'.repeat(1320)+raw.slice(0,120);
+  days['2026-12-20']=raw.slice(120).padEnd(1440,'0');
+  r.windowEvents['svitlo:actual-update']();
+ }
+ update('2'.repeat(330)+'1'.repeat(510));
+ assert.equal(r.node('planMatch').textContent,'61%');
+ assert.equal(r.node('factNote').textContent,'На 5 год 30 хв');
+ assert.equal(r.node('planMatch').getAttribute('data-tone'),'bad');
+ update('0'.repeat(840));
+ assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
+});
+
+test('match uses quarters and extra light never triggers a red percentage',async()=>{
  const r=runDashboard(payload=>{
   const date=payload.today_date;
   payload.locations.dacha.days[date]={date,status:'normal',sources:[],outages:[['00:00','04:00'],['10:00','13:00'],['15:00','16:00'],['18:30','23:30']]};
@@ -1268,6 +1289,12 @@ test('match uses quarters and only the net change in power receives a color',asy
  const plan='2'.repeat(240)+'1'.repeat(360)+'2'.repeat(180)+'1'.repeat(120)+'2'.repeat(60)+'1'.repeat(150)+'2'.repeat(145);
  check(plan,'100%');
  for(const [missed,value] of [[1,'100%'],[13,'99%'],[38,'96%'],[125,'90%'],[138,'89%']]){
+  check('1'.repeat(missed)+plan.slice(missed),value);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
+ }
+ for(const [missed,value,tone] of [[135,'89%','bad'],[120,'90%',null]]){
+  check(plan.slice(0,240)+'2'.repeat(missed)+plan.slice(240+missed),value);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),tone);
   check('1'.repeat(missed)+plan.slice(missed),value);
   assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
  }

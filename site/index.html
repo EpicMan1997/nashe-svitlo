@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=215" defer></script><script src="./ecoflow.js?v=215" defer></script>
+<script src="./ecoflow-live.js?v=216" defer></script><script src="./ecoflow.js?v=216" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -601,7 +601,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 }
 #factNote[data-tone="good"]{color:#4ade80}
 #planMatch[data-state="ready"]{color:#bfdbfe}
-#factNote[data-tone="bad"]{color:#fb7185}
+#planMatch[data-tone="bad"],#factNote[data-tone="bad"]{color:#fb7185}
 @media(min-width:681px){
  .metric-comparison{display:flex;flex-direction:column;gap:2px;justify-content:center;min-height:42px}
  #planMatch,#factNote{display:flex;flex-direction:row;align-items:baseline;gap:7px;white-space:nowrap;font-size:17px;line-height:1.18}
@@ -632,7 +632,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  main .schedule-card{padding:12px}
  main .schedule-card details>summary{padding-block:7px;border-color:transparent!important}
 }
-</style><link rel="stylesheet" href="./ecoflow.css?v=215">
+</style><link rel="stylesheet" href="./ecoflow.css?v=216">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловки <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменки <small class="location-group-hint" hidden></small></button></div></div><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -2115,11 +2115,15 @@ function visibleDifference(stats,usingGenerator,wall,gaps,ranges,elapsed){
  }
  return 0;
 }
-function showPlanMatch(matched,compared,elapsed,available){
+function showPlanMatch(matched,compared,elapsed,available,delta=0){
  const node=$('planMatch');
  if(!node)return;
 
  const value=available&&compared?matchPercent(matched,compared):available?(elapsed>=8?'Немає даних':'Очікуємо'):'Недоступно';
+ // The same match percentage can represent either more or less light.
+ const deficit=available&&compared&&delta<0&&Math.round(100*matched/compared)<90;
+ if(deficit)node.setAttribute('data-tone','bad');
+ else node.removeAttribute('data-tone');
  const caption='Збіг із графіком';
  const label=caption+' '+value+(available&&compared?' · Частка інтервалів, у яких стан мережі збігався з планом':'');
  if(node.getAttribute('aria-label')===label)return;
@@ -2251,9 +2255,9 @@ function renderActualSchedule(n=now()){
  const ranges=comparable?e.outages.map(([a,b])=>[minute(a),minute(b)]):null;
  const stats=quarterStats(visual,minuteNow,ranges,binaryFact?wall:null,gaps);
  const {matched,compared,available,on,off,unknown,planned,generator}=stats;
- showPlanMatch(matched,compared,minuteNow,available);
  window.svitloOpening?.update('fact');
  const delta=visibleDifference(stats,running||totals['3']>0,wall,gaps,ranges,minuteNow);
+ showPlanMatch(matched,compared,minuteNow,available,delta);
  const difference=showToday(delta,unknown>0);
  const rows=[['Фактичні спостереження',''],['Без світла',actualMinutes(off)],['Зі світлом',actualMinutes(on)],['Без даних',actualMinutes(unknown)]];
  if(locationId==='dacha')rows.push(['Генератор',actualMinutes(generator)]);
