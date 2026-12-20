@@ -5,6 +5,7 @@ No network, address processing, writes or automatic reassignment.
 """
 import argparse
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 from actual_history import clock_minute
@@ -71,7 +72,26 @@ def compare(records, first, second):
     return totals
 
 
-def run(root):
+def weekly_comparison(records, first, second, before):
+    """Compare seven calendar dates before the specified Kyiv date, never the last seven rows."""
+    window = [(before - timedelta(days=n)).isoformat() for n in range(7, 0, -1)]
+    selected = {}
+    unavailable = []
+    for day in window:
+        row = records.get(day)
+        if (not isinstance(row, dict) or row.get("day_minutes") != 1440
+                or mask(first.get(day)) is None or mask(second.get(day)) is None):
+            unavailable.append(day)
+            continue
+        selected[day] = row
+    result = compare(selected, first, second)
+    if unavailable:
+        # Missing comparison dates could change the lead in either direction.
+        result["min_lead"] = result["max_lead"] = None
+    return dict(start=window[0], end=window[-1], unavailable_dates=unavailable, **result)
+
+
+def run(root, before=None):
     actual = json.loads((root/"actual_history.json").read_text())["locations"]
     seasons = json.loads((root/"season.json").read_text())["seasons"]
     plans = {name:{} for name in ("home","solovky","naumenky")}
@@ -79,7 +99,8 @@ def run(root):
         for name,rows in plans.items():
             rows.update(season["locations"].get(name,{}))
     for name in ("home","solovky"):
-        results = compare(actual.get(name,{}),plans[name],plans["naumenky"])
+        args = (actual.get(name, {}), plans[name], plans["naumenky"])
+        results = weekly_comparison(*args, before) if before else compare(*args)
         print(name, "first=assigned second=naumenky", json.dumps(results,sort_keys=True))
     print("No address or group assignment verified by this comparison.")
 
@@ -87,4 +108,7 @@ def run(root):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state",type=Path,nargs="?",default=Path("state"))
-    run(parser.parse_args().state)
+    parser.add_argument("--week-before", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="Compare seven dates preceding this Kyiv date")
+    args = parser.parse_args()
+    run(args.state, args.week_before)

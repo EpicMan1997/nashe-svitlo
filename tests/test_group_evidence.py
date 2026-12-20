@@ -1,12 +1,30 @@
 import sys
 import unittest
 from pathlib import Path
+from datetime import date, timedelta
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from audit_group_evidence import compare, mask
+from audit_group_evidence import compare, mask, weekly_comparison
 
 
 class GroupEvidence(unittest.TestCase):
+    def test_week_uses_fixed_dates_and_does_not_hide_missing_days(self):
+        end = date(2026, 1, 3)
+        dates = [(end - timedelta(days=n)).isoformat() for n in range(9)]
+        records = {d: {"day_minutes":1440, "segments":[[0,60,"2"]]} for d in dates}
+        first = {d: {"outages":[["00:00","01:00"]]} for d in dates}
+        second = {d: {"outages":[]} for d in dates}
+        report = weekly_comparison(records, first, second, end)
+        self.assertEqual((report["start"],report["end"]), ("2025-12-27","2026-01-02"))
+        self.assertEqual(report["min_lead"], 420)
+        del records[dates[4]]
+        del second[dates[2]]
+        report = weekly_comparison(records, first, second, end)
+        self.assertEqual(report["unavailable_dates"], [dates[4],dates[2]])
+        self.assertEqual(report["first"], 300)
+        self.assertIsNone(report["min_lead"])
+        self.assertIsNone(report["max_lead"])
+
     def test_only_different_plans_and_observed_minutes(self):
         first = {"day":{"outages":[["00:00","03:00"]]}}
         second = {"day":{"outages":[["02:00","04:00"]]}}
