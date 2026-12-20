@@ -31,7 +31,11 @@ def powerocean_watts(row, now):
     battery=row.get("batteryW")
     direct=numeric(battery) and -30000<=battery<=30000
     balance=all(numeric(row.get(k)) and 0<=row[k]<=30000 for k in ("inputW","outputW","solarW"))
-    if not (direct or balance) or row.get("operation") not in ("charging","holding","discharging"):
+    if not (direct or balance):
+        return "missing"
+    if powerocean_mode(row, now) == "power-stuck":
+        return "frozen"
+    if row.get("operation") not in ("charging","holding","discharging"):
         return "missing"
     if row.get("retained") is True:
         return "retained"
@@ -45,7 +49,11 @@ def assess(private,public,frame,now):
     po=(frame.get('devices') or {}).get('home:po') or {}
     stamp=age(po.get('updatedAt'),now)
     cache=age(public.get('powerOceanCachedAt'),now)
-    if powerocean_watts(po,now)!="missing":return 'ok',stamp
+    power = powerocean_watts(po, now)
+    if power == "frozen":
+        return "power_stuck", stamp
+    if power != "missing":
+        return "ok", stamp
     if not collector:return 'upstream_no_fresh_power',stamp
     if stamp is not None and stamp>480:return 'gateway_gap',stamp
     if stamp is None and (cache is None or cache>480):return 'gateway_gap',stamp
@@ -116,7 +124,7 @@ def report_signals(private, frame, now):
             print("### Свіжість телеметрії", file=summary)
             print("| Показник | Поля збирача | Дані шлюзу |", file=summary)
             print("| --- | --- | --- |", file=summary)
-            labels = {"fallback":"резервний API", "present":"є в межах 4 хв", "expired":"прострочено",
+            labels = {"frozen":"значення потужності застигли", "fallback":"резервний API", "present":"є в межах 4 хв", "expired":"прострочено",
                       "unreported":"немає підтвердження", "unverified":"цикли не звірено",
                       "retained":"попередній свіжий пакет", "available":"є",
                       "missing":"немає свіжих даних", "direct":"спільний пакет",
@@ -143,7 +151,9 @@ def main():
         if status=='gateway_gap':
             print('::error::Fresh PowerOcean collector data has not reached the public gateway.')
             return 1
-        if status!='ok': print('::warning::PowerOcean sample delayed; do not infer supply from missing readings.')
+        if status == "power_stuck":
+            print("::warning::PowerOcean power reached the gateway but is frozen. Supply remains unknown.")
+        elif status!='ok': print('::warning::PowerOcean sample delayed; do not infer supply from missing readings.')
         return 0
     except Exception:
         print('::warning::PowerOcean health check unavailable.')

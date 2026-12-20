@@ -2,7 +2,7 @@ import sys, unittest
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from check_powerocean_health import assess
+from check_powerocean_health import assess, powerocean_watts
 
 class PowerOceanHealthTests(unittest.TestCase):
     def test_conflicted_soc_does_not_make_live_power_unhealthy(self):
@@ -15,3 +15,16 @@ class PowerOceanHealthTests(unittest.TestCase):
         self.assertEqual(assess({},public,{},now)[0],'upstream_no_fresh_power')
         public={'powerOceanCachedAt':(now-timedelta(minutes=3)).isoformat()}
         self.assertEqual(assess(private,public,{},now)[0],'awaiting_fresh_gateway_sample')
+
+    def test_frozen_is_neither_healthy_nor_a_gateway_gap(self):
+        now = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
+        row = dict(source="private-mqtt", batteryW=0, updatedAt=now.isoformat(),
+                   supplyMode="0", operation="unknown", poEvidenceReason="power-stuck")
+        frame = {"devices":{"home:po":row}}
+        self.assertEqual(assess({}, {}, frame, now), ("power_stuck", 0))
+        self.assertEqual(powerocean_watts(row, now + timedelta(seconds=240)), "frozen")
+        self.assertEqual(powerocean_watts(row, now + timedelta(seconds=241)), "missing")
+        for change in (dict(socOnly=True), dict(estimated=True), dict(retained=True),
+                       dict(batteryW=None), dict(batteryW=True), dict(source="official-api"),
+                       dict(poEvidenceReason="history-unavailable")):
+            self.assertEqual(powerocean_watts(dict(row, **change), now), "missing")

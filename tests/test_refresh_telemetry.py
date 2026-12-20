@@ -94,7 +94,7 @@ class StationWarningTests(unittest.TestCase):
                 original = devices.pop(key)
                 self.assertTrue(warnings())
                 devices[key] = original
-        devices["home:po"].update(supplyMode="0", poEvidenceReason="power-stuck")
+        devices["home:po"].update(supplyMode="0", operation="unknown", poEvidenceReason="power-stuck")
         devices["solovky:r2"]["retained"] = True
         devices["solovky:d2"]["source"] = "official-api"
         devices["unknown-secret"] = {}
