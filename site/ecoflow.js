@@ -147,6 +147,13 @@ function dp3AtDischargeLimit(r){
     if (!value) return {state:'unknown',inferred:false};
     const state=value.operation||'unknown',at=value.updatedMs||Date.parse(value.updatedAt||'')||Date.now();
     const soc=value.socPercent;
+    // Router card only. Missing fields are never equivalent to measured zero.
+    if(key==='dacha:d2'){
+      const {inputW:i,outputW:o}=value;
+      if(!Number.isFinite(i)||!Number.isFinite(o))return {state:'unknown',inferred:false};
+      if(i===0&&o===0)return {state:'holding',inferred:false,zeroFlow:true};
+      return {state:i-o>2?'charging':o-i>2?'discharging':'holding',inferred:false};
+    }
     if(key==='home:po')return powerOceanFlow(value);
     if(key==='solovky:d2')return {state:solovkyOperation(value),inferred:false};
     if(key==='solovky:r2'&&(!Number.isFinite(value.inputW)||!Number.isFinite(value.outputW)))
@@ -172,14 +179,12 @@ function dp3AtDischargeLimit(r){
       // Downstream UPS devices normally rest near their charge limit. This is
       // a provisional UI classification, not evidence that mains is present.
       // Keep the baseline across repeated polls so a substantial SOC drop wins.
-      const secondary=['dacha:d3p','dacha:d2','dacha:r3pw'].includes(key);
+      const secondary=['dacha:d3p','dacha:r3pw'].includes(key);
       const nearLimit=(soc>=77.5&&soc<=80.5)||(soc>=99&&soc<=100);
       const meaningfulDrop=prev?.idle===true&&at>=prev.at&&at-prev.at<=3*3600000&&prev.soc-soc>=2;
       if(secondary&&nearLimit&&!meaningfulDrop&&value.estimated!==true)
         return {state:'holding',inferred:true,maintenance:true,restingAtLimit:true};
-      // The router is a configured low-load case. Otherwise require a measured
-      // SOC trend; zero external watts alone do not prove charging or discharging.
-      const lowLoad=key==='dacha:d2'||falling||Boolean(secondary&&meaningfulDrop);
+      const lowLoad=falling||Boolean(secondary&&meaningfulDrop);
       return {state:lowLoad?'holding':'unknown',inferred:false,lowLoad,zeroFlow:!lowLoad};
     }
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW)){

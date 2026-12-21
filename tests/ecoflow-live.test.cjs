@@ -780,3 +780,39 @@ test('two minutes of polling revalidate only the backup and never renew stale re
   }
  }
 });
+
+test('router duplicate preserves the original pair only for the same genuinely matching sample',async()=>{
+ const key='dacha:d2';
+ for(const [patch,keep] of [[{},true],[{inputW:0},true],[{socPercent:79},false],
+   [{inputW:1},false],[{retained:true},false],[{socOnly:true},false],[{source:'official-api'},false],
+   [{operation:'charging'},false],[{later:true},false]]){
+  const {f,frame,at}=await independentClockFixture(at=>({[key]:{
+   updatedAt:at(130),source:'private-mqtt',socPercent:81,inputW:0,outputW:0,operation:'holding'}}));
+  f.api.acceptFrame({...frame,devices:{[key]:{source:'private-mqtt',socPercent:81,
+   operation:'unknown',updatedAt:at(patch.later?5:130),...patch}}});
+  const row=f.api.reading(key);
+  assert.equal(row?.outputW??null,keep?0:null,JSON.stringify(patch));
+  if(keep){f.advance(111000);assert.equal(f.api.reading(key),null);}
+ }
+});
+
+test('router requests a backup before expiry or on missing power, uses a newer complete packet as a unit',async()=>{
+ const key='dacha:d2',url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ for(const [age,partial,backupAge,expected] of [[225,false,20,'live'],[40,true,20,'published'],[40,true,60,'live'],[40,true,40,'live']]){
+  const f=fixture(),at=s=>new Date(f.now()-s*1000).toISOString();
+  f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+  const devices=Object.fromEntries(['dacha:dp3',key,'solovky:d2','naumenky:d2'].map(k=>[k,
+    {socPercent:81,updatedAt:at(k===key?age:1),source:'private-mqtt',inputW:0,outputW:0}]));
+  if(partial)delete devices[key].outputW;
+  const backup={updatedAt:at(backupAge),socPercent:78,inputW:5,outputW:3};
+  f.setSnapshotResponder(async u=>({ok:true,json:async()=>({version:1,emittedAt:at(0),
+   mode:u===url?'worker-poll':'scheduled',devices:u===url?devices:{[key]:backup},
+   availability:Object.fromEntries(Object.keys(devices).map(k=>[k,'readable']))})}));
+  await f.api.start();
+  assert.equal(f.snapshotCalls.length,2);
+  assert.equal(f.api.statusFor(key),expected);
+  assert.equal(f.api.reading(key).socPercent,expected==='live'?81:78);
+  assert.equal(f.api.reading(key).outputW,expected==='published'?3:partial?null:0);
+  if(!partial){f.advance(16000);assert.equal(f.api.statusFor(key),'published');}
+ }
+});

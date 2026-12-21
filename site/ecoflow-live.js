@@ -195,9 +195,19 @@
   function expiredSoc(value){
     return value?.socUpdatedMs!=null && Date.now()-value.socUpdatedMs>readingAge(value);
   }
+  const routerKey='dacha:d2';
+  const powerPair=r=>Number.isFinite(r?.inputW)&&Number.isFinite(r?.outputW);
+  function routerBackup(key,primary,backup){
+    // Never splice SOC and watts. Only a strictly newer, complete published
+    // measurement can supersede a live partial packet.
+    return key===routerKey&&workerFresh(primary)&&!powerPair(primary)&&
+      powerPair(backup)&&!backup.estimated&&backup.updatedMs>primary.updatedMs&&
+      backup.updatedMs<=Date.now()&&fallbackUsable(key,backup);
+  }
   function reading(key) {
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
+      if(routerBackup(key,primary,backup))return {...backup};
       if(workerFresh(primary)){
         if(key==='dacha:dp3'&&expiredSoc(primary))
           return {...primary,socPercent:null,moduleSocPercent:null,runtimeMinutes:null,chargeMinutes:null};
@@ -238,6 +248,7 @@
   function statusFor(key) {
     if (!enabled) return 'preview';
     if(mode==='worker') {
+      if(routerBackup(key,workerReadings.get(key),fallbackReadings.get(key)))return 'published';
       if(workerFresh(workerReadings.get(key))||riverChargeOnly(key)) return 'live';
       if(fallbackUsable(key,fallbackReadings.get(key))) return 'published';
       return workerReadings.has(key)||fallbackReadings.has(key)?'stale':'waiting';
@@ -271,6 +282,16 @@
     if(Number.isFinite(value.inputW)&&Number.isFinite(value.outputW))return false;
     return ['socPercent','inputW','outputW','operation','flowVersion','supplyMode','batteryW',
       'solarW','chargeMinutes','runtimeMinutes'].every(k=>raw[k]===undefined||raw[k]===prior[k]);
+  }
+  function incompleteRouterRepeat(prior,value,raw){
+    // A partial frame can carry a derived 'unknown' operation. Compare the
+    // underlying fields and the original clock, not that derived label.
+    return prior?.source==='private-mqtt'&&value.source===prior.source&&
+      isoTime(raw.updatedAt)===prior.updatedMs&&prior.socUpdatedMs===value.socUpdatedMs&&
+      powerPair(prior)&&!powerPair(value)&&!prior.retained&&!value.retained&&
+      !raw.socOnly&&value.socPercent===prior.socPercent&&value.socPercent!==null&&
+      (!raw.operation||raw.operation==='unknown'||raw.operation===prior.operation)&&
+      ['inputW','outputW','chargeMinutes','runtimeMinutes'].every(k=>raw[k]===undefined||raw[k]===prior[k]);
   }
   function transportReading(key,entry,emitted,primary,maxAge){
     if(!(primary?WORKER_KEYS.includes(key):KNOWN.has(key))||primary&&entry?.estimated===true)return null;
@@ -344,6 +365,7 @@
       const value=transportReading(key,entry,emitted,primary,maxAge);
       if(!value)continue;
       const prior=next.get(key);
+      if(primary&&key===routerKey&&incompleteRouterRepeat(prior,value,entry)){usable++;continue;}
       if((!prior||prior.updatedMs<=value.updatedMs)&&
         !(primary&&key==='dacha:dp3'&&incompleteDeltaRepeat(prior,value,entry)))next.set(key,value);
       usable++;
@@ -425,6 +447,7 @@
       ]);
     }finally{if(timer!==undefined)clearTimeout(timer);}
   }
+  let routerBackupCheckedAt=null;
   async function getWorkerSnapshot() {
     let primaryOk=false, fallbackOk=false;
     try{
@@ -437,8 +460,15 @@
       pendingNotify=false;
       notify({kind:'initial'});
     }
-    if(!primaryOk||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
+    // Check the published backup before the router expires between polls.
+    const router=workerReadings.get(routerKey);
+    const routerNeedsBackup=workerFresh(router)&&
+      (routerBackupCheckedAt===null||Date.now()-routerBackupCheckedAt>=pollDelay())&&
+      (!powerPair(router)||
+      Date.now()+pollDelay()-router.updatedMs>readingAge(router));
+    if(!primaryOk||routerNeedsBackup||OFFICIAL_KEYS.some(key=>!workerFresh(workerReadings.get(key))||workerAvailability[key]!=='readable')){
       try{
+        routerBackupCheckedAt=Date.now();
         const backup=await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000,true);
         fallbackOk=acceptWorkerFrame(backup.frame,'fallback');
         fallbackCache=fallbackOk&&backup.tag?backup:null;
