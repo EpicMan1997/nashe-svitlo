@@ -28,6 +28,8 @@ function dp3AcEvidence(payload,cmdFunc,cmdId){
   while(i<payload.length){
    const key=varint(),field=Number(key>>3n),wire=Number(key&7n);
    if(!field||field>536870911)throw Error('invalid_tag');
+   if(([47,61,62,202].includes(field)&&wire!==0)||
+      ([3,4,54].includes(field)&&wire!==5))store(field,null);
    if(wire===0){
     const val=varint();
     if([47,61,62,202].includes(field))store(field,val<=4294967295n?Number(val):null);

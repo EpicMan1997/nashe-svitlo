@@ -16,6 +16,8 @@ def main():
     report(modules[name][1])
     from collector_router_window import report as router_window_report
     router_window_report(name, modules)
+    from collector_dp3_ac import report as dp3_candidate
+    dp3_candidate(name,modules)
     source=modules[name][1].decode()
     from dp3_ac_probe import inspect as inspect_dp3_ac, decode_shape, decoder_links, expression_shapes
     print("DP3_AC_DECODER "+json.dumps(inspect_dp3_ac(source),sort_keys=True),flush=True)

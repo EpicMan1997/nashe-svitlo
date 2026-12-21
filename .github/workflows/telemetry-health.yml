@@ -14,6 +14,7 @@ on:
       - 'scripts/collector_probe.py'
       - 'scripts/dp3_ac_probe.py'
       - 'scripts/dp3_ac_decoder.py'
+      - 'scripts/collector_dp3_ac.py'
       - 'scripts/collector_router_window.py'
       - 'cloudflare/collector.lock.json'
       - 'cloudflare/collector.router-window.json'

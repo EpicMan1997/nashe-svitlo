@@ -41,3 +41,22 @@ function readProto(packet, timestamp) {
         rendered=json.dumps(result)
         for private in ("private-value","privateValue","never.visible"):
             self.assertNotIn(private,rendered)
+
+    def test_link_and_token_shapes_do_not_emit_private_literals(self):
+        from dp3_ac_probe import decoder_links, expression_shapes
+        source="""function decode(raw) {
+          const privateThing=fields(raw);
+          const key="sensitive-word";
+          if(privateThing!==254) return null;
+          return bf(raw,1);
+        }
+        const privateResult=decode(payload);
+        """
+        links=decoder_links(source)
+        self.assertEqual(links["argument"],"raw")
+        self.assertIn(["privateThing","fields","raw",None],links["assignments"])
+        self.assertIn(["privateResult","payload"],links["callsites"])
+        shape=json.dumps(expression_shapes(source))
+        self.assertIn("fields",shape)
+        self.assertNotIn("privateThing",shape)
+        self.assertNotIn("sensitive-word",shape)
