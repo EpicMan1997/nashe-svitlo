@@ -19,7 +19,16 @@ function packet(delta,chargeAge,inAge,outAge,watts=25){
  return {devices:{[station]:{telemetry,fields,receivedAt:new Date(current).toISOString()}}};
 }
 function make(previous,delta,...args){
- return stabilizeFrame(empty(),packet(delta,...args),previous,now+delta*1000);
+ const raw=packet(delta,...args),initial=empty(),row=raw.devices[station];
+ // Non-RIVER stations also pass through the normalizer before stabilization.
+ // Give the stabilizer coherent normalized input, without making up missing fields.
+ if(station!=='solovky:r2'){
+  const timestamps=Object.values(row.fields).map(field=>Date.parse(field.at));
+  const at=new Date(Math.min(...timestamps)).toISOString();
+  initial.devices={[station]:{...row.telemetry,updatedAt:at,source:'private-mqtt'}};
+  initial.availability={[station]:'readable'};
+ }
+ return stabilizeFrame(initial,raw,previous,now+delta*1000);
 }
 function summarize(frame,delta){
  const r=safeFrame(frame,now+delta*1000).devices[station];
@@ -64,7 +73,10 @@ def run(data,harness,station="solovky:r2"):
                               capture_output=True,timeout=15)
         if result.returncode or len(result.stdout)>1024:
             raise ValueError("Collector probe did not complete")
-        return validated(json.loads(result.stdout))
+        summary=validated(json.loads(result.stdout))
+    if summary["complete"]!="pair_current" or summary["zero"]!="pair_current":
+        raise ValueError("Synthetic fixture did not reach station")
+    return summary
 
 
 def report(data):

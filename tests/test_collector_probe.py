@@ -12,6 +12,11 @@ class ProbeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validated({**summary,**change})
 
+    def test_no_probe_success_when_station_not_reached(self):
+        with self.assertRaisesRegex(ValueError,"fixture did not reach"):
+            run(b'', "const now=Date.now(),empty=()=>({});"
+                "const stabilizeFrame=()=>({devices:{}}),safeFrame=x=>x;")
+
     def test_synthetic_clock_categories(self):
         harness="""
         const now=Date.now(),empty=()=>({}),safeFrame=frame=>frame;
