@@ -1,10 +1,10 @@
 {
-  "checked_at": "2026-12-21T15:32:41+00:00",
-  "run_id": "50834763689",
+  "checked_at": "2026-12-21T15:33:30+00:00",
+  "run_id": "50835058731",
   "run_attempt": "1",
   "unit_tests": "success",
   "outage_refresh": "success",
   "validation": "success",
-  "deployment": "success",
-  "live_verification": "failure"
+  "deployment": "failure",
+  "live_verification": "skipped"
 }
