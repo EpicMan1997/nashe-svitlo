@@ -72,7 +72,19 @@ def weekly_quality(actual, today):
         observed = counts["inferred"] + counts["confirmed"]
         eligible = counts["minutes"] - counts["excluded"]
         complete = eligible > 0 and not counts["missing_minutes"] and not counts["invalid_minutes"]
+        # Round the allowed gap down: a displayed 99.00% can still miss by a minute.
+        allowed_unknown = eligible * (100 - target) // 100
+        needed = max(0, counts["unknown"] - allowed_unknown)
+        # Bounds overlap the total. They are not proposed backfills.
+        deficit = {
+            "minutes": needed,
+            "min_with_contact": max(0, needed - counts["unknown_without_confirmed_contact"]),
+            "min_without_confirmed_contact": max(0, needed - counts["unknown_with_contact"]),
+            "min_between_changes": max(0, gaps["gap_boundaries"]["between_changes"]["minutes"]
+                                       - allowed_unknown),
+        } if complete else None
         report[place] = {
+            "deficit": deficit,
             "start": str(today - timedelta(days=7)), "end": str(today - timedelta(days=1)),
             **counts, "target_pct": target, "gaps": gaps if complete else None,
             "coverage_pct": round(100 * observed / eligible, 2) if complete else None,

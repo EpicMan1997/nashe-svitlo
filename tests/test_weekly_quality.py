@@ -34,6 +34,19 @@ class WeeklyQualityTests(unittest.TestCase):
         row = self.report()
         self.assertEqual(row["coverage_pct"], 99)
         self.assertFalse(row["target_met"])
+        self.assertEqual(row["deficit"]["minutes"], 1)
+
+    def test_minimum_minutes_by_contact_and_transition_are_independent_bounds(self):
+        self.days["2026-12-15"] = "1"*30 + "0"*300 + "2"*1110
+        self.location["coverage"] = {"2026-12-15": "1"*150 + "0"*1290}
+        self.assertEqual(self.report()["deficit"], {
+            "minutes": 200, "min_with_contact": 20,
+            "min_without_confirmed_contact": 80, "min_between_changes": 200})
+        self.days["2026-12-15"] = "1"*30 + "0"*100 + "3"*1310
+        self.assertEqual(self.report()["deficit"]["minutes"], 13)
+        self.assertEqual(self.report()["deficit"]["min_between_changes"], 0)
+        self.days["2026-12-15"] = "1"*1440
+        self.assertEqual(set(self.report()["deficit"].values()), {0})
 
     def test_no_score_for_missing_invalid_or_fully_excluded_period(self):
         del self.days["2026-12-12"]
@@ -42,6 +55,7 @@ class WeeklyQualityTests(unittest.TestCase):
         self.assertEqual((row["missing_minutes"], row["invalid_minutes"]), (120, 1440))
         self.assertIsNone(row["target_met"])
         self.assertIsNone(row["coverage_pct"])
+        self.assertIsNone(row["deficit"])
         self.location["days"] = {f"2026-12-{n}": "3"*1440 for n in range(12, 20)}
         self.assertIsNone(self.report()["coverage_pct"])
 
