@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=222" defer></script><script src="./ecoflow.js?v=222" defer></script>
+<script src="./ecoflow-live.js?v=223" defer></script><script src="./ecoflow.js?v=223" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -329,6 +329,8 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .metric-info-trigger:focus-visible{background:#2c4260;color:#fff;border-color:#8da7c7}
 .metric-info-control .metric-info-tooltip{left:auto;right:0;bottom:calc(100% + 10px);
   transform:none;z-index:120;width:min(305px,calc(100vw - 44px));max-width:calc(100vw - 44px);max-height:min(36vh,200px);overflow:auto;overscroll-behavior:contain}
+#observationCoverage:empty{display:none}
+#observationCoverage{font-weight:650;color:#bfdbfe}
 .metric-info-tooltip b{display:block;margin-bottom:7px;font-size:13px}
 .metric-info-tooltip>span{display:block;margin-top:7px}
 .metric-info-tooltip strong{font-weight:730}
@@ -632,7 +634,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #languageToggle{grid-column:3;grid-row:1;justify-self:end;flex:none;min-width:44px;min-height:40px;border:1px solid #40546f;border-radius:12px;background:#19283d;color:#c4ddff;font:700 14px system-ui;cursor:pointer}
 #languageToggle:hover,#languageToggle:focus-visible{background:#29466a;color:white}
 html[lang=en] .fact-prefix:empty{display:none}
-</style><link rel="stylesheet" href="./ecoflow.css?v=222">
+</style><link rel="stylesheet" href="./ecoflow.css?v=223">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-controls="locationMenu" aria-expanded="false"><span id="locationLabel">Дача</span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловко <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменко <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>

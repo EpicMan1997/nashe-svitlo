@@ -1496,3 +1496,15 @@ test('late telemetry cannot restart the opening or indefinitely delay the schedu
     assert.deepEqual(events,['svitlo:revealed']);
   }
 });
+
+test('match help uses elapsed observations without future padding, estimates or generator time',()=>{
+ const hint=Function(source.slice(source.indexOf('function observationHint('),source.indexOf('function showToday('))+';return observationHint')();
+ const totals=[1410,5,5,10,5,5];
+ assert.equal(hint(totals,50),'Дані є за 50% часу без генератора.');
+ assert.equal(hint(totals,30),'');
+ assert.equal(hint([1430,0,0,10,0,0],10),'');
+ assert.equal(hint([1440,0,0,0,0,0],0),'');
+ assert.equal(hint([1440,0,0,0,0,0],10),'Дані є за 0% часу від опівночі.');
+ assert.equal(hint([1439,1,0,0,0,0],600),'Дані є за <1% часу від опівночі.');
+ assert.equal(hint([1,1498,0,0,0,0],1499),'Дані є за <100% часу від опівночі.');
+});

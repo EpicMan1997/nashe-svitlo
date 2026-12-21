@@ -110,6 +110,21 @@ def check(browser, url, width, height, standalone):
     trigger.tap()
     tooltip.wait_for(state="visible")
     assert "Schedule match" in tooltip.inner_text()
+    # No live network in this fixture. Exercise the real dashboard update and
+    # language observer while help is open, including clearing a stale hint.
+    page.evaluate("""() => {
+      const before = window.NasheSvitloEcoFlowLive;
+      window.NasheSvitloEcoFlowLive = {...before, actual: () => ({locations:{dacha:{days:{}}}})};
+      window.dispatchEvent(new Event('svitlo:actual-update'));
+    }""")
+    hint = page.locator("#observationCoverage")
+    if page.evaluate("new Date().getHours() + new Date().getMinutes() > 0"):
+        assert "Data covers 0%" in hint.inner_text()
+    page.evaluate("""() => {
+      window.NasheSvitloEcoFlowLive = {...window.NasheSvitloEcoFlowLive, actual: () => null};
+      window.dispatchEvent(new Event('svitlo:actual-update'));
+    }""")
+    assert hint.text_content() == ""
     trigger.tap()
     page.locator('[data-tab="tomorrow"]').tap()
     page.locator("#locationButton").tap()
