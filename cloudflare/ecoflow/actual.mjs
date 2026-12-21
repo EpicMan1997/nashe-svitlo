@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=38;
+export const SUPPLY_INFERENCE_VERSION=39;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -38,7 +38,7 @@ const supplyPolicies=new Map([
  [TRACKED.solovky,{infer:inferSolovky,delay:()=>MIN,compatible:p=>p.solovkyFlowVersion===2}]
 ]);
 export function inferSupply(key,r,prior,at){
- if(!r||r.estimated===true||r.source==='official-api'||r.socOnly===true)return null;
+ if(!r||r.estimated===true||r.retained===true||r.source==='official-api'||r.socOnly===true)return null;
  return (supplyPolicies.get(key)?.infer??inferOtherCard)(r,prior,at);
 }
 function inferHome(r){
@@ -453,7 +453,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
  const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
-  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true)continue;
+  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true||r?.retained===true)continue;
   const stamp=Date.parse(r.socUpdatedAt??'');
   if(finite(stamp)&&stamp<=now&&now-stamp<=900000&&Math.abs(stamp-at)>30000&&
      dateKey(stamp)===dateKey(at)&&!conflictingCharge(r)&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100){

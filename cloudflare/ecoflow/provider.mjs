@@ -6,6 +6,7 @@ const BINDINGS = Object.freeze({
   "solovky:d2": "d24c12954582cbdf8ccb5620662ea2967a0c7be83b0d2cd0364ec4d8adebfe16",
   "naumenky:d2": "0bef920a44996b365ef81e3d6bd38c7c4e37a2e089e8abf41a6af218222d4013"
 });
+export const OFFICIAL_AGE=150000;
 const MIN_MS = 60000; // Start conservatively; shorten only after checking upstream limits.
 const MAX_MS = 15*60000;
 const FIELDS = {
@@ -126,6 +127,13 @@ async function collect(env,previous=null){
     }catch(err){
       const reason=err instanceof ApiError?err.kind:'api_error';
       frame.availability[key]=reason==='rate_limited'?'rate_limited':'api_error';
+      // Only after an explicit online list result and an unambiguous mapping.
+      // Never mask a provider error, renew the clock or retry a throttled request.
+      const prior=previous?.devices?.[key],age=Date.now()-Date.parse(prior?.updatedAt);
+      if((['network','timeout','rate_limited'].includes(reason)||/^http_5\d\d$/.test(reason))&&
+         prior?.source==='official-api'&&prior.estimated!==true&&prior.socOnly!==true&&
+         age>=0&&age<=OFFICIAL_AGE&&['socPercent','inputW','outputW'].every(f=>validNumber(prior[f],f)))
+        frame.devices[key]={...prior,retained:true};
       problem=reason;
       if(reason==='rate_limited')break;
     }

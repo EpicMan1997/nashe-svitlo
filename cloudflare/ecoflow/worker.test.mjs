@@ -1554,3 +1554,50 @@ test('DP3 short same-state gaps separate opposite decisions and legacy tags with
   assert.equal(JSON.stringify(frame).includes('dp3Trace'),false);
  }
 });
+
+test('transient quota errors keep only fresh complete online REST cards, never renew or notify',async t=>{
+ const key='dacha:dp3',env={ECOFLOW_ACCESS_KEY:'test',ECOFLOW_SECRET_KEY:'test'};
+ let online=1,status=503;
+ t.mock.method(globalThis,'fetch',async url=>String(url).includes('/device/list')?
+   Response.json({data:[{sn:'test',productName:'DELTA Pro 3',online}]}):new Response(null,{status}));
+ const now=Date.now(),updatedAt=new Date(now-70000).toISOString();
+ const row={source:'official-api',updatedAt,socPercent:65,inputW:300,outputW:0};
+ const attempt=patch=>collect(env,{devices:{[key]:{...row,...patch}}});
+ for(status of [503,429]){
+  const {frame,problem}=await attempt({});
+  assert.equal(problem,status===429?'rate_limited':'http_503');
+  const card=mergeSources(null,frame,now).devices[key];
+  assert.equal(card.retained,true);
+  assert.equal(card.updatedAt,updatedAt);
+  assert.equal(mergeSources(null,frame,now+80001).devices[key],undefined);
+  assert.equal(inferSupply(key,card),null);
+  assert.equal(classifyDp3Frame(frame,null,now).baseline,null);
+  for(const patch of [{source:'private-mqtt'},{updatedAt:new Date(now-160000).toISOString()},
+      {inputW:null},{estimated:true},{socOnly:true},{updatedAt:new Date(now+60000).toISOString()}])
+    assert.equal((await attempt(patch)).frame.devices[key],undefined);
+ }
+ status=403;
+ assert.equal((await attempt({})).frame.devices[key],undefined);
+ status=503;online=0;
+ assert.equal((await attempt({})).frame.devices[key],undefined);
+});
+test('retained MQTT packet cannot change DP3 baseline, supply or Telegram state',()=>{
+ const key='dacha:dp3',now=Date.now(),prior={at:now-20000,mode:'holding'};
+ const row={updatedAt:new Date(now).toISOString(),retained:true,socPercent:75,inputW:0,outputW:300};
+ const frame=mergeSources({devices:{[key]:row}},null,now);
+ const {frame:result,baseline}=classifyDp3Frame(frame,prior,now);
+ assert.equal(baseline,prior);
+ const card=result.devices[key];
+ assert.equal(card.retained,true);
+ assert.equal(inferSupply(key,card),null);
+ assert.equal(telegramObservation({},card,now).message,null);
+ assert.equal(telegramDecision({},card,now,'test').state.lastGoodAt,undefined);
+});
+test('a retained PowerOcean packet cannot add private replay samples or charge evidence',()=>{
+ const now=Date.now(),updatedAt=new Date(now).toISOString();
+ const row={updatedAt,socUpdatedAt:updatedAt,socPercent:60,gridW:350,homeW:200,retained:true};
+ assert.deepEqual(mergePowerOceanSamples([],[row],now),[]);
+ assert.equal(independentPowerOceanSoc(row,now),null);
+ assert.equal(retainPowerOcean(null,{devices:{'home:po':row}},now),null);
+ assert.equal(mergePowerOceanSamples([],[{...row,retained:false}],now).length,1);
+});

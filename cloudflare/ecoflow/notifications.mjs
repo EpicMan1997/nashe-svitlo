@@ -22,6 +22,7 @@ export function classifyDp3Frame(frame,previous,now=Date.now()){
   const r=safeReading(raw,raw?.source==='private-mqtt'?'private-mqtt':'official-api',now,key);
   const withReading=reading=>({...frame,devices:{...frame.devices,[key]:reading}});
   const usable=previous&&Number.isFinite(previous.at)&&['charging','discharging','holding'].includes(previous.mode);
+  if(r?.retained)return {frame,baseline:previous??null};
   if(!COMPLETE(r)){
     return {frame:raw?withReading({...raw,operation:'unknown',flowVersion:1}):frame,baseline:previous??null};
   }
@@ -70,7 +71,7 @@ export function telegramCard(mode,r,{startup=false,updateAt=null}={}){
 }
 function telegramReading(raw,now,maxAge=null){
   const source=raw?.source==='private-mqtt'?'private-mqtt':'official-api';
-  const r=raw?.estimated===true?null:safeReading(raw,source,now,TELEGRAM_STATION,maxAge);
+  const r=raw?.estimated===true||raw?.retained===true?null:safeReading(raw,source,now,TELEGRAM_STATION,maxAge);
   if(!COMPLETE(r))return null;
   if(raw.flowVersion===1){
     if(!['charging','discharging','holding'].includes(raw.operation))return null;

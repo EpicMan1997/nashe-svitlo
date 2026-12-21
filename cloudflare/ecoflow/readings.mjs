@@ -1,20 +1,20 @@
 import {powerOceanFlow,conflictingCharge} from './actual.mjs';
-import {ApiError,validNumber,emptyFrame} from './provider.mjs';
+import {ApiError,validNumber,emptyFrame,OFFICIAL_AGE} from './provider.mjs';
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
 const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
-const PRIVATE_AGE=240000,OFFICIAL_AGE=150000,POWER_OCEAN_HISTORY_AGE=24*3600000;
+const PRIVATE_AGE=240000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
 // PowerOcean measures SOC and signed power asynchronously. Keep their clocks
 // independent; a separate SOC observation is never attached to current watts.
 export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
- if(!raw||raw.estimated===true||conflictingCharge(raw))return null;
+ if(!raw||raw.estimated===true||raw.retained===true||conflictingCharge(raw))return null;
  // Some collector revisions carry a separate clock directly on the sample.
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
   const at=Date.parse(r?.updatedAt??'');
-  if(!r||r.estimated===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
+  if(!r||r.estimated===true||r.retained===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
   valid.push({at,socPercent:r.socPercent});
  }
  valid.sort((a,b)=>b.at-a.at);
@@ -32,10 +32,12 @@ export function powerOceanComplete(reading,cached,now=Date.now()){
 }
 function safeReading(raw,source,now,key,maxAge=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.estimated===true)return null;
+ const retained=raw.retained===true;
  if(raw.socOnly===true)raw={socPercent:raw.socPercent,updatedAt:raw.updatedAt,socUpdatedAt:raw.socUpdatedAt,socChoice:raw.socChoice,socObservation:raw.socObservation};
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
  if(!Number.isFinite(at)||at>now||now-at>age||(key!=='home:po'&&!validNumber(raw.socPercent,'socPercent')))return null;
  const r={socPercent:validNumber(raw.socPercent,'socPercent')?raw.socPercent:null,updatedAt:new Date(at).toISOString(),source};
+ if(retained)r.retained=true;
  for(const k of ['inputW','outputW','runtimeMinutes','chargeMinutes'])if(validNumber(raw[k],k))r[k]=raw[k];
  if(key==='home:po'){
   // Preserve the semantics of grid import and house consumption; no invented battery watts.
@@ -69,7 +71,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
   independentPowerOceanSoc(mqtt?.devices?.['home:po'],now),independentPowerOceanSoc(mqtt?.lastKnown?.['home:po'],now)];
  for(const raw of candidates){
-  if(raw?.estimated===true)continue;
+  if(raw?.estimated===true||raw?.retained===true)continue;
   let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
   if(!r||!Number.isFinite(r.socPercent))continue;
   const socAt=Date.parse(r.socUpdatedAt??r.updatedAt);
