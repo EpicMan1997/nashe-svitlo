@@ -484,11 +484,18 @@ test('Cron saves message ID, edits only latest active card, and does not post on
  assert.match(calls[0].body.text,/\nОновлено: \d{2}:\d{2}$/);assert.doesNotMatch(calls[0].body.text,/Повідомлення:/);
  saved.lastEditAt=now-300001;saved.lastSentAt=now-300001;
  map.set('state',frame(now-1000,1500,0,68));const result=await (await tick()).json();
+ assert.equal(result.recentSend,true);
  assert.equal(result.status,'edited');assert.equal(calls.length,2);assert.match(calls[1].url,/editMessageText$/);
  assert.equal(calls[1].body.message_id,123);assert.match(calls[1].body.text,/68%/);
  await tick();assert.equal(calls.length,2);
  map.get('telegram-dacha-dp3-v2').lastEditAt=now-300001;
  map.set('state',frame(now,80,80));await tick();assert.equal(calls.length,2);
+ for(const patch of [{lastSentAt:now-86400000},{lastSentAt:now+60000},{messageId:null},{destination:'other'}]){
+  map.set('telegram-dacha-dp3-v2',{...saved,...patch});
+  map.set('state',{nextAt:now+60000,frame:{devices:{}}});
+  assert.equal((await (await tick()).json()).recentSend,false);
+ }
+ assert.equal(calls.length,2);
 });
 
 test('Explicit one-time card sync sends genuine active data once, never holding or stale data',()=>{
@@ -1512,4 +1519,15 @@ test('DELTA 2 counts only unique intervals with inclusive 120s and 240s boundari
  assert.equal(view(9,base+26*3600000).delta2Intervals,undefined);
  add(26*3600);
  assert.equal(Object.keys(loc.d2Hours).length,1);
+});
+
+test('Telegram cron emits one parseable receipt without raw state or identifiers',async t=>{
+ const lines=[],log=console.log;
+ t.after(()=>{console.log=log;});
+ console.log=(...args)=>lines.push(args);
+ const summary={status:'checked',reason:'unchanged',retryPending:false,deliveryError:null,recentSend:true};
+ const stub={fetch:async()=>Response.json({...summary,readingAt:'hidden',messageId:123,destination:'secret'})};
+ await worker.scheduled({},{TELEGRAM_BOT_TOKEN:'test',TELEGRAM_CHAT_ID:'123',
+  TELEMETRY:{idFromName:x=>x,get:()=>stub}});
+ assert.deepEqual(lines,[['telegram cron '+JSON.stringify(summary)]]);
 });

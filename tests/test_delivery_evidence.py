@@ -33,3 +33,12 @@ class DeliveryEvidenceTests(unittest.TestCase):
             req = call.args[0]
             self.assertTrue(req.full_url.endswith("/workers/observability/telemetry/query"))
             self.assertIs(json.loads(req.data)["dry"], True)
+
+    def test_stored_send_at_tick_is_distinct_from_current_send(self):
+        record = dict(status="checked", reason="unchanged", deliveryError=None,
+                      retryPending=False, recentSend=True)
+        self.assertEqual(statuses("telegram cron " + json.dumps(record)), {"stored_ack_at_tick"})
+        self.assertEqual(statuses(dict(record, status="edit_failed")), {"stored_ack_at_tick", "edit_failed"})
+        for value in (False, None, "true", 1):
+            self.assertFalse(statuses(dict(record, recentSend=value)))
+        self.assertFalse(statuses({"recentSend": True}))

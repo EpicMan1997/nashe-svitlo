@@ -218,7 +218,11 @@ export class TelemetryGate {
       }
     }
     if(next!==prior)await this.state.storage.put(TELEGRAM_KEY,next);
-    return {status,reason:observation.reason,deliveryError,connectionLost:next.connectionLost===true,retryPending:status==='retry_backoff'||status==='send_failed',readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
+    // Only a successful send stores all three fields. Edits never refresh
+    // lastSentAt. Do not export any identifier or the exact send time.
+    const recentSend=next.destination===destination&&Number.isSafeInteger(next.messageId)&&next.messageId>0&&
+      Number.isFinite(next.lastSentAt)&&next.lastSentAt<=now&&now-next.lastSentAt<86400000;
+    return {status,reason:observation.reason,deliveryError,recentSend,connectionLost:next.connectionLost===true,retryPending:status==='retry_backoff'||status==='send_failed',readingPresent:!!raw,readingAt:raw?.updatedAt??null,readingAgeSeconds:raw?.updatedAt?Math.round((Date.now()-Date.parse(raw.updatedAt))/1000):null,source:raw?.source??null,stable:next.stable??null,candidate:next.candidate??null,count:next.count??0};
   }
   async fetch(request){
     const path=new URL(request.url).pathname;
@@ -275,7 +279,9 @@ export default {
     const stub=env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1'));
     const response=await stub.fetch('https://internal/telegram-tick',{method:'POST'});
     const diagnostic=await response.json();
-    console.log('telegram cron',diagnostic);
+    // One JSON message is searchable even when the log sink drops extra arguments.
+    const {status,reason,retryPending,deliveryError,recentSend}=diagnostic;
+    console.log('telegram cron '+JSON.stringify({status,reason,retryPending,deliveryError,recentSend}));
     if(!response.ok)throw new Error('telegram_tick_failed');
   },
   async fetch(request,env){

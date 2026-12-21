@@ -13,8 +13,12 @@ def statuses(value, depth=0):
         status = value.get("status")
         if ("deliveryError" in value and type(value.get("retryPending")) is bool
                 and isinstance(value.get("reason"), str) and isinstance(status, str)
-                and status in ("sent", "send_failed", "edited", "edit_failed", "retry_backoff")):
-            result.add(status)
+                and status in ("checked", "sent", "send_failed", "edited", "edit_failed", "retry_backoff")):
+            if status != "checked":
+                result.add(status)
+            if value.get("recentSend") is True:
+                # At the time of that tick, not necessarily the time of this audit.
+                result.add("stored_ack_at_tick")
         children = value.values()
     elif isinstance(value, list):
         children = value
@@ -61,5 +65,5 @@ def probe(cf):
     print("TELEGRAM_EVIDENCE " + json.dumps({"observed": sorted(seen), "unavailable_queries": unavailable}))
     if seen.intersection({"send_failed", "edit_failed", "retry_backoff"}):
         print("::warning::Telegram delivery failure or backoff observed in sampled gateway logs")
-    if "sent" not in seen:
+    if not seen.intersection({"sent", "stored_ack_at_tick"}):
         print("::warning::No Telegram send acknowledgement verified in sampled gateway logs")
