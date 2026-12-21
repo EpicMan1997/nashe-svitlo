@@ -13,6 +13,7 @@ on:
       - 'scripts/collector_revision.py'
       - 'scripts/collector_probe.py'
       - 'scripts/dp3_ac_probe.py'
+      - 'scripts/dp3_ac_decoder.py'
       - 'scripts/collector_router_window.py'
       - 'cloudflare/collector.lock.json'
       - 'cloudflare/collector.router-window.json'
@@ -37,6 +38,13 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/audit_private_telemetry.py
+  sample:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Sample normal telemetry collection cycles
-        if: always() && !cancelled()
         run: python3 scripts/audit_telemetry_health.py

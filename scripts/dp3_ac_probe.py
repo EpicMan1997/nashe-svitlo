@@ -40,3 +40,25 @@ def inspect(source):
     # Fixed names only, no values or source excerpts.
     return {"fields": {field:source.count(field) for field in FIELDS},
             "functions":functions[:30]}
+
+def decode_shape(source):
+    """Describe data flow, never emit literals or complete statements."""
+    match = re.search(r"\bfunction\s+decode\s*\(([^(){}]{0,100})\)\s*\{",source)
+    if not match:
+        return {"present":False}
+    tail = source[match.end():]
+    end = re.search(r"\b(?:async\s+)?function\s+[A-Za-z_$][\w$]*\s*\(",tail)
+    block = (tail[:end.start()] if end else tail)[:12000]
+    identifier = r"[A-Za-z_$][A-Za-z0-9_$]{0,50}"
+    literals = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""")
+    clean = re.sub(r"/\*.*?\*/|//[^\n]*","",literals.sub("STRING",block),flags=re.S)
+    calls = re.findall(r"\b("+identifier+r")\s*\(",clean)
+    return {
+        "present":True,
+        "argument_count":len(match.group(1).split(",")),
+        "calls":sorted(set(calls))[:50],
+        "members":sorted(set(re.findall(r"\b("+identifier+r")\.("+identifier+r")\b",clean)))[:80],
+        "display_tests":re.findall(r"\b("+identifier+r")\s*={2,3}\s*(254|21)\b",clean)[:20],
+        "declarations":re.findall(r"\b(?:let|const|var)\s+("+identifier+r")\s*=",clean)[:50],
+        "call_sites":len(re.findall(r"\bdecode\(",source))-1,
+    }

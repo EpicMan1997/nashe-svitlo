@@ -25,3 +25,19 @@ function readProto(packet, timestamp) {
         rendered=json.dumps(report)
         self.assertNotIn("secret-not-for-logging",rendered)
         self.assertNotIn("timestamp",rendered)
+
+    def test_shape_only_returns_identifiers_and_public_command_numbers(self):
+        from dp3_ac_probe import decode_shape
+        result=decode_shape("""function decode(data) {
+          const envelope=unpack(data);
+          const secret="private-value.x";
+          // comment.privateValue
+          if(envelope.cmd===254 && envelope.id===21) return parse(envelope.payload);
+        }
+        function other(){return "never.visible";}
+        """)
+        self.assertIn(["cmd","254"],[list(x) for x in result["display_tests"]])
+        self.assertIn(("envelope","payload"),result["members"])
+        rendered=json.dumps(result)
+        for private in ("private-value","privateValue","never.visible"):
+            self.assertNotIn(private,rendered)
