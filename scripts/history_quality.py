@@ -19,8 +19,26 @@ def dp3_contact_gaps(actual):
 
 
 def dp3_short_transitions(actual):
+    return _short_gaps(actual.get("dp3ShortTransitions24h"))
+
+
+def dp3_short_same_state(actual):
+    return _short_gaps(actual.get("dp3ShortSameState24h"))
+
+
+def delta2_intervals(actual):
+    counts = actual.get("delta2Intervals")
+    if not isinstance(counts, dict) or counts.keys() != {"upTo120", "upTo240", "over240"}:
+        return None
+    if any(type(n) is not int or n < 0 for n in counts.values()):
+        return None
+    total = sum(counts.values())
+    if 10 <= total <= 86400000:
+        return {**counts, "intervals": total}
+
+
+def _short_gaps(report):
     """Accept counts only. Every gap needs a known minute on either side."""
-    report = actual.get("dp3ShortTransitions24h")
     keys = {"edge_pair", "extra_classified", "idle", "low_load", "partial", "other", "mixed", "unresolved"}
     if not isinstance(report, dict) or report.keys() != keys:
         return None

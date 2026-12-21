@@ -2,7 +2,8 @@
 import json
 from copy import deepcopy
 from snapshot_checks import validate_history
-from history_quality import dp3_contact_gaps, dp3_short_transitions, weekly_quality
+from history_quality import (delta2_intervals, dp3_contact_gaps, dp3_short_same_state,
+                             dp3_short_transitions, weekly_quality)
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -306,6 +307,12 @@ def main():
             short = dp3_short_transitions(frame)
             if short is not None:
                 print('DP3_SHORT_TRANSITIONS_24H ' + json.dumps(short, sort_keys=True))
+            same = dp3_short_same_state(frame)
+            if same is not None:
+                print('DP3_SHORT_SAME_STATE_24H ' + json.dumps(same, sort_keys=True))
+            intervals = delta2_intervals(frame)
+            if intervals is not None:
+                print('DELTA2_INTERVALS ' + json.dumps(intervals, sort_keys=True))
             print('WEEKLY_QUALITY ' + json.dumps(weekly_quality(frame, today), sort_keys=True))
         except (ValueError, TypeError, KeyError, AttributeError):
             print('::warning::Weekly gateway coverage unavailable.')

@@ -1478,3 +1478,38 @@ test('DP3 short transition excludes equal or missing states and separates extra 
  for(const s of ['1000001','3000001','0000001','200000','2000003'])
   assert.ok(Object.values(gaps(s)).every(x=>x.gaps===0&&x.minutes===0));
 });
+
+test('DP3 short same-state gaps are disjoint from transitions and respect contact',()=>{
+ const day='2026-12-21',now=Date.parse(day+'T01:00:00Z');
+ const loc={days:{[day]:'10000010002'.padEnd(1440,'0')},coverage:{[day]:'1'.repeat(1440)},
+  dp3Trace:{[day]:'0C0I0C0C0C'.padEnd(1440,'0')}};
+ const view=days=>publicActual({locations:{dacha:loc}},now,days);
+ assert.equal(view(3).dp3ShortSameState24h,undefined);
+ assert.deepEqual(view(9).dp3ShortSameState24h.idle,{gaps:1,minutes:5});
+ assert.deepEqual(view(9).dp3ShortTransitions24h.edge_pair,{gaps:1,minutes:3});
+ assert.equal(view(9).dp3ShortSameState24h.edge_pair.gaps,0);
+ loc.coverage[day]='1110'.padEnd(1440,'1');
+ assert.equal(view(9).dp3ShortSameState24h.idle.gaps,0);
+});
+
+test('DELTA 2 counts only unique intervals with inclusive 120s and 240s boundaries',()=>{
+ const base=Date.parse('2026-12-20T23:58:00Z');
+ let loc={};
+ function add(sec,extra={}){
+  const at=base+sec*1000;
+  loc=observeSupply(loc,{updatedAt:new Date(at).toISOString(),source:'private-mqtt',inputW:10,...extra},
+   'solovky:d2',at);
+ }
+ const view=(days=9,now=base+1800000)=>publicActual({locations:{solovky:loc}},now,days);
+ for(let i=0;i<=8;i++)add(i*120);
+ add(960);add(980,{retained:true});add(990,{source:'official-api'});
+ add(1200);
+ assert.equal(view().delta2Intervals,undefined);
+ add(1441);
+ assert.deepEqual(view().delta2Intervals,{upTo120:8,upTo240:1,over240:1});
+ assert.equal(view(3).delta2Intervals,undefined);
+ assert.equal(JSON.stringify(view()).includes('d2Hours'),false);
+ assert.equal(view(9,base+26*3600000).delta2Intervals,undefined);
+ add(26*3600);
+ assert.equal(Object.keys(loc.d2Hours).length,1);
+});

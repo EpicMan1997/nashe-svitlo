@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=35;
+export const SUPPLY_INFERENCE_VERSION=36;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -143,9 +143,9 @@ function dp3ContactGaps(trace,loc,now){
  return counts;
 }
 
-// Short gaps between opposite automatic decisions. Keep the two bounding
+// Short gaps between automatic decisions. Keep the two bounding
 // minutes inside the window, and never infer a decision from a missing tag.
-function dp3ShortTransitions(trace,loc,now){
+function dp3ShortGaps(trace,loc,now,sameState){
  const labels={I:'idle',L:'low_load',P:'partial',O:'other'};
  const counts=Object.fromEntries(['edge_pair','extra_classified',...Object.values(labels),'mixed','unresolved']
   .map(key=>[key,{gaps:0,minutes:0}]));
@@ -158,7 +158,7 @@ function dp3ShortTransitions(trace,loc,now){
  // Look ahead so adjacent gaps sharing one known minute both count.
  for(const match of states.matchAll(/([12])(0{1,9})(?=([12]))/g)){
   const start=match.index+1,size=match[2].length;
-  if(match[1]===match[3]||contact.slice(start,start+size)!=='1'.repeat(size))continue;
+  if((match[1]===match[3])!==sameState||contact.slice(start,start+size)!=='1'.repeat(size))continue;
   const gap=tags.slice(start,start+size);
   let kind='unresolved';
   if(size>=2&&gap[0]==='C'&&gap.at(-1)==='C'&&/^[0CILPOM]+$/.test(gap)){
@@ -173,6 +173,31 @@ function dp3ShortTransitions(trace,loc,now){
   counts[kind].minutes+=size;
  }
  return counts;
+}
+
+// Bucket by the later unique measurement. Retain only the current UTC hour
+// and the preceding 23. Do not publish timestamps or individual buckets.
+const HOUR=60*MIN;
+function delta2Hours(prior,at,now){
+ const hours={},current=Math.floor(now/HOUR);
+ for(const [h,row] of Object.entries(prior.d2Hours??{})){
+  if(+h>current-24&&+h<=current)hours[h]=row;
+ }
+ const elapsed=at-prior.coverageAt;
+ if(finite(prior.coverageAt)&&elapsed>0){
+  const h=Math.floor(at/HOUR);
+  const row={...(hours[h]??{upTo120:0,upTo240:0,over240:0})};
+  row[elapsed<=2*MIN?'upTo120':elapsed<=GAP?'upTo240':'over240']++;
+  hours[h]=row;
+ }
+ return hours;
+}
+function delta2Intervals(hours,now){
+ const counts={upTo120:0,upTo240:0,over240:0},current=Math.floor(now/HOUR);
+ for(const [h,row] of Object.entries(hours??{})){
+  if(+h>current-24&&+h<=current)for(const k of Object.keys(counts))counts[k]+=row[k];
+ }
+ if(Object.values(counts).reduce((a,b)=>a+b,0)>=10)return counts;
 }
 
 export function observeSupply(p,raw,key,now,excluded=false){
@@ -206,9 +231,10 @@ export function observeSupply(p,raw,key,now,excluded=false){
   if(valid&&finite(p.coverageAt)&&at>p.coverageAt&&at-p.coverageAt<=GAP){
    coverage=fill(coverage,Math.floor(p.coverageAt/MIN)*MIN,Math.floor(at/MIN)*MIN,'1');
   }
+  const cadence=key===TRACKED.solovky&&valid?{d2Hours:delta2Hours(p,at,now)}:{};
   const trace=key==='dacha:dp3'&&valid&&raw.source==='private-mqtt'&&!raw.retained
    ?{dp3Trace:dp3Trace(p.dp3Trace,raw,mode,at,now)}:{};
-  return {...p,...trace,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null,
+  return {...p,...trace,...cadence,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null,
    ...(key==='solovky:d2'?{solovkyFlowVersion:2}:{})};
  }
  return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:{})};
@@ -632,7 +658,10 @@ export function publicActual(prior,now,days=3){
  if(days>3){
   const trace=p.locations.dacha?.dp3Trace;
   result.dp3ContactGaps24h=dp3ContactGaps(trace,locations.dacha,now);
-  result.dp3ShortTransitions24h=dp3ShortTransitions(trace,locations.dacha,now);
+  result.dp3ShortTransitions24h=dp3ShortGaps(trace,locations.dacha,now,false);
+  result.dp3ShortSameState24h=dp3ShortGaps(trace,locations.dacha,now,true);
+  const intervals=delta2Intervals(p.locations.solovky?.d2Hours,now);
+  if(intervals)result.delta2Intervals=intervals;
  }
  return result;
 }

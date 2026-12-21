@@ -148,14 +148,24 @@ class CycleDiagnosticsTests(unittest.TestCase):
             self.assertIsNone(dp3_contact_gaps({"dp3ContactGaps24h": invalid}))
 
     def test_short_transition_log_validates_categories_and_durations(self):
-        from history_quality import dp3_short_transitions
+        from history_quality import dp3_short_transitions, dp3_short_same_state
         data = {k: dict(gaps=0, minutes=0) for k in
                 ("edge_pair", "extra_classified", "idle", "partial", "low_load", "mixed", "other", "unresolved")}
         data["edge_pair"] = dict(gaps=2, minutes=6)
         frame = {"dp3ShortTransitions24h": data}
         self.assertEqual(dp3_short_transitions(frame), data)
+        self.assertEqual(dp3_short_same_state({"dp3ShortSameState24h": data}), data)
+        self.assertIsNone(dp3_short_same_state(frame))
         for bad in (None, {}, dict(data, private=1), dict(data, idle=True),
                     dict(data, idle=dict(gaps=True, minutes=1)), dict(data, idle=dict(gaps=1, minutes=10)),
                     dict(data, idle=dict(gaps=1, minutes=2)), dict(data, idle=dict(gaps=0, minutes=-1)),
                     dict(data, idle=dict(gaps=180, minutes=1350)), dict(data, idle=dict(gaps=1, minutes=3, raw=1))):
             self.assertIsNone(dp3_short_transitions({"dp3ShortTransitions24h": bad}))
+
+    def test_interval_log_rejects_sparse_or_unexpected_fields(self):
+        from history_quality import delta2_intervals
+        valid = dict(upTo120=6, upTo240=3, over240=1)
+        self.assertEqual(delta2_intervals({"delta2Intervals": valid}), dict(valid, intervals=10))
+        for bad in (None, {}, dict(valid, raw=1), dict(valid, over240=True),
+                    dict(valid, upTo120=-1), dict(valid, upTo120=5), dict(valid, upTo120=10**9)):
+            self.assertIsNone(delta2_intervals({"delta2Intervals": bad}))
