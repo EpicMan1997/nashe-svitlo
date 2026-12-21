@@ -13,6 +13,9 @@ class ProbeTests(unittest.TestCase):
                 validated({**summary,**change})
 
     def test_no_probe_success_when_station_not_reached(self):
+        blind="const now=Date.now(),empty=()=>({});" \
+              "const stabilizeFrame=()=>({devices:{}}),safeFrame=x=>x;"
+        self.assertEqual(run(b'',blind,require_control=False)["complete"],"absent")
         with self.assertRaisesRegex(ValueError,"fixture did not reach"):
             run(b'', "const now=Date.now(),empty=()=>({});"
                 "const stabilizeFrame=()=>({devices:{}}),safeFrame=x=>x;")

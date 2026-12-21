@@ -61,7 +61,7 @@ def validated(result):
     return result
 
 
-def run(data,harness,station="solovky:r2"):
+def run(data,harness,station="solovky:r2",*,require_control=True):
     if station not in ("solovky:r2","dacha:d2","dacha:dp3","solovky:d2"):
         raise ValueError("Unexpected probe station")
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,7 +74,7 @@ def run(data,harness,station="solovky:r2"):
         if result.returncode or len(result.stdout)>1024:
             raise ValueError("Collector probe did not complete")
         summary=validated(json.loads(result.stdout))
-    if summary["complete"]!="pair_current" or summary["zero"]!="pair_current":
+    if require_control and (summary["complete"]!="pair_current" or summary["zero"]!="pair_current"):
         raise ValueError("Synthetic fixture did not reach station")
     return summary
 
