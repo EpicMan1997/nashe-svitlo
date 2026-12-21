@@ -177,6 +177,53 @@ def check_case_study(browser, url):
         context.close()
 
 
+def check_midnight_resume(browser, url, root):
+    """Exercise a synthetic visibility change, not an iOS process suspension."""
+    ctx = browser.new_context(is_mobile=True, has_touch=True, timezone_id="Europe/Kyiv",
+                              viewport={"width": 375, "height": 667}, service_workers="block")
+    try:
+        ctx.set_default_timeout(8000)
+        ctx.add_init_script("""Object.defineProperty(navigator,'standalone',{value:true});
+            Object.defineProperty(document,'visibilityState',{get:()=>window.testVisibility||'visible'});""")
+        ctx.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
+        initial = json.loads((root/"data.json").read_text())
+        first, second = sorted(initial["days"])
+        start = datetime.fromisoformat(first+"T23:45:00").replace(tzinfo=ZoneInfo("Europe/Kyiv"))
+        end = start + timedelta(hours=6)
+        initial.update(today_date=first, tomorrow_date=second, updated_at=start.isoformat())
+        refreshed = json.loads(json.dumps(initial))
+        refreshed.update(today_date=second, tomorrow_date=str(end.date()+timedelta(days=1)),
+                         updated_at=end.isoformat())
+        refreshed["locations"]["home"]["days"][second]["outages"] = [["05:00", "07:00"]]
+        payload = initial
+        ctx.route("**/data.json*", lambda r: r.fulfill(json=payload))
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)[:100]))
+        page.clock.set_fixed_time(start)
+        page.goto(url, wait_until="domcontentloaded")
+        page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+        page.locator("#locationButton").tap()
+        page.locator('button[data-location="home"]').tap()
+        page.locator("#powerNow").filter(has_text="Зі світлом").wait_for()
+        page.evaluate("""() => {window.testVisibility='hidden';
+            document.dispatchEvent(new Event('visibilitychange'))}""")
+        payload = refreshed
+        page.clock.set_fixed_time(end)
+        assert page.locator("#kyivTime").inner_text() == "23:45:00"
+        with page.expect_request("**/data.json*"):
+            page.evaluate("""() => {window.testVisibility='visible';
+                document.dispatchEvent(new Event('visibilitychange'))}""")
+        page.locator("#powerNow").filter(has_text="Без світла").wait_for()
+        assert page.locator("#locationLabel").inner_text() == "Дім"
+        assert page.locator("#kyivTime").inner_text() == "05:45:00"
+        assert page.locator(".metric-primary strong").first.inner_text() == "2 год"
+        assert not errors, errors
+        print("PASS simulated standalone resume across Kyiv midnight", flush=True)
+    finally:
+        ctx.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         root = Path(tmp)/"site"
@@ -190,6 +237,7 @@ def main():
                 for width, height in ((375, 667), (402, 874), (440, 956)):
                     for standalone in (False, True):
                         check(browser, f"http://127.0.0.1:{server.server_port}/", width, height, standalone)
+                check_midnight_resume(browser, f"http://127.0.0.1:{server.server_port}/", root)
                 check_case_study(browser, f"http://127.0.0.1:{server.server_port}/")
                 browser.close()
             finally:
