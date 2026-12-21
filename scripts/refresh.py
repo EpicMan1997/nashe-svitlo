@@ -9,6 +9,7 @@ from pathlib import Path
 
 import requests
 from season import update_season
+from home_schedule import HOME_PLANS, address_entry, matching_rows
 
 # Keep the historical import surface for the emergency feed and parser tests.
 from schedule_parsers import (
@@ -305,7 +306,13 @@ def update_city_locations(now,today,old,errors):
                          primary_source='Карта світла',allow_early=True)
             entry['url']=url
             entry=apply_home_report(entry,key,target,today)
-            if key=='home' and not entry.get('local_report'):
+            if key=='home' and target in HOME_PLANS:
+                rows=safe_read(matching_rows,(),errors,'ДТЕК Київ',target,today,city_gpv,city_powercut)
+                entry=address_entry(target,rows)
+                if rows:
+                    gpv=powercut=HOME_PLANS[target]
+                print('HOME_PLAN_CHECK',target.isoformat(),'matching_rows',len(rows))
+            elif key=='home' and not entry.get('local_report'):
                 entry['address_conflict']=True
             entry['source_reports']=active_source_reports(entry,{
                 'Карта світла':(bez['candidates'][0] if len(bez['candidates'])==1 else None,url),
@@ -317,7 +324,8 @@ def update_city_locations(now,today,old,errors):
                 target,today,{'Карта світла'} if bez['unpublished'] else (),
                 now,prev.get('source_reports',{}))
             record_source_observations(now,prev,entry)
-            entry['group']=config['group']
+            if not entry.get('address_plan'):
+                entry['group']=config['group']
             days[target.isoformat()]=entry
             msg=change(prev,entry)
             if msg:logs.insert(0,make_log_event(now,target,prev,entry,msg))

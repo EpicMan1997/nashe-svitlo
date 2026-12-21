@@ -412,10 +412,10 @@ def parse_bude_queue(html,target,today,group):
     return next(iter(outcomes)) if len(outcomes)==1 else None
 
 
-def parse_powercut_city(html,target,today,group):
+def parse_powercut_city(html,target,today,group,*,text_only=False):
     """Public dated schedule table; reject wrong operator, group, date or ambiguity."""
     if not html or target not in (today,today+timedelta(days=1)):return None
-    page=plain(html)
+    page=html if text_only else plain(html)
     label='сьогодні' if target==today else 'завтра'
     sections=re.split(r'Графік на (сьогодні|завтра)\b',page,flags=re.I)
     outcomes=set()
@@ -432,10 +432,10 @@ def parse_powercut_city(html,target,today,group):
     return next(iter(outcomes)) if len(outcomes)==1 else None
 
 
-def parse_gpv(html,target,today,group,city):
+def parse_gpv(html,target,today,group,city,*,text_only=False):
     """GPV's dated city/region table with a per-row duration checksum."""
     if not html or target not in (today,today+timedelta(days=1)):return None
-    page=plain(html)
+    page=html if text_only else plain(html)
     locality='у Києві' if city else 'у Київській області'
     heading=r'Графік відключень\s+'+locality+r'\s+на\s+(сьогодні|завтра)\s*,\s*(\d{1,2})\s+([А-Яа-яІіЇїЄєҐґ]+)(?:\s+(\d{4}))?'
     label='сьогодні' if target==today else 'завтра'

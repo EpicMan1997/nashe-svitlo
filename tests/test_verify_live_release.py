@@ -81,6 +81,14 @@ class ScheduleTimingTests(unittest.TestCase):
         self.assertEqual(schedule_timing(data,verified),
                          {"collection_to_verification_s":30,"new_events":1,
                           "first_match_to_decision_max_s":300,"address_conflicts":1})
+        events = []
+        data["locations"]["dacha"] = {"days": {day: {**entry, "source_observations": {}}},
+                                       "logs": [event]}
+        schedule_timing(data, verified, events=events)
+        self.assertEqual([e["location"] for e in events], ["home", "dacha"])
+        self.assertEqual([e["first_match_to_decision_s"] for e in events], [300, None])
+        self.assertEqual(events[0]["collection_to_verification_s"], 30)
+        self.assertNotIn("sources", events[0])
         for kind, at in [("preliminary",stamp),("published",day+"T09:10+02:00")]:
             event.update(kind=kind,at=at)
             result = schedule_timing(data, verified)

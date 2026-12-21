@@ -73,7 +73,7 @@ def measure_schedule(base):
         print("Schedule repeat GET unavailable")
 
 
-def schedule_timing(data, verified_at):
+def schedule_timing(data, verified_at, *, events=None):
     """Bound delivery from the start of this collection, never provider publication."""
     started = datetime.fromisoformat(data["updated_at"])
     delay = (verified_at - started).total_seconds()
@@ -81,7 +81,7 @@ def schedule_timing(data, verified_at):
         raise ValueError("future schedule")
     metrics = {"collection_to_verification_s": round(delay), "new_events": 0,
                "first_match_to_decision_max_s": None, "address_conflicts": 0}
-    for location in data["locations"].values():
+    for key, location in data["locations"].items():
         for target in (data["today_date"], data["tomorrow_date"]):
             day = location["days"].get(target, {})
             if target == data["today_date"] and day.get("address_conflict") is True:
@@ -92,6 +92,7 @@ def schedule_timing(data, verified_at):
                        for event in location.get("logs", [])):
                 continue
             metrics["new_events"] += 1
+            waits = []
             for name, observation in day.get("source_observations", {}).items():
                 if name not in day.get("sources", []):
                     continue
@@ -100,19 +101,29 @@ def schedule_timing(data, verified_at):
                 seen = datetime.fromisoformat(observation["first_seen"])
                 gap = (started.replace(second=0, microsecond=0) - seen).total_seconds()
                 if gap >= 0:
-                    metrics["first_match_to_decision_max_s"] = max(
-                        metrics["first_match_to_decision_max_s"] or 0, int(gap))
+                    waits.append(int(gap))
+            if waits:
+                metrics["first_match_to_decision_max_s"] = max(
+                    metrics["first_match_to_decision_max_s"] or 0, max(waits))
+            if events is not None and key in {"dacha", "home", "solovky", "naumenky"}:
+                events.append({"location": key, "date": target,
+                               "first_match_to_decision_s": max(waits, default=None),
+                               "collection_to_verification_s": round(delay),
+                               "address_plan": day.get("address_plan") is True})
     return metrics
 
 
 def report_schedule_timing(root):
     try:
         data = json.loads((root / "data.json").read_text(encoding="utf-8"))
-        metrics = schedule_timing(data, datetime.now(timezone.utc))
+        events = []
+        metrics = schedule_timing(data, datetime.now(timezone.utc), events=events)
     except (KeyError, TypeError, ValueError, OSError, AttributeError, OverflowError):
         print("::warning::Schedule timing unavailable")
         return
     print("SCHEDULE_TIMING " + json.dumps(metrics))
+    for event in events:
+        print("SCHEDULE_EVENT_TIMING " + json.dumps(event))
 
 
 def main():
