@@ -62,3 +62,31 @@ def decode_shape(source):
         "declarations":re.findall(r"\b(?:let|const|var)\s+("+identifier+r")\s*=",clean)[:50],
         "call_sites":len(re.findall(r"\bdecode\(",source))-1,
     }
+
+
+def decoder_links(source):
+    """Report only identifier links and public protocol tag positions."""
+    pattern=r"\bfunction\s+decode\s*\(([^(){}]{0,100})\)\s*\{"
+    m=re.search(pattern,source)
+    if not m:
+        return {}
+    # Remove string literals and comments before finding any identifiers.
+    token=re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|/\*.*?\*/|//[^\n]*""",re.S)
+    block=token.sub("STRING",source[m.end():])
+    depth=1
+    for i,char in enumerate(block):
+        if char=="{":depth+=1
+        elif char=="}":depth-=1
+        if depth==0:break
+    block=block[:i]
+    ident=r"[A-Za-z_$][A-Za-z0-9_$]{0,40}"
+    number=r"(?:[0-9]|[12][0-9]|3[0-2]|47|54|61|62|202|254)"
+    rhs=rf"{ident}(?:\.{ident})?"
+    links=[]
+    for match in re.finditer(rf"\b({ident})\s*=\s*({rhs})\s*\(\s*({ident}|{number})(?:\s*,\s*({ident}|{number}))?\s*\)",block):
+        links.append(list(match.groups()))
+    comparisons=[list(x) for x in re.findall(rf"\b({rhs})\s*([!=]==?)\s*({number})\b",block)]
+    callsites=[list(x) for x in re.findall(rf"\b({ident})\s*=\s*decode\s*\(\s*({rhs})\s*\)",token.sub("STRING",source))]
+    return {"argument":m.group(1).strip() if re.fullmatch(ident,m.group(1).strip()) else None,
+            "assignments":links[:40],"comparisons":comparisons[:20],"callsites":callsites[:10],
+            "known_station_anchor":source.count("const rec=results[d.key]")}
