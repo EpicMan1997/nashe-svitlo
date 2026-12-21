@@ -35,3 +35,24 @@ def inspect_active(cf, dep):
     lock = Path(__file__).resolve().parents[1] / "cloudflare" / "collector.lock.json"
     print("PRIVATE_REVISION_STATUS " + verify(actual, lock), flush=True)
     return name, modules
+
+
+def restore_drill(cf, main, modules):
+    """Round-trip the real upload body in memory only, before synthetic probes."""
+    try:
+        content_type, body = cf.encode_content(main, modules)
+        entry, unpacked = cf.decode_content(content_type, body, restore=True)
+        expected = {name: value for name, value in modules.items()
+                    if value[0] != "application/source-map"}
+        if entry != main or unpacked.keys() != expected.keys():
+            raise ValueError
+        for name, (mime, data) in expected.items():
+            # The uploader explicitly sets JS parts to module MIME.
+            target = "application/javascript+module" if name == main or name.endswith((".js", ".mjs")) else mime
+            if unpacked[name] != (target, data):
+                raise ValueError
+    except Exception:
+        # Never propagate parser details containing private payloads.
+        raise RuntimeError("collector_restore_mismatch") from None
+    print("PRIVATE_RESTORE verified", flush=True)
+    return entry, unpacked

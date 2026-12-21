@@ -13,6 +13,9 @@ host='https://nashe-svitlo-ecoflow.ssolovko.workers.dev'
 def download():
     with opener.open(urllib.request.Request(root+'/content/v2',headers=headers),timeout=20) as r:
         typ=r.headers['Content-Type'];raw=r.read(5000000);main=r.headers.get('CF-WORKER-MAIN-MODULE-PART')
+    return decode_content(typ,raw,main)
+
+def decode_content(typ,raw,main=None,*,restore=False):
     msg=email.message_from_bytes(('Content-Type: '+typ+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=email.policy.default)
     modules={}
     for p in (list(msg.iter_parts()) if msg.is_multipart() else [msg]):
@@ -27,13 +30,16 @@ def download():
         if not data:raise RuntimeError('empty_module')
         modules[name]=(kind,data)
     mains=[k for k,(typ,v) in modules.items() if 'javascript' in typ]
+    if restore:
+        if main not in mains or not msg.is_multipart() or msg.defects:raise RuntimeError('invalid_restore_payload')
+        return main,modules
     if len(mains)>1:mains=[k for k in mains if b'/actual-tick' in modules[k][1] and b'/actual-generator' in modules[k][1]]
     if len(mains)!=1:raise RuntimeError('main_not_identified')
     main=mains[0]
     print('AUDIT_MODULES count='+str(len(modules))+' types='+','.join(t for t,d in modules.values())+' main_is_js='+str(main.endswith(('.mjs','.js'))))
     return main,modules
 def fingerprint(modules):return {k:hashlib.sha256(v[1]).hexdigest() for k,v in modules.items()}
-def put(main,modules):
+def encode_content(main,modules):
     boundary='ns-'+uuid.uuid4().hex
     chunks=[('--'+boundary+'\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'+json.dumps({'main_module':main})+'\r\n').encode()]
     for k,(typ,data) in modules.items():
@@ -42,8 +48,12 @@ def put(main,modules):
         elif k.endswith('.map'):typ='application/source-map'
         chunks.extend([('--'+boundary+'\r\nContent-Disposition: form-data; name="'+k+'"; filename="'+k+'"\r\nContent-Type: '+typ+'\r\n\r\n').encode(),data,b'\r\n'])
     chunks.append(('--'+boundary+'--\r\n').encode())
+    return 'multipart/form-data; boundary='+boundary,b''.join(chunks)
+
+def put(main,modules):
+    typ,body=encode_content(main,modules)
     try:
-        with opener.open(urllib.request.Request(root+'/content',data=b''.join(chunks),method='PUT',headers={**headers,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=35) as r:
+        with opener.open(urllib.request.Request(root+'/content',data=body,method='PUT',headers={**headers,'Content-Type':typ}),timeout=35) as r:
             if json.loads(r.read(1000000)).get('success') is not True:raise RuntimeError('upload_failed')
     except urllib.error.HTTPError as e:
         try:

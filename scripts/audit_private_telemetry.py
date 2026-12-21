@@ -9,8 +9,9 @@ def main():
     probe(cf)
     cf.root=cf.root.replace('/nashe-svitlo-ecoflow','/nashe-svitlo-private')
     dep.root=cf.root
-    from collector_revision import inspect_active
+    from collector_revision import inspect_active, restore_drill
     name,modules=inspect_active(cf,dep)
+    name,modules=restore_drill(cf,name,modules)
     from collector_probe import report
     report(modules[name][1])
     source=modules[name][1].decode()

@@ -37,3 +37,30 @@ class CollectorTest(unittest.TestCase):
         cf.download.return_value = ("main", {})
         with self.assertRaisesRegex(RuntimeError, "during_read"):
             inspect_active(cf, dep)
+
+    def test_restore_uses_upload_format_without_writes_or_private_logs(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import os
+        from unittest.mock import patch
+        from collector_revision import restore_drill
+        with patch.dict(os.environ, CF_ACCOUNT="test", CF_TOKEN="test"):
+            import inspect_po_dec11 as cf
+        modules = {"secret.mjs": ("application/javascript", b"import './dep.js';\r\n"),
+                   "dep.js": ("application/javascript+module", b"export const test = 1;\n"),
+                   "data.bin": ("application/octet-stream", bytes(range(256))),
+                   "secret.map": ("application/source-map", b"omitted")}
+        log = StringIO()
+        with patch.object(cf.opener, "open", side_effect=AssertionError) as network, redirect_stdout(log):
+            name, restored = restore_drill(cf, "secret.mjs", modules)
+            network.assert_not_called()
+        self.assertEqual(log.getvalue(), "PRIVATE_RESTORE verified\n")
+        self.assertEqual(name, "secret.mjs")
+        self.assertNotIn("secret.map", restored)
+        self.assertEqual(restored["data.bin"], modules["data.bin"])
+        typ, body = cf.encode_content(name, modules)
+        for bad in (body[:-60], body.replace(b"test = 1", b"test = 2"),
+                    body.replace(b'"main_module": "secret.mjs"', b'"main_module": "dep.js"')):
+            with patch.object(cf, "encode_content", return_value=(typ, bad)):
+                with self.assertRaisesRegex(RuntimeError, "^collector_restore_mismatch$"):
+                    restore_drill(cf, name, modules)
