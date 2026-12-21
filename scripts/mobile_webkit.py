@@ -116,7 +116,13 @@ def check(browser, url, width, height, standalone):
     page.locator('[data-location="naumenky"]').tap()
     page.locator("#locationLabel").filter(has_text="Naumenko").wait_for()
     check_layout(page, 320, height)
-    assert page.locator("#locationButton").bounding_box()["x"] + page.locator("#locationButton").bounding_box()["width"] <= language.bounding_box()["x"]
+    location = page.locator("#locationButton").bounding_box()
+    clock = page.locator("#clock").bounding_box()
+    toggle = language.bounding_box()
+    assert location["x"] + location["width"] <= clock["x"]
+    assert clock["x"] + clock["width"] <= toggle["x"]
+    assert toggle["x"] + toggle["width"] >= 300
+    assert abs(toggle["y"] - location["y"]) < 5
     page.goto(url)
     assert page.locator("html").get_attribute("lang") == "en"
     language.tap()

@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=221" defer></script><script src="./ecoflow.js?v=221" defer></script>
+<script src="./ecoflow-live.js?v=222" defer></script><script src="./ecoflow.js?v=222" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -142,7 +142,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .location-button{display:inline-flex;align-items:center;gap:10px;min-width:0;padding:4px 7px;border:1px solid transparent;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:inherit;font-weight:inherit;text-align:left;cursor:pointer}
 .location-button:hover,.location-button[aria-expanded="true"]{background:#1c2a42;border-color:#344865}
 .location-button #locationLabel{font-size:clamp(19px,3vw,35px);font-weight:750;overflow-wrap:anywhere}
-.location-chevron{font-size:22px;color:#a8bed8}
+
 .location-menu{z-index:30;position:absolute;top:calc(100% + 10px);left:44px;width:min(340px,calc(100vw - 50px));background:#1a2a41;border:1px solid #475a74;border-radius:13px;box-shadow:0 12px 28px #0008;padding:6px}
 .location-menu[hidden]{display:none}
 .location-menu button{width:100%;display:block;text-align:left;background:transparent;border:0;border-radius:8px;padding:12px;color:#e5f0ff;font:600 14px system-ui;cursor:pointer}
@@ -151,17 +151,17 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .interval-confirmers{display:inline-flex;gap:3px;margin-left:8px;vertical-align:middle}
 .interval-source-dot{display:inline-block;width:7px;height:7px;border-radius:50%}
 .address-note{font-size:12px;color:#fde68a;margin-top:10px;line-height:1.5}
-@media(max-width:480px){.location-menu{left:0}.location-button #locationLabel{font-size:21px}.location-button{gap:5px}.location-chevron{font-size:18px}}
+@media(max-width:480px){.location-menu{left:0}.location-button #locationLabel{font-size:21px}.location-button{gap:5px}}
 
 /* Quiet, fixed-width, non-animated disclosure arrows */
-.location-chevron,.schedule-details summary .chevron,.changes-arrow{
+.schedule-details summary .chevron,.changes-arrow{
   flex:0 0 16px!important;width:16px!important;height:18px!important;
   display:inline-block!important;position:relative;text-align:center;
   font:700 19px/18px system-ui!important;vertical-align:middle;
   transition:none!important;transform:none!important
 }
-.location-chevron::before,.schedule-details summary .chevron::before,.changes-arrow::before{content:"›";position:absolute;inset:0;transform:rotate(0deg);transform-origin:center;transition:none!important}
-.location-button[aria-expanded="true"] .location-chevron::before,
+.schedule-details summary .chevron::before,.changes-arrow::before{content:"›";position:absolute;inset:0;transform:rotate(0deg);transform-origin:center;transition:none!important}
+
 .schedule-details[open] summary .chevron::before,
 .changes[open] .changes-arrow::before{transform:rotate(90deg)}
 
@@ -571,7 +571,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   @keyframes location-open{from{opacity:.7;transform:translateY(-3px)}}
 }
 @media (prefers-reduced-motion:reduce){
-  .location-chevron::before,.schedule-details summary .chevron::before,.changes-arrow::before{transition:none!important}
+  .schedule-details summary .chevron::before,.changes-arrow::before{transition:none!important}
 }
 
 #planMatch{display:flex;flex-direction:column;font-size:clamp(19px,3vw,23px);font-weight:700;line-height:1.25;color:#f8fafc;font-variant-numeric:tabular-nums}
@@ -622,11 +622,6 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  #actualGraphLayer[data-waiting]{background:linear-gradient(105deg,#26364d,#405670,#26364d);animation:data-pulse 1.2s ease-in-out 6}
 }
 @media(max-width:640px){
- body main header{display:flex!important;flex-flow:row nowrap!important;align-items:center;gap:8px;margin-bottom:8px}
- body main header .location-shell{flex:1;min-width:0}
- body main header .clock-view{flex:0 0 auto;width:auto}
- body main header #clock{display:flex;flex-direction:column;align-items:flex-end;gap:0;line-height:1.2}
- #clock #kyivTime{font-size:17px}
  main #dayTabs button,main .schedule-card,main #ecoflow{border-color:transparent;box-shadow:none}
  main .schedule-card details:not([open]),main .schedule-card details>summary{border-color:transparent;box-shadow:none}
  main #display .graph{margin-top:0!important}
@@ -636,11 +631,9 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 }
 #languageToggle{grid-column:3;grid-row:1;justify-self:end;flex:none;min-width:44px;min-height:40px;border:1px solid #40546f;border-radius:12px;background:#19283d;color:#c4ddff;font:700 14px system-ui;cursor:pointer}
 #languageToggle:hover,#languageToggle:focus-visible{background:#29466a;color:white}
-@media(max-width:390px){main>header .head-icon{display:none}body main>header .location-button #locationLabel{font-size:18px}}
-@media(max-width:350px){body main>header .location-button #locationLabel{font-size:16px}.location-button{padding-inline:2px}}
 html[lang=en] .fact-prefix:empty{display:none}
-</style><link rel="stylesheet" href="./ecoflow.css?v=221">
-<div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-expanded="false"><span id="locationLabel">Дача</span><span class="location-chevron" aria-hidden="true"></span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловко <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменко <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
+</style><link rel="stylesheet" href="./ecoflow.css?v=222">
+<div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-controls="locationMenu" aria-expanded="false"><span id="locationLabel">Дача</span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловко <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменко <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
 <nav class="tabs" id="dayTabs"><button data-tab="today" aria-selected="true">Сьогодні</button><div class="view-switch">

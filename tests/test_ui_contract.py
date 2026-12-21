@@ -154,7 +154,9 @@ class VisualStatusContract(unittest.TestCase):
 
     def test_main_group_number_only_inside_location_menu(self):
         # Main heading stays clean; menu labels show 3, 4, 4, 10 without .1.
-        self.assertIn('<span id="locationLabel">Дача</span><span class="location-chevron"', HTML)
+        self.assertIn('<span id="locationLabel">Дача</span></button>', HTML)
+        self.assertNotIn('class="location-chevron"', HTML)
+        self.assertIn('aria-controls="locationMenu"', HTML)
         self.assertNotIn('id="locationGroup"', HTML)
         self.assertNotIn(".location-button #locationGroup{", HTML)
         self.assertIn("(group?'Група '+String(group).split('.')[0]:'')+(alert?.level==='active'?' · Екстрені відключення'", HTML)
