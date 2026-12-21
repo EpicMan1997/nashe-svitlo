@@ -318,3 +318,20 @@ class CycleSelectionTests(unittest.TestCase):
         with patch("audit_telemetry_health.fetch",side_effect=sample) as request:
             self.assertEqual(probe(),({"path":"health"},{"path":"snapshot"},{}))
             self.assertEqual(request.call_count,3)
+
+
+class RouterDeliveryTests(unittest.TestCase):
+    def test_pairs_only_same_cycle_and_retained_ttl(self):
+        from audit_telemetry_health import router_delivery
+        from datetime import timedelta
+        now = datetime.fromisoformat("2026-12-21T15:00:00+00:00")
+        stamp = now.isoformat()
+        row = dict(source="private-mqtt",updatedAt=stamp,socPercent=80.2)
+        frame = dict(mqttCollectionAt=stamp,devices={"dacha:d2":row})
+        collector = dict(lastAttemptAt=stamp,stationStatus={"dacha:d2":{"missing":["inputW","outputW"]}})
+        self.assertEqual(router_delivery(frame,collector,now),"missing-pair/partial")
+        row.update(inputW=0,outputW=0,retained=True)
+        self.assertEqual(router_delivery(frame,collector,now),"missing-pair/retained")
+        self.assertEqual(router_delivery(frame,collector,now+timedelta(seconds=241)),"missing-pair/missing")
+        collector["lastAttemptAt"]="different"
+        self.assertEqual(router_delivery(frame,collector,now),"unverified/retained")

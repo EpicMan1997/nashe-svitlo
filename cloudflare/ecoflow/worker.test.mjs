@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,independentPowerOceanSoc,powerOceanComplete,river2CoherentReading,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
+import worker,{signedHeaders,normalize,TelemetryGate,requestApi,mergeSources,retainPowerOcean,independentPowerOceanSoc,powerOceanComplete,river2CoherentReading,routerCoherentReading,classifyDp3Frame,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,telegramCard} from './worker.mjs';
 test('HMAC matches existing Python signing order',async()=>{
  const h=await signedHeaders('access','secret',{sn:'test-device'},'123456','1234567890');
  assert.equal(h.sign,createHmac('sha256','secret').update('sn=test-device&accessKey=access&nonce=123456&timestamp=1234567890').digest('hex'));
@@ -1600,4 +1600,37 @@ test('a retained PowerOcean packet cannot add private replay samples or charge e
  assert.equal(independentPowerOceanSoc(row,now),null);
  assert.equal(retainPowerOcean(null,{devices:{'home:po':row}},now),null);
  assert.equal(mergePowerOceanSamples([],[{...row,retained:false}],now).length,1);
+});
+
+test('router keeps original complete MQTT sample through SOC-only interruption within TTL',()=>{
+ const now=Date.now(),at=seconds=>new Date(now-seconds*1000).toISOString();
+ const old={source:'private-mqtt',updatedAt:at(220),socPercent:81,inputW:0,outputW:0,runtimeMinutes:90};
+ const latest={source:'private-mqtt',updatedAt:at(15),socPercent:80.2};
+ const kept=routerCoherentReading(latest,old,now);
+ assert.equal(kept.retained,true);assert.equal(kept.updatedAt,old.updatedAt);
+ assert.equal(kept.inputW,0);assert.equal(kept.outputW,0);
+ assert.deepEqual(kept.socObservation,{socPercent:80.2,updatedAt:latest.updatedAt});
+ assert.equal(routerCoherentReading(latest,kept,now+20001),latest);
+ for(const patch of [{socPercent:77},{inputW:1},{outputW:0},{updatedAt:at(-2)},
+  {updatedAt:old.updatedAt},{source:'official-api'},{estimated:true},{retained:true}]){
+  const current={...latest,...patch};
+  assert.equal(routerCoherentReading(current,old,now),current);
+ }
+ assert.equal(routerCoherentReading(latest,{...old,source:'official-api'},now),latest);
+});
+
+test('gateway retains a router pair after partial collection while reporting degradation',async t=>{
+ const key='dacha:d2',now=Date.now(),oldAt=new Date(now-180000).toISOString(),newAt=new Date(now-1000).toISOString();
+ const original={source:'private-mqtt',updatedAt:oldAt,socPercent:81,inputW:0,outputW:0};
+ const map=new Map([['state',{frame:{devices:{[key]:original},mqttEnabled:true},nextAt:0,officialNextAt:now+60000}]]);
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.match(String(url),/nashe-svitlo-private/);
+  return Response.json({version:1,mode:'private-mqtt',emittedAt:newAt,devices:{[key]:{updatedAt:newAt,socPercent:80.2}}});
+ });
+ const gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)});
+ const result=await gate.current();
+ assert.equal(result.frame.devices[key].retained,true);
+ assert.equal(result.frame.devices[key].updatedAt,oldAt);
+ assert.equal(result.frame.devices[key].socObservation.updatedAt,newAt);
+ assert.equal(result.problem,'incomplete_telemetry');
 });

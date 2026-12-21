@@ -13,6 +13,31 @@ STATIONS=("dacha:dp3","dacha:d2","dacha:d3p","dacha:r3pw","home:po","solovky:d2"
 FIELDS=("socPercent","inputW","outputW")
 
 
+def router_delivery(frame, private, now):
+    """Compare the router's two power fields for the same collection cycle."""
+    row = frame.get("devices", {}).get("dacha:d2") or {}
+    stamp = frame.get("mqttCollectionAt")
+    report = (private.get("stationStatus") or {}).get("dacha:d2") or {}
+    missing = report.get("missing")
+    packet = "unverified"
+    if stamp and stamp == private.get("lastAttemptAt") and isinstance(missing, list):
+        packet = "missing-pair" if all(k in missing for k in ("inputW","outputW")) else (
+            "partial-pair" if any(k in missing for k in ("inputW","outputW")) else "complete-pair")
+    elapsed = age(row.get("updatedAt"), now)
+    limit = 150 if row.get("source") == "official-api" else 240
+    if not row or elapsed is None or not 0 <= elapsed <= limit:
+        delivery = "missing"
+    elif not all(valid(row.get(k)) for k in ("inputW","outputW")):
+        delivery = "partial"
+    elif row.get("retained") is True:
+        delivery = "retained"
+    elif row.get("source") == "official-api":
+        delivery = "official"
+    else:
+        delivery = "mqtt"
+    return packet + "/" + delivery
+
+
 def summarize(health, frame, private, now):
     devices=frame.get("devices") or {}
     cache=private.get("fieldCacheStatus") or {}
@@ -33,6 +58,7 @@ def summarize(health, frame, private, now):
             "operation":reading.get("operation") if reading.get("operation") in ("charging","holding","discharging","unknown") else "unknown",
             "collector_fields":{k:round(v) for k,v in field_ages.items() if k in FIELDS+("gridW","homeW","batteryW","solarW") and valid(v)} if isinstance(field_ages,dict) else {},
         }
+    rows["dacha:d2"]["delivery"]=router_delivery(frame,private,now)
     problem=health.get("problem")
     allowed=("incomplete_telemetry","incomplete_devices","private_unavailable","private_invalid_data","network","timeout","rate_limited","api_error","invalid_data","missing_secrets","no_readings")
     if problem and problem not in allowed:

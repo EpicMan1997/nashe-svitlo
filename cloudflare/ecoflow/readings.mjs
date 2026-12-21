@@ -107,6 +107,23 @@ export function river2CoherentReading(current,prior,now=Date.now()){
   result.socObservation={socPercent:observation.socPercent,updatedAt:observation.updatedAt};
  return result;
 }
+// Router: a SOC-only packet may arrive between full MQTT measurements.
+// Preserve only an original coherent sample, with its own clock and TTL.
+export function routerCoherentReading(current,prior,now=Date.now()){
+ const key='dacha:d2';
+ const old=safeReading(prior,'private-mqtt',now,key);
+ const fresh=safeReading(current,'private-mqtt',now,key);
+ if(current?.source!=='private-mqtt'||prior?.source!=='private-mqtt'||!fresh||
+    !COMPLETE(old)||current.retained===true||COMPLETE(fresh)||
+    Number.isFinite(fresh.inputW)||Number.isFinite(fresh.outputW)||
+    Math.abs(fresh.socPercent-old.socPercent)>1||
+    Date.parse(fresh.updatedAt)<Date.parse(old.updatedAt)||
+    (fresh.updatedAt===old.updatedAt&&fresh.socPercent!==old.socPercent))return current;
+ const result={...old,retained:true};
+ if(Date.parse(fresh.updatedAt)>Date.parse(old.updatedAt))
+   result.socObservation={socPercent:fresh.socPercent,updatedAt:fresh.updatedAt};
+ return result;
+}
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
  const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');
