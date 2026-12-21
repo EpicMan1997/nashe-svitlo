@@ -19,11 +19,6 @@ def main():
     from collector_dp3_ac import report as dp3_candidate
     dp3_candidate(name,modules)
     source=modules[name][1].decode()
-    from dp3_ac_probe import inspect as inspect_dp3_ac, decode_shape, decoder_links, expression_shapes
-    print("DP3_AC_DECODER "+json.dumps(inspect_dp3_ac(source),sort_keys=True),flush=True)
-    print("DP3_DECODE_SHAPE "+json.dumps(decode_shape(source),sort_keys=True),flush=True)
-    print("DP3_DECODER_LINKS "+json.dumps(decoder_links(source),sort_keys=True),flush=True)
-    print("DP3_EXPRESSION_SHAPES "+json.dumps(expression_shapes(source)),flush=True)
     print("COLLECTOR_STRUCTURE "+json.dumps({
         "window_25000_count":len(re.findall(r'\b25000\b',source)),
         "window_25e3_count":len(re.findall(r'\b25e3\b',source)),
@@ -32,6 +27,8 @@ def main():
         "functions":[n for n in re.findall(r'\bfunction\s+([A-Za-z_][A-Za-z_0-9]*)\s*\(',source) if re.search(r'soc|river|collect|mqtt|field|cache|quota|merge|read',n,re.I)],
         "schedules":dep.schedules(),
     }),flush=True)
+    from dp3_ac_summary import report as dp3_summary
+    dp3_summary(cf)
     # Query the existing structured logs, retaining only counts of conflict flags.
     base=cf.root.split('/workers/scripts/')[0]
     end=int(time.time()*1000)
