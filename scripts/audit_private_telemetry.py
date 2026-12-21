@@ -14,6 +14,8 @@ def main():
     name,modules=restore_drill(cf,name,modules)
     from collector_probe import report
     report(modules[name][1])
+    from collector_router_window import report as router_window_report
+    router_window_report(name, modules)
     source=modules[name][1].decode()
     print("COLLECTOR_STRUCTURE "+json.dumps({
         "window_25000_count":len(re.findall(r'\b25000\b',source)),
