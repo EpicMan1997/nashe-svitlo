@@ -23,7 +23,7 @@ def dp3_short_transitions(actual):
 
 
 def dp3_short_same_state(actual):
-    return _short_gaps(actual.get("dp3ShortSameState24h"))
+    return _short_gaps(actual.get("dp3ShortSameState24h"), same_state=True)
 
 
 def delta2_intervals(actual):
@@ -37,9 +37,11 @@ def delta2_intervals(actual):
         return {**counts, "intervals": total}
 
 
-def _short_gaps(report):
+def _short_gaps(report, same_state=False):
     """Accept counts only. Every gap needs a known minute on either side."""
     keys = {"edge_pair", "extra_classified", "idle", "low_load", "partial", "other", "mixed", "unresolved"}
+    if same_state and isinstance(report, dict) and report.keys() == keys | {"consistent", "opposite"}:
+        keys |= {"consistent", "opposite"}
     if not isinstance(report, dict) or report.keys() != keys:
         return None
     required = 1

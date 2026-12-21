@@ -156,6 +156,10 @@ class CycleDiagnosticsTests(unittest.TestCase):
         self.assertEqual(dp3_short_transitions(frame), data)
         self.assertEqual(dp3_short_same_state({"dp3ShortSameState24h": data}), data)
         self.assertIsNone(dp3_short_same_state(frame))
+        directed = dict(data, consistent=dict(gaps=1, minutes=4), opposite=dict(gaps=0, minutes=0))
+        self.assertEqual(dp3_short_same_state({"dp3ShortSameState24h": directed}), directed)
+        self.assertIsNone(dp3_short_transitions({"dp3ShortTransitions24h": directed}))
+        self.assertIsNone(dp3_short_same_state({"dp3ShortSameState24h": dict(directed, raw=1)}))
         for bad in (None, {}, dict(data, private=1), dict(data, idle=True),
                     dict(data, idle=dict(gaps=True, minutes=1)), dict(data, idle=dict(gaps=1, minutes=10)),
                     dict(data, idle=dict(gaps=1, minutes=2)), dict(data, idle=dict(gaps=0, minutes=-1)),

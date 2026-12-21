@@ -1531,3 +1531,26 @@ test('Telegram cron emits one parseable receipt without raw state or identifiers
   TELEMETRY:{idFromName:x=>x,get:()=>stub}});
  assert.deepEqual(lines,[['telegram cron '+JSON.stringify(summary)]]);
 });
+
+test('identical reserve silence has distinct location policy and no device-name fallback',()=>{
+ const raw={inputW:0,outputW:0,socPercent:5};
+ assert.equal(inferSupply('dacha:dp3',raw),'2');
+ for(const other of ['home:po','solovky:d2','other:dp3'])assert.equal(inferSupply(other,raw),null);
+ const now=Date.parse('2026-12-21T14:00Z');
+ const other={...raw,updatedAt:new Date(now).toISOString()};
+ assert.deepEqual(updateActual(emptyActual(),{'other:dp3':other},now).locations,{});
+});
+
+test('DP3 short same-state gaps separate opposite decisions and legacy tags without filling history',()=>{
+ const day='2026-12-21',now=Date.parse(day+'T01:00Z');
+ for(const [state,tags,label] of [['1','A0A0A','consistent'],['2','BBB','consistent'],
+   ['1','ABA','opposite'],['2','BAB','opposite'],['1','ACA','extra_classified'],['1','AMA','mixed']]){
+  const bins=(state+'0'.repeat(tags.length)+state).padEnd(1440,'0');
+  const loc={days:{[day]:bins},coverage:{[day]:'1'.repeat(1440)},dp3Trace:{[day]:('0'+tags).padEnd(1440,'0')}};
+  const frame=publicActual({locations:{dacha:loc}},now,9);
+  assert.deepEqual(frame.dp3ShortSameState24h[label],{gaps:1,minutes:tags.length});
+  assert.equal(Object.values(frame.dp3ShortSameState24h).reduce((n,x)=>n+x.gaps,0),1);
+  assert.equal(loc.days[day],bins);
+  assert.equal(JSON.stringify(frame).includes('dp3Trace'),false);
+ }
+});

@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=37;
+export const SUPPLY_INFERENCE_VERSION=38;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -31,47 +31,68 @@ export function powerOceanFlow(r){
 export function dp3AtDischargeLimit(r){
  return r?.estimated!==true&&Number.isFinite(r?.socPercent)&&r.socPercent>=0&&r.socPercent<=6&&r.inputW===0&&r.outputW===0;
 }
-export function inferSupply(key,r){
+// Only TRACKED keys write history. Other live cards use the generic rule.
+const supplyPolicies=new Map([
+ [TRACKED.dacha,{infer:inferDacha,delay:r=>dp3AtDischargeLimit(r)?MIN:CONFIRM,compatible:()=>true}],
+ [TRACKED.home,{infer:inferHome,delay:()=>MIN,compatible:p=>p.flowVersion===12}],
+ [TRACKED.solovky,{infer:inferSolovky,delay:()=>MIN,compatible:p=>p.solovkyFlowVersion===2}]
+]);
+export function inferSupply(key,r,prior,at){
  if(!r||r.estimated===true||r.source==='official-api'||r.socOnly===true)return null;
- if(key==='home:po'){
-  // Battery direction describes the inverter, not the grid connection.
-  if(!r.poPowerStuck&&finite(r.gridW)){
-   if(Math.abs(r.gridW)>30000)return null;
-   if(r.gridW>10)return '1';
-   if(Math.abs(r.gridW)<=10&&finite(r.homeW)&&r.homeW>25&&r.homeW<=30000&&
-      (r.solarW==null||finite(r.solarW)&&r.solarW>=0&&r.solarW<=10))return '2';
-   return null;
-  }
-  const state=r.poEvidenceVersion===1?r.operation:powerOceanFlow(r).state;
-  if(state==='holding'&&!r.poPowerStuck)return null;
-  return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
- }
- // Near the configured 5% reserve, zero external flow can mean the AC output
- // stopped at the discharge limit. It is not evidence of restored mains.
- if(key==='dacha:dp3'&&dp3AtDischargeLimit(r))return '2';
- const i=r.inputW,o=r.outputW;
- if(!finite(i)||!finite(o)||i<0||o<0||i>20000||o>20000)return null;
- // Owner-confirmed AVR behavior: mains charging >=200 W with no output;
- // holding 0/0 above the reserve; during outage the EB contributes ~half of output.
- // Allow up to 75% internal input (or zero if EB is idle); ambiguous is unknown.
- if(key==='solovky:d2'){
-  if(dp3AtDischargeLimit(r))return null;
-  if(o===0&&(i===0||i>=200))return '1';
-  if(o>0&&i<=o*0.75)return '2';
+ return (supplyPolicies.get(key)?.infer??inferOtherCard)(r,prior,at);
+}
+function inferHome(r){
+ // Battery direction describes the inverter, not the grid connection.
+ if(!r.poPowerStuck&&finite(r.gridW)){
+  if(Math.abs(r.gridW)>30000)return null;
+  if(r.gridW>10)return '1';
+  if(Math.abs(r.gridW)<=10&&finite(r.homeW)&&r.homeW>25&&r.homeW<=30000&&
+     (r.solarW==null||finite(r.solarW)&&r.solarW>=0&&r.solarW<=10))return '2';
   return null;
  }
- if(i<=10&&(o-i>=50||(key==='dacha:dp3'&&r.flowVersion===1&&r.operation==='discharging'&&o-i>=30)))return '2';
+ const state=r.poEvidenceVersion===1?r.operation:powerOceanFlow(r).state;
+ if(state==='holding'&&!r.poPowerStuck)return null;
+ return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
+}
+function validPowerPair({inputW:i,outputW:o}){
+ return finite(i)&&finite(o)&&i>=0&&o>=0&&i<=20000&&o<=20000;
+}
+function inferSolovky(r){
+ if(!validPowerPair(r))return null;
+ const {inputW:i,outputW:o,socPercent:soc}=r;
+ // Local AVR and extra battery. Zero flow at reserve is inconclusive here.
+ if(i===0&&o===0&&finite(soc)&&soc>=0&&soc<=6)return null;
+ if(o===0&&(i===0||i>=200))return '1';
+ if(o>0&&i<=o*0.75)return '2';
+ return null;
+}
+function inferOtherCard(r){
+ if(!validPowerPair(r))return null;
+ const {inputW:i,outputW:o,socPercent:soc}=r;
+ if(i<=10&&o-i>=50)return '2';
+ if(i>=30&&i-o>=-10)return '1';
+ if(i-o>=-2&&(i>2||finite(soc)&&soc>=99.5&&soc<=100))return '1';
+ return null;
+}
+function inferDacha(r,prior,at){
+ if(!validPowerPair(r))return null;
+ if(dp3AtDischargeLimit(r))return '2';
+ const i=r.inputW,o=r.outputW;
+ // Rounding near full can sustain an existing import run, never start one.
+ if(prior?.mode==='1'&&at>prior.lastAt&&at-prior.lastAt<=GAP&&r.flowVersion===1&&
+    r.operation==='holding'&&finite(r.socPercent)&&r.socPercent>=98&&r.socPercent<=100&&i===0&&o===0)return '1';
+ if(i<=10&&(o-i>=50||(r.flowVersion===1&&r.operation==='discharging'&&o-i>=30)))return '2';
  // Below the charge ceiling, holding does not establish mains at zero input.
- if(key==='dacha:dp3'&&i<=10&&(o-i>2||i<=2&&(!finite(r.socPercent)||r.socPercent<99.5)))return null;
+ if(i<=10&&(o-i>2||i<=2&&(!finite(r.socPercent)||r.socPercent<99.5)))return null;
  if(i>=30&&i-o>=-10)return '1';
  // Count small positive inputs with a non-discharging balance as supplied.
  // DP3 uses the same trusted, timestamp-matched hysteresis state as the card.
- const holdingOrCharging=key==='dacha:dp3'&&r.flowVersion===1
+ const holdingOrCharging=r.flowVersion===1
    ?['holding','charging'].includes(r.operation):i-o>=-2;
  if(i>2&&holdingOrCharging)return '1';
  // Match the canonical DP3 status, not the instantaneous charger wattage or
  // a hard SOC threshold. Holding continues a supplied run even at zero input.
- if(key==='dacha:dp3'&&r.flowVersion===1&&holdingOrCharging&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100)return '1';
+ if(r.flowVersion===1&&holdingOrCharging&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100)return '1';
  // Full batteries can stop drawing charging power entirely. Apply the owner-approved
  // holding heuristic only to fresh, genuine full-charge readings; never to a
  // clearly discharging station or a missing/partial reading.
@@ -110,7 +131,7 @@ function dp3Trace(previous,raw,mode,at,now){
  const i=raw.inputW,o=raw.outputW;
  let code='O';
  if(raw.socOnly===true||!finite(i)||!finite(o)||i<0||o<0||i>20000||o>20000)code='P';
- else if(mode!==null)code='C';
+ else if(mode!==null)code=mode==='1'?'A':'B';
  else if(i===0&&o===0)code='I';
  else if(i<=10&&o-i>2&&o-i<50)code='L';
  const bins=trace[key]??zero;
@@ -122,7 +143,7 @@ function dp3Trace(previous,raw,mode,at,now){
 // Re-evaluate against the projected history: a confirmed run can fill earlier
 // minutes, and generator corrections must remove them from the diagnostic.
 function dp3ContactGaps(trace,loc,now){
- const labels={P:'partial',C:'classified',I:'idle',L:'low_load',O:'other',M:'mixed'};
+ const labels={P:'partial',C:'classified',A:'classified',B:'classified',I:'idle',L:'low_load',O:'other',M:'mixed'};
  const counts={partial:0,classified:0,idle:0,low_load:0,other:0,mixed:0,untagged:0};
  const end=Math.floor(now/MIN);
  const midnight=Math.floor(now/DAY)*1440,today=dateKey(now),yesterday=dateKey(now-DAY);
@@ -147,7 +168,7 @@ function dp3ContactGaps(trace,loc,now){
 // minutes inside the window, and never infer a decision from a missing tag.
 function dp3ShortGaps(trace,loc,now,sameState){
  const labels={I:'idle',L:'low_load',P:'partial',O:'other'};
- const counts=Object.fromEntries(['edge_pair','extra_classified',...Object.values(labels),'mixed','unresolved']
+ const counts=Object.fromEntries(['edge_pair','extra_classified',...(sameState?['consistent','opposite']:[]),...Object.values(labels),'mixed','unresolved']
   .map(key=>[key,{gaps:0,minutes:0}]));
  const today=dateKey(now),yesterday=dateKey(now-DAY),end=Math.floor(now/MIN)%1440;
  function windowOf(blocks){
@@ -159,14 +180,22 @@ function dp3ShortGaps(trace,loc,now,sameState){
  for(const match of states.matchAll(/([12])(0{1,9})(?=([12]))/g)){
   const start=match.index+1,size=match[2].length;
   if((match[1]===match[3])!==sameState||contact.slice(start,start+size)!=='1'.repeat(size))continue;
-  const gap=tags.slice(start,start+size);
+  // Legacy C contains no direction. Compare tagged decisions only, never fill missing samples.
+  const raw=tags.slice(start,start+size);
+  const gap=raw.replace(/[AB]/g,'C');
   let kind='unresolved';
   if(size>=2&&gap[0]==='C'&&gap.at(-1)==='C'&&/^[0CILPOM]+$/.test(gap)){
    const interior=gap.slice(1,-1).replaceAll('0','');
    const distinct=new Set(interior);
    if(!interior)kind='edge_pair';
    else if(distinct.size>1)kind='mixed';
-   else if(interior[0]==='C')kind='extra_classified';
+   else if(interior[0]==='C'){
+    kind='extra_classified';
+    if(sameState&&!raw.includes('C')){
+     const opposite=match[1]==='1'?'B':'A';
+     kind=raw.includes(opposite)?'opposite':'consistent';
+    }
+   }
    else kind=labels[interior[0]]??'mixed';
   }
   counts[kind].gaps++;
@@ -207,14 +236,12 @@ export function observeSupply(p,raw,key,now,excluded=false){
  if(raw?.retained===true&&(key===TRACKED.dacha||key===TRACKED.solovky))return p;
  const maxAge=GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
- let mode=excluded?null:inferSupply(key,raw);
- // SOC rounding near full may sustain an existing import run, never start one.
- if(!excluded&&mode===null&&key==='dacha:dp3'&&p.mode==='1'&&at-p.lastAt<=GAP&&
-    raw.estimated!==true&&raw.socOnly!==true&&raw.flowVersion===1&&raw.operation==='holding'&&
-    finite(raw.socPercent)&&raw.socPercent>=98&&raw.socPercent<=100&&raw.inputW===0&&raw.outputW===0)mode='1';
- const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&(key!=='home:po'||p.flowVersion===12)&&(key!=='solovky:d2'||p.solovkyFlowVersion===2);
+ const policy=supplyPolicies.get(key);
+ const mode=excluded?null:inferSupply(key,raw,p,at);
+ const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&
+   (!policy||policy.compatible(p));
  const runStart=mode===null?null:same?p.runStart:at;
- const confirmed=mode!==null&&at-runStart>=(key==='home:po'||key==='solovky:d2'||key==='dacha:dp3'&&dp3AtDischargeLimit(raw)?MIN:CONFIRM);
+ const confirmed=mode!==null&&at-runStart>=(policy?.delay(raw)??CONFIRM);
  let days=prune(p.days,now);
  if(confirmed){
   const from=same&&p.confirmed?p.lastAt:runStart;
