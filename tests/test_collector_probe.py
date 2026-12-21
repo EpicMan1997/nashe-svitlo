@@ -24,6 +24,9 @@ class ProbeTests(unittest.TestCase):
         }
         """
         flags=run(b'',harness)
+        self.assertEqual(run(b'',harness,"dacha:d2"),flags)
+        with self.assertRaises(ValueError):
+            run(b'',harness,"invalid")
         self.assertEqual(flags["zero"],"pair_current")
         self.assertEqual(flags["charge_after_full"],"pair_previous")
         self.assertEqual(flags["repeat_partial"],"charge_only")

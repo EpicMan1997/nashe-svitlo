@@ -52,12 +52,14 @@ def validated(result):
     return result
 
 
-def run(data,harness):
+def run(data,harness,station="solovky:r2"):
+    if station not in ("solovky:r2","dacha:d2","dacha:dp3","solovky:d2"):
+        raise ValueError("Unexpected probe station")
     with tempfile.TemporaryDirectory() as tmp:
         module=Path(tmp)/"worker.mjs"
         module.write_bytes(data)
         test=Path(tmp)/"probe.cjs"
-        test.write_text(harness+PROBE)
+        test.write_text(harness+PROBE.replace("const station='solovky:r2';", "const station="+json.dumps(station)+";"))
         result=subprocess.run(["node",str(test),str(module)],cwd=tmp,env={"PATH":os.environ["PATH"]},
                               capture_output=True,timeout=15)
         if result.returncode or len(result.stdout)>1024:
@@ -67,12 +69,14 @@ def run(data,harness):
 
 def report(data):
     from repair_private_powerocean import test_js
-    try:
-        summary=run(data,test_js)
-    except (OSError,ValueError,subprocess.TimeoutExpired):
-        print("::warning::Synthetic collector scenarios unavailable",flush=True)
-        return
-    print("RIVER2_SYNTHETIC "+json.dumps(summary,sort_keys=True),flush=True)
-    if any(summary[k].startswith("pair_") for k in ("expired_after_full","repeat_partial")) or (
-            summary["charge_after_full"]=="pair_current" or "invalid_clock" in summary.values()):
-        print("::warning::Inspect retained RIVER 2 power timestamps",flush=True)
+    for station,label in (("solovky:r2","RIVER2"),("dacha:d2","DACHA_ROUTER"),
+                          ("dacha:dp3","DACHA_DP3"),("solovky:d2","SOLOVKY_DELTA2")):
+        try:
+            summary=run(data,test_js,station)
+        except (OSError,ValueError,subprocess.TimeoutExpired):
+            print("::warning::Synthetic "+label+" scenarios unavailable",flush=True)
+            continue
+        print(label+"_SYNTHETIC "+json.dumps(summary,sort_keys=True),flush=True)
+        if any(summary[k].startswith("pair_") for k in ("expired_after_full","repeat_partial")) or (
+                summary["charge_after_full"]=="pair_current" or "invalid_clock" in summary.values()):
+            print("::warning::Inspect retained "+label+" power timestamps",flush=True)

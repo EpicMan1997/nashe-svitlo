@@ -298,6 +298,7 @@ def main():
     selected={}
     latest_history=None
     observed_origins={}
+    router_cycles={}
     solovky=[]
     delta_samples = {}
     paths = {}
@@ -323,6 +324,11 @@ def main():
                 observed_origins.setdefault(stamp, set()).add(result["river2_power_origin"])
                 select_cycle(cycles, selected, frame, private, result, now)
                 result["soc_evidence"] = selected[stamp][3]
+                route=result["stations"]["dacha:d2"]["delivery"]
+                packet,delivery=route.split("/")
+                evidence=router_cycles.setdefault(stamp,{"packets":set(),"deliveries":set()})
+                evidence["packets"].add(packet)
+                evidence["deliveries"].add(delivery)
             print("TELEMETRY_AUDIT "+json.dumps(result,sort_keys=True),flush=True)
         except Exception as e:
             counts[("probe_error",type(e).__name__)]+=1
@@ -338,6 +344,14 @@ def main():
     print("MEASUREMENT_EVIDENCE "+json.dumps(evidence_counts(selected)),flush=True)
     print("RIVER2_POWER_ORIGINS "+json.dumps(Counter(r["river2_power_origin"] for r in cycles.values())),flush=True)
     print("RIVER2_CYCLE_COVERAGE "+json.dumps(cycle_paths(observed_origins)),flush=True)
+    # Count each collection once. Later polls of the same cycle can expire.
+    router_counts=Counter()
+    for evidence in router_cycles.values():
+        packets=evidence["packets"]-{"unverified"}
+        packet="+".join(sorted(packets)) or "unverified"
+        delivery="+".join(sorted(evidence["deliveries"]))
+        router_counts[packet+"/"+delivery]+=1
+    print("DACHA_ROUTER_CYCLES "+json.dumps(dict(router_counts),sort_keys=True),flush=True)
     print("RIVER2_CYCLE_PATHS "+json.dumps(Counter(
         "+".join(sorted(seen)) for seen in observed_origins.values())), flush=True)
     try:
