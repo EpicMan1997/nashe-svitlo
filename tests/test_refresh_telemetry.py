@@ -105,3 +105,27 @@ class StationWarningTests(unittest.TestCase):
         self.assertIn("solovky:d2 has no fresh private supply evidence", result)
         self.assertNotIn("73.21", str(result))
         self.assertNotIn("unknown-secret", str(result))
+
+    def test_fresh_classified_dp3_warns_only_for_continuous_prior_contact_gap(self):
+        from refresh_telemetry import station_warnings
+        now = datetime(2026, 12, 21, 1, 30, 15, tzinfo=timezone.utc)
+        stamp = now.isoformat()
+        row = dict(updatedAt=stamp, source="private-mqtt", inputW=100, outputW=20,
+                   supplyMode="1", socPercent=70)
+        day = now.date().isoformat()
+        history = dict(lastAt=int(now.timestamp()*1000), days={day: "0"*1440},
+                       coverage={day: "1"*1440})
+        frame = dict(version=1, mode="worker-poll", mqttEnabled=True, emittedAt=stamp,
+                     mqttCollectionAt=stamp, devices={"dacha:dp3": row},
+                     actual={"locations": {"dacha": history}})
+
+        def warnings():
+            return [w for w in station_warnings(frame, *diagnostics(frame, {}, now), now)
+                    if w.startswith("DELTA Pro 3")]
+
+        self.assertEqual(warnings(), ["DELTA Pro 3 supply unknown for 10 minutes with contact before sample"])
+        history["coverage"][day] = "0"*81 + "1"*1359
+        self.assertEqual(warnings(), [])
+        history["coverage"][day] = "1"*1440
+        history["lastAt"] -= 1
+        self.assertEqual(warnings(), [])

@@ -54,6 +54,8 @@ def station_warnings(frame, signals, cycles, delta, now):
             if signals["dp3_soc"][1] == signals["dp3_watts"][1] == "missing":
                 yield "DELTA Pro 3 has no current charge or watt pair"
                 continue
+            if any(path.endswith("/current/contact-gap-10m") for path in cycles["dp3_supply"]):
+                yield "DELTA Pro 3 supply unknown for 10 minutes with contact before sample"
             fields = (("charge", "dp3_soc"), ("power", "dp3_watts"))
         elif key == "home:po":
             if cycles["po_modes"].get("power-stuck"):

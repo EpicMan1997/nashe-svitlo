@@ -51,3 +51,30 @@ class WeeklyQualityTests(unittest.TestCase):
             self.assertEqual(row["minutes"], minutes)
             self.assertEqual(row["missing_minutes"], minutes)
             self.assertIsNone(row["target_met"])
+
+    def test_one_gap_across_kyiv_midnight_and_one_across_utc_midnight(self):
+        # Midnight in Kyiv is at index 1320 UTC. A contact break does not
+        # split a supply gap, but does break a continuous contact run.
+        self.days["2026-12-16"] = "1"*1314 + "0"*12 + "2"*110 + "0"*4
+        self.days["2026-12-17"] = "0"*6 + "5"*1434
+        self.location["coverage"] = {
+            "2026-12-16": "1"*1320 + "0" + "1"*119, "2026-12-17": "1"*1440}
+        gaps = self.report()["gaps"]
+        self.assertEqual(gaps["gap_count"], 2)
+        self.assertEqual(gaps["longest_gap"], 12)
+        self.assertEqual(gaps["longest_unknown_with_contact"], 10)
+        self.assertEqual(gaps["contact_runs_10m_plus"], 1)
+        self.assertEqual(gaps["contact_minutes_in_runs_10m_plus"], 10)
+        self.assertEqual(gaps["gap_boundaries"]["between_changes"], {"minutes": 12, "with_contact": 11})
+        self.assertEqual(gaps["gap_boundaries"]["same_state"], {"minutes": 10, "with_contact": 10})
+
+    def test_week_edges_and_generator_do_not_supply_missing_boundaries(self):
+        self.days["2026-12-12"] = "1"*1320 + "0"*2 + "2"*118
+        self.days["2026-12-19"] = "1003001" + "1"*1310 + "0"*3 + "2"*120
+        row = self.report()
+        self.assertEqual(row["gaps"]["gap_boundaries"]["unresolved"], {"minutes": 9, "with_contact": 0})
+        self.assertEqual(row["gaps"]["gap_count"], 4)
+        self.assertEqual(row["excluded"], 1)
+        for bad in (None, "1"*1439, "x"*1440):
+            self.days["2026-12-16"] = bad
+            self.assertIsNone(self.report()["gaps"])

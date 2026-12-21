@@ -20,27 +20,22 @@ def dp3_contact_gaps(actual):
 
 def weekly_quality(actual, today):
     """Seven completed Kyiv dates from the gateway, independent of the plan and Git."""
+    if not isinstance(actual, dict) or not isinstance(actual.get("locations"), dict):
+        raise ValueError("missing history")
     targets = {"dacha": 99, "home": 95, "solovky": 90}
-    totals = {place: Counter() for place in targets}
     zone = ZoneInfo("Europe/Kyiv")
-    for offset in range(7):
-        end = datetime.combine(today - timedelta(days=offset), datetime.min.time(), zone)
-        daily = history_quality(actual, end.astimezone(timezone.utc))
-        for place, counts in totals.items():
-            row = daily[place]["yesterday"]
-            for key in ("minutes", "excluded", "inferred", "confirmed", "unknown",
-                        "unknown_with_contact", "missing_minutes", "invalid_minutes"):
-                counts[key] += row[key]
-
+    start = datetime.combine(today - timedelta(days=7), datetime.min.time(), zone)
+    stop = datetime.combine(today, datetime.min.time(), zone)
     report = {}
-    for place, counts in totals.items():
+    for place, target in targets.items():
+        location = actual["locations"].get(place, {})
+        counts, gaps = _period_quality(location, start.astimezone(timezone.utc), stop.astimezone(timezone.utc))
         observed = counts["inferred"] + counts["confirmed"]
         eligible = counts["minutes"] - counts["excluded"]
         complete = eligible > 0 and not counts["missing_minutes"] and not counts["invalid_minutes"]
-        target = targets[place]
         report[place] = {
             "start": str(today - timedelta(days=7)), "end": str(today - timedelta(days=1)),
-            **counts, "target_pct": target,
+            **counts, "target_pct": target, "gaps": gaps if complete else None,
             "coverage_pct": round(100 * observed / eligible, 2) if complete else None,
             "target_met": 100 * observed >= target * eligible if complete else None,
         }
@@ -48,7 +43,7 @@ def weekly_quality(actual, today):
 
 
 def gap_summary(series, contact):
-    """Group within one Kyiv day. Contact changes do not split a supply gap."""
+    """Group within one contiguous period. Contact changes do not split a supply gap."""
     gaps = []
     continuous = []
     boundaries = {key: {"minutes": 0, "with_contact": 0}
@@ -75,6 +70,8 @@ def gap_summary(series, contact):
         "gap_boundaries": boundaries,
         "gap_count": len(gaps),
         "longest_unknown_with_contact": max(continuous, default=0),
+        "contact_runs_10m_plus": sum(length >= 10 for length in continuous),
+        "contact_minutes_in_runs_10m_plus": sum(length for length in continuous if length >= 10),
         "contact_runs_30m_plus": sum(length >= 30 for length in continuous),
         "longest_gap": max((size for size, _ in gaps), default=0),
         "gaps_30m_plus": len(long_gaps),
@@ -95,43 +92,48 @@ def history_quality(actual, now):
     report = {}
     for place in ("dacha", "home", "solovky"):
         location = actual["locations"].get(place, {})
-        days = location.get("days", {})
-        coverage = location.get("coverage") or {}
         report[place] = {}
         for period, start, stop in (("yesterday", yesterday, today), ("today", today, end)):
-            cursor, chunks, absent, invalid = start, [], 0, 0
-            tracked = []
-            while cursor < stop:
-                utc_day = cursor.replace(hour=0, minute=0)
-                until = min(stop, utc_day + timedelta(days=1))
-                offset = cursor.hour * 60 + cursor.minute
-                size = int((until - cursor).total_seconds() // 60)
-                bins = days.get(cursor.date().isoformat())
-                if bins is None:
-                    absent += size
-                    chunks.append("0" * size)
-                elif not isinstance(bins, str) or len(bins) != 1440 or set(bins) - set("012345"):
-                    invalid += size
-                    chunks.append("0" * size)
-                else:
-                    chunks.append(bins[offset:offset + size])
-                covered = coverage.get(cursor.date().isoformat())
-                if isinstance(covered, str) and len(covered) == 1440 and not set(covered)-set("01"):
-                    tracked.append(covered[offset:offset+size])
-                else:
-                    tracked.append("0"*size)
-                cursor = until
-            series = "".join(chunks)
-            counts = Counter(series)
-            # Positive contact is evidence. Empty coverage also includes pre-rollout time.
-            contact = "".join(tracked)
-            ambiguous = sum(v == "0" and c == "1" for v,c in zip(series, contact))
-            report[place][period] = {
-                "contact_minutes": contact.count("1"), "unknown_with_contact": ambiguous,
-                "unknown_without_confirmed_contact": counts["0"]-ambiguous,
-                "minutes": len(series), "inferred": counts["1"] + counts["2"],
-                "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
-                "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,
-                **gap_summary(series, contact),
-            }
+            row, gaps = _period_quality(location, start, stop)
+            report[place][period] = {**row, **gaps}
     return report
+
+
+def _period_quality(location, start, stop):
+    """Join UTC slices before grouping so midnight never splits an interior gap."""
+    days = location.get("days", {})
+    coverage = location.get("coverage") or {}
+    cursor, chunks, absent, invalid = start, [], 0, 0
+    tracked = []
+    while cursor < stop:
+        utc_day = cursor.replace(hour=0, minute=0)
+        until = min(stop, utc_day + timedelta(days=1))
+        offset = cursor.hour * 60 + cursor.minute
+        size = int((until - cursor).total_seconds() // 60)
+        bins = days.get(cursor.date().isoformat())
+        if bins is None:
+            absent += size
+            chunks.append("0" * size)
+        elif not isinstance(bins, str) or len(bins) != 1440 or set(bins) - set("012345"):
+            invalid += size
+            chunks.append("0" * size)
+        else:
+            chunks.append(bins[offset:offset + size])
+        covered = coverage.get(cursor.date().isoformat())
+        if isinstance(covered, str) and len(covered) == 1440 and not set(covered)-set("01"):
+            tracked.append(covered[offset:offset+size])
+        else:
+            tracked.append("0"*size)
+        cursor = until
+    series = "".join(chunks)
+    counts = Counter(series)
+    # Positive contact is evidence. Empty coverage also includes pre-rollout time.
+    contact = "".join(tracked)
+    ambiguous = sum(v == "0" and c == "1" for v,c in zip(series, contact))
+    return {
+        "contact_minutes": contact.count("1"), "unknown_with_contact": ambiguous,
+        "unknown_without_confirmed_contact": counts["0"]-ambiguous,
+        "minutes": len(series), "inferred": counts["1"] + counts["2"],
+        "confirmed": counts["4"] + counts["5"], "excluded": counts["3"],
+        "unknown": counts["0"], "missing_minutes": absent, "invalid_minutes": invalid,
+    }, gap_summary(series, contact)
