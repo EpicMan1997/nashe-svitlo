@@ -70,6 +70,46 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create(self.zip,'a'*40,self.data,minutes)
 
+    def test_daily_v2_slot_follows_kyiv_date_and_cannot_hide_a_missed_day(self):
+        from create_snapshot import create
+        folder = self.target.parent
+        locations = {key: {} for key in ("dacha", "home", "solovky")}
+        self.data["actual_history"]["locations"] = locations
+        for key, value in self.data.items():
+            (folder / (key + ".json")).write_text(json.dumps(value))
+        for day, utc in (("2026-12-13", "22:00"), ("2026-07-13", "21:00")):
+            minutes = {"captured_at": day + "T" + utc + ":00+00:00",
+                       "locations": {k: {"days": {day: "0" * 1440}} for k in locations}}
+            wrong = folder / f"Nashe-Svitlo-{day}-v2.zip"
+            with self.assertRaisesRegex(ValueError, "Kyiv"):
+                create(wrong, "a"*40, self.data, minutes)
+            self.assertFalse(wrong.exists())
+            valid = folder / f"Nashe-Svitlo-{day[:-2]}14-v2.zip"
+            create(valid, "a"*40, self.data, minutes)
+            restore(valid, folder / day, folder)
+            valid.rename(wrong)
+            with self.assertRaisesRegex(ValueError, "Kyiv"):
+                restore(wrong, self.target, folder)
+            self.assertFalse(self.target.exists())
+
+    def test_reference_rejects_boolean_in_place_of_version_number(self):
+        self.pack()
+        folder = self.target.parent
+        self.data["actual_history"]["version"] = True
+        for key, value in self.data.items():
+            (folder / (key + ".json")).write_text(json.dumps(value))
+        with self.assertRaisesRegex(ValueError, "Source differs"):
+            restore(self.zip, self.target, folder)
+        self.assertFalse(self.target.exists())
+
+    def test_v1_cannot_pass_as_daily_v2(self):
+        self.pack()
+        daily = self.zip.with_name("Nashe-Svitlo-2026-12-21-v2.zip")
+        self.zip.rename(daily)
+        with self.assertRaisesRegex(ValueError, "requires a v2"):
+            restore(daily, self.target, self.target.parent)
+        self.assertFalse(self.target.exists())
+
     def test_inconsistent_day_rejected_even_with_matching_checksum(self):
         r=dict(day_minutes=1440,on=3,off=0,unknown=1437,generator=0,recovered=1,
                segments=[[0,3,"1"]],confirmed=[[1,2,"4"]])

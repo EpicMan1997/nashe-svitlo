@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from actual_history import ORIGIN, ROOT, URL
-from restore_snapshot import FILES, restore, unique_object, reject_constant
+from restore_snapshot import FILES, check_daily_name, restore, unique_object, reject_constant
 from snapshot_checks import LOCATIONS, validate_minutes
 
 
@@ -67,6 +67,7 @@ def create(destination, source, data, minutes):
             z.writestr("README.txt","Наше Світло. Копія v2. Відновлення у нову папку через scripts/restore_snapshot.py. "
                        "Стан Git і поточні хвилини шлюзу збережені окремо. Приватні виміри не входять у копію.\n")
         restore(path,tmp/"test")
+        check_daily_name(destination, payload)
         for key,value in {**{"state/"+k:v for k,v in data.items()},"public_actual":minutes}.items():
             if json.loads((tmp/"test"/(key+".json")).read_text()) != value:
                 raise ValueError("Snapshot roundtrip failed")

@@ -63,8 +63,22 @@ def read_snapshot(path):
     return obj
 
 
+def check_daily_name(path, snapshot):
+    """The daily slot belongs to the Kyiv capture date, even before UTC midnight."""
+    name = Path(path).name
+    if not re.fullmatch(r"Nashe-Svitlo-\d{4}-\d{2}-\d{2}-v2\.zip", name):
+        return
+    if snapshot["version"] != 2:
+        raise ValueError("Daily v2 slot requires a v2 snapshot")
+    stamp = datetime.fromisoformat(snapshot["public_actual"]["captured_at"])
+    if stamp.tzinfo is None or name != f"Nashe-Svitlo-{stamp.astimezone(KYIV).date()}-v2.zip":
+        raise ValueError("Daily snapshot date differs from Kyiv capture date")
+
+
 def restore(path, destination, reference=None):
     obj = read_snapshot(path)
+    if reference is not None:
+        check_daily_name(path, obj)
     destination = Path(destination)
     if destination.exists() or destination.is_symlink():
         raise FileExistsError("Choose a new directory")
@@ -77,8 +91,9 @@ def restore(path, destination, reference=None):
             if json.loads(out.read_text(encoding="utf-8")) != content:
                 raise ValueError("Failed readback")
             if reference is not None:
-                original = json.loads((Path(reference)/out.name).read_text(encoding="utf-8"))
-                if original != content:
+                original = json.loads((Path(reference)/out.name).read_text(encoding="utf-8"),
+                                      object_pairs_hook=unique_object, parse_constant=reject_constant)
+                if json.dumps(original, sort_keys=True) != json.dumps(content, sort_keys=True):
                     raise ValueError("Source differs for " + name)
         if obj["version"] == 2:
             # Never mix an unfinished UTC day into committed local-day totals.
