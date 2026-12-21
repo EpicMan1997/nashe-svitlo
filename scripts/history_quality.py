@@ -18,6 +18,25 @@ def dp3_contact_gaps(actual):
     return {**counts, "minutes": total, "tagged_minutes": total - counts["untagged"]}
 
 
+def dp3_short_transitions(actual):
+    """Accept counts only. Every gap needs a known minute on either side."""
+    report = actual.get("dp3ShortTransitions24h")
+    keys = {"edge_pair", "extra_classified", "idle", "low_load", "partial", "other", "mixed", "unresolved"}
+    if not isinstance(report, dict) or report.keys() != keys:
+        return None
+    required = 1
+    for kind, row in report.items():
+        if not isinstance(row, dict) or row.keys() != {"gaps", "minutes"}:
+            return None
+        count, minutes = row["gaps"], row["minutes"]
+        minimum = {"unresolved": 1, "edge_pair": 2}.get(kind, 3)
+        if (type(count) is not int or type(minutes) is not int
+                or not 0 <= minimum * count <= minutes <= 9 * count):
+            return None
+        required += count + minutes
+    return report if required <= 1440 else None
+
+
 def weekly_quality(actual, today):
     """Seven completed Kyiv dates from the gateway, independent of the plan and Git."""
     if not isinstance(actual, dict) or not isinstance(actual.get("locations"), dict):

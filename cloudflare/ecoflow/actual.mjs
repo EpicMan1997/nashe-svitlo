@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=34;
+export const SUPPLY_INFERENCE_VERSION=35;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -143,10 +143,43 @@ function dp3ContactGaps(trace,loc,now){
  return counts;
 }
 
+// Short gaps between opposite automatic decisions. Keep the two bounding
+// minutes inside the window, and never infer a decision from a missing tag.
+function dp3ShortTransitions(trace,loc,now){
+ const labels={I:'idle',L:'low_load',P:'partial',O:'other'};
+ const counts=Object.fromEntries(['edge_pair','extra_classified',...Object.values(labels),'mixed','unresolved']
+  .map(key=>[key,{gaps:0,minutes:0}]));
+ const today=dateKey(now),yesterday=dateKey(now-DAY),end=Math.floor(now/MIN)%1440;
+ function windowOf(blocks){
+  const day=k=>typeof blocks?.[k]==='string'&&blocks[k].length===1440?blocks[k]:'?'.repeat(1440);
+  return day(yesterday).slice(end)+day(today).slice(0,end);
+ }
+ const states=windowOf(loc.days),contact=windowOf(loc.coverage),tags=windowOf(trace);
+ // Look ahead so adjacent gaps sharing one known minute both count.
+ for(const match of states.matchAll(/([12])(0{1,9})(?=([12]))/g)){
+  const start=match.index+1,size=match[2].length;
+  if(match[1]===match[3]||contact.slice(start,start+size)!=='1'.repeat(size))continue;
+  const gap=tags.slice(start,start+size);
+  let kind='unresolved';
+  if(size>=2&&gap[0]==='C'&&gap.at(-1)==='C'&&/^[0CILPOM]+$/.test(gap)){
+   const interior=gap.slice(1,-1).replaceAll('0','');
+   const distinct=new Set(interior);
+   if(!interior)kind='edge_pair';
+   else if(distinct.size>1)kind='mixed';
+   else if(interior[0]==='C')kind='extra_classified';
+   else kind=labels[interior[0]]??'mixed';
+  }
+  counts[kind].gaps++;
+  counts[kind].minutes+=size;
+ }
+ return counts;
+}
+
 export function observeSupply(p,raw,key,now,excluded=false){
  p=p??{};
  const at=Date.parse(raw?.updatedAt??'');
  if(raw?.source==='official-api')return p;
+ if(raw?.retained===true&&(key===TRACKED.dacha||key===TRACKED.solovky))return p;
  const maxAge=GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
  let mode=excluded?null:inferSupply(key,raw);
@@ -596,7 +629,11 @@ export function publicActual(prior,now,days=3){
   locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));
  }
  const result={version:1,generatorSince:p.generatorSince??null,locations};
- if(days>3)result.dp3ContactGaps24h=dp3ContactGaps(p.locations.dacha?.dp3Trace,locations.dacha,now);
+ if(days>3){
+  const trace=p.locations.dacha?.dp3Trace;
+  result.dp3ContactGaps24h=dp3ContactGaps(trace,locations.dacha,now);
+  result.dp3ShortTransitions24h=dp3ShortTransitions(trace,locations.dacha,now);
+ }
  return result;
 }
 export function authorizedActual(token,header){

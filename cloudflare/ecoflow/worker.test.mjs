@@ -1401,3 +1401,80 @@ test('DP3 independent MQTT power can confirm a run without altering the fallback
  assert.equal(charging.confirmed,false);
  assert.equal(charging.days['2026-12-20'].slice(725,727),'00');
 });
+
+test('DP3 retained packets cannot confirm a run, advance contact or erase a real measurement',()=>{
+ const start=Date.parse('2026-12-20T08:00:15Z');
+ const observe=(p,m,patch={})=>{
+  const now=start+m*60000;
+  return observeSupply(p,{source:'private-mqtt',updatedAt:new Date(now).toISOString(),
+   inputW:0,outputW:300,socPercent:80,...patch},'dacha:dp3',now);
+ };
+ let p;
+ for(const m of [0,2,4])p=observe(p,m);
+ assert.equal(p.confirmed,false);
+ assert.equal(observe(p,6,{retained:true}),p);
+ const real=observe(p,6,{inputW:500,outputW:0});
+ assert.equal(real.mode,'1');
+ assert.equal(real.confirmed,false);
+ assert.equal(observe(real,8,{retained:true}),real);
+});
+
+test('DELTA 2 retained power cannot advance its one-minute confirmation',()=>{
+ const at=Date.parse('2026-12-20T01:00:00Z');
+ const raw={source:'private-mqtt',inputW:0,outputW:500,socPercent:80,updatedAt:new Date(at).toISOString()};
+ const before=observeSupply(null,raw,'solovky:d2',at);
+ const packet={...raw,retained:true,updatedAt:new Date(at+60000).toISOString()};
+ assert.equal(observeSupply(before,packet,'solovky:d2',at+60000),before);
+ assert.equal(observeSupply(before,{...packet,retained:false},'solovky:d2',at+60000).confirmed,true);
+});
+
+test('DP3 short transitions count only fully bounded contact gaps across UTC midnight',()=>{
+ const start=Date.parse('2026-12-20T23:52:15Z');
+ const key='dacha:dp3';
+ function series(interior){
+  let state;
+  function add(m,inputW,outputW){
+   const at=start+m*60000;
+   state=updateActual(state,{[key]:{source:'private-mqtt',updatedAt:new Date(at).toISOString(),
+    inputW,outputW,socPercent:80}},at);
+  }
+  for(const m of [0,2,4,6])add(m,500,0);
+  interior.forEach((value,i)=>add(8+i*2,0,value));
+  for(const m of [8,10,12,14])add(m+2*interior.length,0,500);
+  return state;
+ }
+ const view=(s,m=30,days=9)=>publicActual(s,start+m*60000,days);
+ const stats=s=>view(s).dp3ShortTransitions24h;
+ const total=s=>Object.values(stats(s)).reduce((n,x)=>n+x.gaps,0);
+ for(const [samples,kind] of [[[],'edge_pair'],[[0],'idle'],[[15,15],'low_load'],
+                              [[null],'partial'],[[0,15],'mixed']]){
+  const state=series(samples);
+  assert.deepEqual(stats(state)[kind],{gaps:1,minutes:3+2*samples.length});
+  assert.equal(total(state),1);
+  assert.equal(view(state,30,3).dp3ShortTransitions24h,undefined);
+  assert.equal(JSON.stringify(view(state)).includes('dp3Trace'),false);
+ }
+ assert.equal(total(series([0,0,0,0])),0);
+ const state=series([]);
+ const loc=state.locations.dacha;
+ assert.equal(view(state,1446).dp3ShortTransitions24h.edge_pair.gaps,0);
+ assert.equal(total(generatorAction(state,{action:'exclude',from:new Date(start+6*60000).toISOString(),
+  to:new Date(start+7*60000).toISOString()},start+30*60000)),0);
+ loc.dp3Trace={};
+ assert.deepEqual(stats(state).unresolved,{gaps:1,minutes:3});
+ delete loc.coverage['2026-12-21'];
+ assert.equal(total(state),0);
+});
+
+test('DP3 short transition excludes equal or missing states and separates extra decisions',()=>{
+ const day='2026-12-21',now=Date.parse(day+'T01:00:00Z');
+ function gaps(s){
+  const loc={days:{[day]:s.padEnd(1440,'0')},coverage:{[day]:'1'.repeat(1440)},
+   dp3Trace:{[day]:'0C0C0C'.padEnd(1440,'0')}};
+  return publicActual({locations:{dacha:loc}},now,9).dp3ShortTransitions24h;
+ }
+ assert.deepEqual(gaps('2000001').extra_classified,{gaps:1,minutes:5});
+ assert.deepEqual(gaps('10201').unresolved,{gaps:2,minutes:2});
+ for(const s of ['1000001','3000001','0000001','200000','2000003'])
+  assert.ok(Object.values(gaps(s)).every(x=>x.gaps===0&&x.minutes===0));
+});
