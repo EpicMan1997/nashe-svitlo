@@ -37,15 +37,23 @@ def aggregate(raw):
     walk(raw)
     by_cycle={k:Counter() for k in FIELDS}
     pairs=Counter()
+    omitted=Counter()
+    malformed=Counter()
     for rows in groups.values():
         for i,k in enumerate(FIELDS):
             labels={row[i] for row in rows}
-            label=next(iter(labels)) if len(labels)==1 else "mixed"
+            if "missing" in labels:
+                omitted[k]+=1
+            if "invalid" in labels:
+                malformed[k]+=1
+            known=labels-{"missing","invalid"}
+            label=("conflict" if len(known)>1 else
+                   next(iter(known)) if known else "invalid" if "invalid" in labels else "missing")
             by_cycle[k][label]+=1
         for category in {(row[0],row[5]) for row in rows}:
             pairs["/".join(category)]+=1
     return {"cycles":len(groups),"per_cycle":{k:dict(v) for k,v in by_cycle.items()},
-            "flag_pair_cycles":dict(pairs)}
+            "flag_pair_cycles":dict(pairs),"omitted_cycles":dict(omitted),"invalid_cycles":dict(malformed)}
 
 
 def report(cf):
