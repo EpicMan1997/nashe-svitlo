@@ -26,3 +26,16 @@ class Dp3AcSummary(unittest.TestCase):
         self.assertEqual(stats["per_cycle"]["flag"],{"disconnected":1})
         self.assertEqual(stats["omitted_cycles"]["flag"],1)
         self.assertEqual(stats["invalid_cycles"],{})
+
+    def test_history_comparison_rejects_gaps_and_generator(self):
+        from dp3_ac_summary import reference_state
+        from datetime import datetime,timezone
+        cycle=int(datetime(2026,12,21,12,0,tzinfo=timezone.utc).timestamp()*1000)
+        def history(series,captured="2026-12-21T13:00:00+00:00"):
+            return {"captured_at":captured,"locations":{"dacha":{"days":{"2026-12-21":series}}}}
+        self.assertEqual(reference_state(cycle,history("1"*1440)),"on")
+        self.assertEqual(reference_state(cycle,history("5"*1440)),"off")
+        self.assertEqual(reference_state(cycle,history("1"*720+"2"*720)),"transition")
+        self.assertEqual(reference_state(cycle,history("1"*720+"3"+"1"*719)),"generator")
+        self.assertEqual(reference_state(cycle,history("1"*720+"0"+"1"*719)),"unknown")
+        self.assertEqual(reference_state(cycle,history("1"*1440,"2026-12-21T12:00:00+00:00")),"pending")

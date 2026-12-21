@@ -1,6 +1,8 @@
 """Aggregate categorical diagnostics by distinct private collection cycles."""
 import json
+import os
 import time
+from datetime import datetime,timezone
 import urllib.request
 from collections import Counter,defaultdict
 
@@ -12,7 +14,34 @@ FIELDS={
     "acPower":{"missing","zero","small","positive","invalid"},
     "pair":{"missing","idle","ambiguous","input","battery"},
 }
-def aggregate(raw):
+def reference_state(cycle, minutes):
+    """Compare the complete collection window with existing UTC grid history."""
+    if not minutes:
+        return "unavailable"
+    days=minutes.get("locations",{}).get("dacha",{}).get("days",{})
+    captured=datetime.fromisoformat(minutes["captured_at"]).timestamp()
+    # normalDeadline = start + 25 s; hard deadline = normalDeadline + 45 s.
+    # Compare the whole uncertainty window, with one minute of margin.
+    first=(cycle-85000)//60000
+    last=(cycle+105000)//60000
+    if (last+1)*60>captured:
+        return "pending"
+    states=set()
+    for tick in range(first,last+1):
+        dt=datetime.fromtimestamp(tick*60,timezone.utc)
+        series=days.get(dt.date().isoformat(),"")
+        code=series[dt.hour*60+dt.minute] if len(series)==1440 else "0"
+        states.add({"1":"on","4":"on","2":"off","5":"off","3":"generator"}.get(code,"unknown"))
+    if "generator" in states:
+        return "generator"
+    if {"on","off"}<=states:
+        return "transition"
+    if "unknown" in states:
+        return "unknown"
+    return next(iter(states)) if len(states)==1 else "unknown"
+
+
+def aggregate(raw, minutes=None):
     groups=defaultdict(set)
     def walk(value,depth=0):
         if depth>15:
@@ -39,7 +68,8 @@ def aggregate(raw):
     pairs=Counter()
     omitted=Counter()
     malformed=Counter()
-    for rows in groups.values():
+    references=Counter()
+    for cycle,rows in groups.items():
         for i,k in enumerate(FIELDS):
             labels={row[i] for row in rows}
             if "missing" in labels:
@@ -50,10 +80,13 @@ def aggregate(raw):
             label=("conflict" if len(known)>1 else
                    next(iter(known)) if known else "invalid" if "invalid" in labels else "missing")
             by_cycle[k][label]+=1
+        explicit={row[0] for row in rows}-{"missing","invalid"}
+        flag=(next(iter(explicit)) if len(explicit)==1 else "conflict" if explicit else "missing")
+        references[flag+"/"+reference_state(cycle,minutes)]+=1
         for category in {(row[0],row[5]) for row in rows}:
             pairs["/".join(category)]+=1
     return {"cycles":len(groups),"per_cycle":{k:dict(v) for k,v in by_cycle.items()},
-            "flag_pair_cycles":dict(pairs),"omitted_cycles":dict(omitted),"invalid_cycles":dict(malformed)}
+            "flag_pair_cycles":dict(pairs),"omitted_cycles":dict(omitted),"invalid_cycles":dict(malformed),"flag_history_cycles":dict(references)}
 
 
 def report(cf):
@@ -64,11 +97,26 @@ def report(cf):
         "parameters":{"datasets":["cloudflare-workers"],"filterCombination":"and","filters":[
             {"key":"$metadata.service","operation":"eq","type":"string","value":"nashe-svitlo-private"},
             {"key":"$metadata.message","operation":"includes","type":"string","value":"dp3 ac diagnostics"}]}}
-    req=urllib.request.Request(base+'/workers/observability/telemetry/query',data=json.dumps(payload).encode(),
-        headers={**cf.headers,"Content-Type":"application/json"})
     try:
-        with cf.opener.open(req,timeout=20) as response:
-            raw=json.loads(response.read(4000000))
-        print("DP3_AC_CYCLES "+json.dumps(aggregate(raw.get("result",raw)),sort_keys=True),flush=True)
+        # Query ranges are bounded. A manual review can cover six hours; the
+        # usual audit only makes one request and reuses public minute history.
+        hours=int(os.environ.get("DP3_AC_HOURS","1"))
+        if hours not in (1,6,24):
+            raise ValueError("invalid_hours")
+        observations=[]
+        for offset in range(hours):
+            payload["timeframe"]={"from":end-(offset+1)*3600000,"to":end-offset*3600000}
+            req=urllib.request.Request(base+'/workers/observability/telemetry/query',data=json.dumps(payload).encode(),
+                headers={**cf.headers,"Content-Type":"application/json"})
+            with cf.opener.open(req,timeout=20) as response:
+                raw=json.loads(response.read(4000000))
+            observations.append(raw.get("result",raw))
+        from create_snapshot import fetch_minutes
+        try:
+            history=fetch_minutes()
+        except Exception:
+            history=None
+        summary=aggregate(observations,history)
+        print("DP3_AC_CYCLES "+json.dumps(summary,sort_keys=True),flush=True)
     except Exception as exc:
         print("DP3_AC_LOG_UNAVAILABLE "+type(exc).__name__,flush=True)

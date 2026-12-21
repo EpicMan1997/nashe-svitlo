@@ -1,6 +1,13 @@
 name: EcoFlow telemetry health audit
 on:
   workflow_dispatch:
+    inputs:
+      dp3_hours:
+        description: 'Hours of bounded DP3 AC log review'
+        type: choice
+        required: false
+        default: '1'
+        options: ['1', '6', '24']
   workflow_run:
     workflows: ['Deploy EcoFlow gateway']
     types: [completed]
@@ -39,6 +46,7 @@ jobs:
           persist-credentials: false
       - name: Inspect collector timing and conflict counters
         env:
+          DP3_AC_HOURS: ${{ inputs.dp3_hours || '1' }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/audit_private_telemetry.py
