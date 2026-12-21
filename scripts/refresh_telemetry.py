@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 
-from audit_telemetry_health import STATIONS, solovky_observation
+from audit_telemetry_health import STATIONS, solovky_observation, router_delivery
 from check_live_status import measured
 from check_powerocean_health import fetch, record_paths
 from telemetry_cycles import age, cycle_diagnostics
@@ -82,12 +82,30 @@ def station_warnings(frame, signals, cycles, delta, now):
                 yield f"{key} {label} {state}"
 
 
+def router_cycle(frame, private, now):
+    """Count exactly one timestamped source cycle, never publish readings."""
+    stamp = frame.get("mqttCollectionAt")
+    elapsed = age(stamp, now)
+    if elapsed is None or not 0 <= elapsed <= 360:
+        return None
+    # Collection timestamp, not a station measurement clock. Normalize to
+    # seconds, for deduplication across scheduled refreshes and retries.
+    cycle = int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
+    return {
+        "cycle": cycle,
+        "delivery": router_delivery(frame, private, now),
+        "window_version": 1 if private.get("lastAttemptAt") == stamp and
+        private.get("routerWindowVersion") == 1 else None,
+    }
+
+
 def main():
     try:
         frame, private = read_pair()
         now = datetime.now(timezone.utc)
         signals, cycles, delta = diagnostics(frame, private, now)
         warnings = list(station_warnings(frame, signals, cycles, delta, now))
+        router = router_cycle(frame, private, now)
     except Exception:
         # A failed sample is not evidence of missing readings at a station.
         print("::warning::Refresh telemetry sample unavailable or stale")
@@ -95,6 +113,8 @@ def main():
     print("SIGNAL_STATES " + json.dumps(signals, sort_keys=True))
     print("CYCLE_DIAGNOSTICS " + json.dumps(cycles, sort_keys=True))
     print("SOLOVKY_SAMPLE " + json.dumps(delta, sort_keys=True))
+    if router is not None:
+        print("DACHA_ROUTER_SAMPLE " + json.dumps(router, sort_keys=True))
     for warning in warnings:
         print("::warning::" + warning)
     return 0

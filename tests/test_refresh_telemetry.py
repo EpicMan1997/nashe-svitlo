@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from refresh_telemetry import diagnostics, main, read_pair
+from refresh_telemetry import diagnostics, main, read_pair, router_cycle
 
 
 class RefreshTelemetryTests(unittest.TestCase):
@@ -26,6 +26,20 @@ class RefreshTelemetryTests(unittest.TestCase):
                           })
         self.private = dict(lastAttemptAt=self.stamp, river2={"missing": ["inputW"]},
                             fieldCacheStatus={"solovky:r2": {"inputW": 230, "outputW": 10}})
+
+    def test_router_cycle_deduplicates_without_exposing_values(self):
+        self.frame["devices"]["dacha:d2"] = dict(self.frame["devices"]["dacha:dp3"])
+        self.private.update(routerWindowVersion=1, stationStatus={"dacha:d2":{"missing":[]}})
+        result = router_cycle(self.frame, self.private, self.now)
+        self.assertEqual(result, {"cycle":int(datetime.fromisoformat(self.stamp).timestamp()),
+                                  "delivery":"complete-pair/mqtt","window_version":1})
+        self.assertEqual(router_cycle(self.frame,self.private,self.now+timedelta(seconds=1)),result)
+        self.private["lastAttemptAt"]="other"
+        self.assertEqual(router_cycle(self.frame,self.private,self.now)["delivery"],"unverified/mqtt")
+        self.assertIsNone(router_cycle(self.frame,self.private,self.now)["window_version"])
+        self.assertIsNone(router_cycle(self.frame,self.private,self.now+timedelta(minutes=7)))
+        self.assertNotIn("87.65", str(result))
+        self.assertNotIn("1234", str(result))
 
     def test_cycle_preserves_supply_uncertainty_and_independent_clocks(self):
         signals, cycles, delta = diagnostics(self.frame, self.private, self.now)
