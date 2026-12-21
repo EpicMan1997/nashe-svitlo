@@ -21,11 +21,11 @@ on:
       - '.github/workflows/telemetry-health.yml'
 permissions:
   contents: read
-concurrency:
-  group: telemetry-health-audit
-  cancel-in-progress: false
 jobs:
   audit:
+    concurrency:
+      group: telemetry-health-structure
+      cancel-in-progress: false
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 7
@@ -39,6 +39,9 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/audit_private_telemetry.py
   sample:
+    concurrency:
+      group: telemetry-health-sample
+      cancel-in-progress: false
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 7

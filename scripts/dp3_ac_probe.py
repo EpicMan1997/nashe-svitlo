@@ -90,3 +90,25 @@ def decoder_links(source):
     return {"argument":m.group(1).strip() if re.fullmatch(ident,m.group(1).strip()) else None,
             "assignments":links[:40],"comparisons":comparisons[:20],"callsites":callsites[:10],
             "known_station_anchor":source.count("const rec=results[d.key]")}
+
+def expression_shapes(source):
+    """Return token shapes around public protocol helpers, not source/literals."""
+    # Strip literals and comments from the whole module first. Only known
+    # names, public protocol tag values, and operator categories survive.
+    clean=re.sub(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|/\*.*?\*/|//[^\n]*""",
+                 " STRING ",source,flags=re.S)
+    allowed={"decode","fields","bf","vf","raw","p","h","e","f","get","d","key",
+             "result","results","rec","spec","recognized","const","let","for","of",
+             "if","return","null","true","false","Map","Uint8Array","from","map",
+             "payload","telemetry","cmd","id","src","candidates","atob","STRING",
+             "254","21","1","2","3","4","5","6","7","8","9","10","11","12","17","18"}
+    tokens=re.findall(r"[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+|===|!==|=>|\?\.|\?\?|[.(){};,=:\[\]?]",clean)
+    def shape(token):
+        if token in allowed or re.fullmatch(r"===|!==|=>|\?\.|\?\?|[.(){};,=:\[\]?]",token):
+            return token
+        return "N" if token.isdecimal() else "ID"
+    rows=[]
+    for i in range(len(tokens)-1):
+        if tokens[i] in ("decode","fields","bf","vf") and tokens[i+1]=="(":
+            rows.append([shape(x) for x in tokens[max(0,i-7):i+17]])
+    return rows[:45]
