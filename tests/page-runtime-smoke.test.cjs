@@ -375,7 +375,8 @@ test('unverified home queue shows a clearly labeled queue forecast, not actual v
  });
  await new Promise(setImmediate);
  r.locations[1].onclick();
- assert.match(r.node('display').innerHTML,/Графік черги 4.1/);
+ assert.match(r.node('display').innerHTML,/Орієнтовно/);
+ assert.doesNotMatch(r.node('display').innerHTML+r.node('scheduleDetailsHost').innerHTML,/Графік черги 4\.1|Група з попереднього/);
  assert.doesNotMatch(r.node('display').innerHTML,/не підтверджено для цього будинку/);
  assert.match(r.node('scheduleDetailsHost').innerHTML,/не підтверджено для цього будинку/);
  r.context.window.__testUpdateCurrentPower({iso:r.payload.today_date,h:6,m:3,s:0});
@@ -1507,4 +1508,16 @@ test('match help uses elapsed observations without future padding, estimates or 
  assert.equal(hint([1440,0,0,0,0,0],10),'Дані є за 0% часу від опівночі.');
  assert.equal(hint([1439,1,0,0,0,0],600),'Дані є за <1% часу від опівночі.');
  assert.equal(hint([1,1498,0,0,0,0],1499),'Дані є за <100% часу від опівночі.');
+});
+
+test('only verified locations show a group and alerts need no leading separator',async()=>{
+ const r=runDashboard(p=>{
+  p.locations.dacha.address_verified=true;
+  p.locations.home.address_verified=false;
+  p.locations.home.emergency={level:'active',message:'Екстрені відключення'};
+ });
+ await new Promise(setImmediate);
+ assert.match(r.node('hint-dacha').textContent,/^Група 3/);
+ assert.match(r.node('hint-home').textContent,/^Екстрені відключення/);
+ assert.doesNotMatch(r.node('hint-solovky').textContent,/Група/);
 });

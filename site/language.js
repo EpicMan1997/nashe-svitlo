@@ -129,6 +129,8 @@
       "Для вибраної локації графік на завтра ще не підтверджено": "Tomorrow’s schedule is not confirmed for this location",
       "Екстрений графік": "Emergency schedule",
       "За графіком будинку": "Building schedule",
+      "Графік не підтверджено для цього будинку": "Schedule unconfirmed for this building",
+      "Перевірте графік за адресою в ДТЕК": "Check the schedule by address with DTEK",
       "Графік черги": "Group schedule",
       "За графіком": "As scheduled",
       "Попередній графік": "Preliminary schedule",

@@ -44,7 +44,7 @@ class VisualStatusContract(unittest.TestCase):
 
     def test_obolon_is_clean_and_city_dtek_is_manual_only(self):
         self.assertNotIn("Група 4.1 попередня — потрібна адресна перевірка ДТЕК", HTML)
-        self.assertIn("locationId!=='dacha'&&!activeLocation()?.address_verified", HTML)
+        self.assertIn("if(e.address_conflict)", HTML)
         self.assertIn("ДТЕК</a><span class=\"source-verdict source-manual-verdict\">За адресою", HTML)
         self.assertIn("Перевірити вручну на сайті ДТЕК", HTML)
         self.assertIn("Object.keys(urls).filter(name=>rows[name]?.status==='match')", HTML)
@@ -159,8 +159,8 @@ class VisualStatusContract(unittest.TestCase):
         self.assertIn('aria-controls="locationMenu"', HTML)
         self.assertNotIn('id="locationGroup"', HTML)
         self.assertNotIn(".location-button #locationGroup{", HTML)
-        self.assertIn("(group?'Група '+String(group).split('.')[0]:'')+(alert?.level==='active'?' · Екстрені відключення'", HTML)
-        self.assertIn("hint.hidden=!group", HTML)
+        self.assertIn("location?.address_verified===true&&location.group", HTML)
+        self.assertIn("hint.hidden=!hint.textContent", HTML)
         refresh = ROOT.joinpath("scripts/refresh.py").read_text(encoding="utf-8")
         self.assertIn("'group':'4.1'", refresh)
         self.assertIn("'group':'10.1'", refresh)
