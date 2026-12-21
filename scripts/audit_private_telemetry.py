@@ -17,6 +17,8 @@ def main():
     from collector_router_window import report as router_window_report
     router_window_report(name, modules)
     source=modules[name][1].decode()
+    from dp3_ac_probe import inspect as inspect_dp3_ac
+    print("DP3_AC_DECODER "+json.dumps(inspect_dp3_ac(source),sort_keys=True),flush=True)
     print("COLLECTOR_STRUCTURE "+json.dumps({
         "window_25000_count":len(re.findall(r'\b25000\b',source)),
         "window_25e3_count":len(re.findall(r'\b25e3\b',source)),

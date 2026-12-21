@@ -12,6 +12,7 @@ on:
       - 'scripts/audit_private_telemetry.py'
       - 'scripts/collector_revision.py'
       - 'scripts/collector_probe.py'
+      - 'scripts/dp3_ac_probe.py'
       - 'scripts/collector_router_window.py'
       - 'cloudflare/collector.lock.json'
       - 'cloudflare/collector.router-window.json'
