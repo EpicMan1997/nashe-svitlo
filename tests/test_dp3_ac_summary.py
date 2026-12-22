@@ -39,3 +39,43 @@ class Dp3AcSummary(unittest.TestCase):
         self.assertEqual(reference_state(cycle,history("1"*720+"3"+"1"*719)),"generator")
         self.assertEqual(reference_state(cycle,history("1"*720+"0"+"1"*719)),"unknown")
         self.assertEqual(reference_state(cycle,history("1"*1440,"2026-12-21T12:00:00+00:00")),"pending")
+
+    def test_joint_signals_must_coexist_in_one_packet(self):
+        from dp3_ac_summary import joint_evidence
+        self.assertEqual(joint_evidence([("connected","missing"),("missing","active")]),"incomplete")
+        pair=("connected","active")
+        self.assertEqual(joint_evidence([pair,("missing","missing")]),"connected_active")
+        self.assertEqual(joint_evidence([pair,("missing","inactive")]),"conflict")
+        self.assertEqual(joint_evidence([pair,("invalid","missing")]),"invalid")
+        self.assertEqual(joint_evidence([("connected","inactive")]),"connected_inactive")
+
+    def test_saturated_queries_split_and_deduplicate(self):
+        from dp3_ac_summary import collect_windows
+        sample={"flag":"connected","flow":"active","charger":"on","frequency":"nominal","acPower":"zero","pair":"idle"}
+        base={"cycle":1766330000000,"evidence":sample}
+        def query(start,stop):
+            rows=[base,base] if stop-start>1800000 else [base]
+            return {"success":True,"result":{"events":{"events":rows}}}
+        rows,stats=collect_windows(query,3600000,1,2)
+        self.assertEqual(stats,{"hours":1,"requests":3,"saturated_leaves":0,"failed":0})
+        result=aggregate(rows)
+        self.assertEqual(result["joint_history"],{"connected_active/unavailable":1})
+        self.assertEqual(result["packet_cycles"],{"connected/active/zero/idle":1})
+
+    def test_unavailable_window_does_not_suppress_valid_results(self):
+        from dp3_ac_summary import collect_windows
+        def query(start,stop):
+            if start==0:
+                raise TimeoutError()
+            return {"success":True,"result":{"events":[{}]}}
+        rows,stats=collect_windows(query,2*3600000,2)
+        self.assertEqual(stats["failed"],1)
+        self.assertEqual(len(rows),1)
+
+    def test_saturation_budget_keeps_first_query_for_every_hour(self):
+        from dp3_ac_summary import collect_windows
+        def query(start,stop):
+            return {"success":True,"result":{"events":[{},{}]}}
+        rows,stats=collect_windows(query,24*3600000,24,2)
+        self.assertEqual(stats["requests"],48)
+        self.assertGreater(stats["saturated_leaves"],0)

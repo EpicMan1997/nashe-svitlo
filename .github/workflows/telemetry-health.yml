@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - name: Inspect collector timing and conflict counters
         env:
-          DP3_AC_HOURS: ${{ inputs.dp3_hours || '1' }}
+          DP3_AC_HOURS: ${{ inputs.dp3_hours || (github.event_name == 'push' && '6') || '1' }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/audit_private_telemetry.py
