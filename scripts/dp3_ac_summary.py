@@ -200,6 +200,8 @@ def report(cf):
             raise ValueError("idle_log_unavailable")
         counts=attachment_counts(result["result"]["events"])
         print("DP3_IDLE_RECORDS_1H "+json.dumps(counts,sort_keys=True),flush=True)
+        timing = idle_timing(observations, result["result"]["events"])
+        print("DP3_IDLE_TIMING_1H "+json.dumps(timing, sort_keys=True), flush=True)
     except Exception as exc:
         print("DP3_AC_LOG_UNAVAILABLE "+type(exc).__name__,flush=True)
 
@@ -224,3 +226,67 @@ def attachment_counts(events):
                             labels.add(name)
         counts[next(iter(labels)) if len(labels)==1 else "unknown"]+=1
     return dict(counts)
+
+
+def idle_timing(windows, deliveries):
+    """Join only unique collector windows. Log time is not the normalized field clock."""
+    def rows(batch):
+        if isinstance(batch, dict):
+            batch = batch.get("events", batch.get("data", []))
+        for event in batch if isinstance(batch, list) else ():
+            if not isinstance(event, dict):
+                continue
+            stamp = event.get("timestamp")
+            if type(stamp) is not int:
+                continue
+            for key in ("$metadata", "source", "metadata", None):
+                source = event.get(key) if key else event
+                msg = source.get("message") if isinstance(source, dict) else None
+                if isinstance(msg, str) and msg.startswith("dp3 "):
+                    yield stamp, msg.strip()
+                    break
+
+    cycles = defaultdict(set)
+    for window in windows:
+        for stamp, msg in rows(window):
+            if not msg.startswith("dp3 ac diagnostics ") or len(msg) > 16000:
+                continue
+            try:
+                obj = json.loads(msg[len("dp3 ac diagnostics "):])
+            except ValueError:
+                continue
+            if not isinstance(obj, dict) or type(obj.get("cycle")) is not int:
+                continue
+            start = obj["cycle"] - 25000
+            e = obj.get("evidence")
+            if not 0 <= stamp - start <= 70000 or not isinstance(e, dict):
+                continue
+            times = cycles[start]
+            if (e.get("flow"), e.get("charger"), e.get("pair"), e.get("acPower")) == (
+                    "active", "on", "idle", "zero"):
+                times.add(stamp)
+    paths = defaultdict(set)
+    unmatched = 0
+    for stamp, msg in rows(deliveries):
+        path = msg.removeprefix("dp3 idle path ")
+        if path not in ("attached", "unpaired", "recovered", "conflict"):
+            continue
+        matches = [start for start in cycles if 0 <= stamp - start <= 70000]
+        if len(matches) != 1:
+            unmatched += 1
+            continue
+        paths[matches[0]].add((path, stamp))
+    buckets = Counter()
+    for start, records in paths.items():
+        if len(records) != 1:
+            buckets["ambiguous"] += 1
+            continue
+        path, stop = next(iter(records))
+        times = [t for t in cycles[start] if t <= stop]
+        if not times:
+            buckets[path + "/no-observed-idle"] += 1
+            continue
+        arrival = "early" if min(times) - start <= 30000 else "late"
+        wait = "short" if stop - max(times) <= 30000 else "long"
+        buckets[f"{path}/{arrival}/{wait}"] += 1
+    return {"cycles": len(paths), "paths": dict(buckets), "unmatched_records": unmatched}
