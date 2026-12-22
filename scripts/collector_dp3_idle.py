@@ -5,13 +5,14 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
-from collector_dp3_ac import CALLBACK, VERSION
+from collector_dp3_ac import VERSION
 
-MARKER = "dp3IdleVersion:1," + VERSION
+BASE = "dp3IdleVersion:1," + VERSION
+MARKER = "dp3IdleVersion:2," + VERSION
 
 # Keep the observation in memory per collection. The decoder runs before all
 # fields have been normalized. Never copy evidence from a previous collection.
-HELPERS = r"""
+LEGACY_HELPERS = r"""
 const dp3IdlePackets=new WeakMap();
 function noteDp3Idle(devices,e,when){
  if(!devices||typeof devices!=='object')return;
@@ -51,16 +52,41 @@ function safeFrame(...args){
 """
 
 
+# Match a simultaneous idle observation to the original normalized clock.
+# The collector may receive several idle packets in its 70-second window.
+# Only the nearest one is sent downstream. A conflicting packet vetoes all.
+HELPERS = LEGACY_HELPERS.replace("{at:null,blocked:false}", "{times:[],blocked:false}").replace(
+    "signal.at=when;", """{
+   if(signal.times.length<32)signal.times.push(when);
+   else signal.blocked=true;
+  }""")
+_start = HELPERS.index(" const frame=dp3IdleFrame(result,")
+_end = HELPERS.index(" return frame;",_start)
+HELPERS = HELPERS[:_start]+r"""
+ const stamp=Date.parse(result?.devices?.['dacha:dp3']?.updatedAt);
+ const now=args[3]??Date.now();
+ let at=null;
+ if(packet&&!packet.blocked&&Number.isFinite(stamp)){
+  for(const time of packet.times){
+   if(!Number.isSafeInteger(time)||time>now||now-time>240000)continue;
+   if(at===null||Math.abs(time-stamp)<Math.abs(at-stamp))at=time;
+  }
+ }
+ const frame=dp3IdleFrame(result,at,now);
+ if(packet?.times.length){
+  const paired=at!==null&&frame?.devices?.['dacha:dp3']?.dp3IdleAcAt===at;
+  const last=packet.times[packet.times.length-1];
+  const path=packet.blocked?'conflict':!paired?'unpaired':
+     Math.abs(last-stamp)>30000?'recovered':'attached';
+  console.log('dp3 idle path '+path);
+ }
+"""+HELPERS[_end:]
+
+
 def patch(source):
-    if MARKER in source or source.count(VERSION)!=1 or source.count(CALLBACK)!=1:
+    if MARKER in source or source.count(BASE)!=1 or source.count(LEGACY_HELPERS)!=1:
         raise RuntimeError("unexpected_idle_anchor")
-    for name, replacement in (("safeFrame","dp3BaseSafe"),("stabilizeFrame","dp3BaseStabilize")):
-        pattern=rf"\b(function\s+|const\s+){name}(?=\s*[(=])"
-        source,count=re.subn(pattern,lambda m:m.group(1)+replacement,source)
-        if count!=1:
-            raise RuntimeError("unexpected_idle_"+name)
-    hook=CALLBACK.replace("if(dp3AcCount++","noteDp3Idle(results,evidence,Date.now());\n          if(dp3AcCount++")
-    return source.replace(CALLBACK,hook,1).replace(VERSION,MARKER,1)+"\n"+HELPERS
+    return source.replace(BASE,MARKER,1).replace(LEGACY_HELPERS,HELPERS,1)
 
 
 CASES = r"""
@@ -71,7 +97,7 @@ function checkIdle(packets,delta=0,extra={}){
  const at=new Date(now).toISOString();
  const devices={[k]:{fields:Object.fromEntries(Object.entries(telemetry).map(([key,value])=>[key,{value,at}])),telemetry,receivedAt:at}};
  const initial={devices:{[k]:{...telemetry,updatedAt:at,source:'private-mqtt'}},availability:{[k]:'readable'}};
- for(const e of packets)ctx.dp3Note(devices,e,now+delta);
+ for(const e of packets)ctx.dp3Note(devices,e,now+(Array.isArray(delta)?delta.shift():delta));
  const frame=stabilizeFrame(initial,{devices},null,now);
  return JSON.parse(JSON.stringify(frame));
 }
@@ -80,6 +106,10 @@ assert.equal(accepted.devices[k].dp3IdleAcAt,now);
 assert.equal(safeFrame(accepted,now+239000).devices[k].dp3IdleAcAt,now);
 assert.equal(safeFrame(accepted,now+240001).devices[k]?.dp3IdleAcAt,undefined);
 assert.equal(checkIdle([]).devices[k].dp3IdleAcAt,undefined);
+assert.equal(checkIdle([idle,idle],[-2000,-41000]).devices[k].dp3IdleAcAt,now-2000);
+assert.equal(checkIdle([idle,idle],[-31000,-32000]).devices[k].dp3IdleAcAt,undefined);
+assert.equal(checkIdle([idle,idle],[-10000,-1000]).devices[k].dp3IdleAcAt,now-1000);
+assert.equal(checkIdle(Array(33).fill(idle)).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle],-30001).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle],1).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle],0,{outputW:14}).devices[k].dp3IdleAcAt,undefined);

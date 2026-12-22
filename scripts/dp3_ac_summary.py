@@ -193,5 +193,34 @@ def report(cf):
             history=None
         summary=aggregate(observations,history)
         print("DP3_AC_CYCLES "+json.dumps(summary,sort_keys=True),flush=True)
+        payload["queryId"]="dp3-idle-delivery-v1"
+        payload["parameters"]["filters"][1]["value"]="dp3 idle path"
+        result=query(end-3600000,end)
+        if result.get("success") is not True:
+            raise ValueError("idle_log_unavailable")
+        counts=attachment_counts(result["result"]["events"])
+        print("DP3_IDLE_RECORDS_1H "+json.dumps(counts,sort_keys=True),flush=True)
     except Exception as exc:
         print("DP3_AC_LOG_UNAVAILABLE "+type(exc).__name__,flush=True)
+
+
+def attachment_counts(events):
+    """Count log records, never interpret repeated projections as separate cycles."""
+    if isinstance(events, dict):
+        events=events.get("events",events.get("data",[]))
+    if not isinstance(events,list):
+        raise ValueError("unexpected_events")
+    counts=Counter()
+    for event in events:
+        if not isinstance(event,dict):
+            continue
+        labels=set()
+        for source in [event,event.get("$metadata"),event.get("source"),event.get("metadata")]:
+            if isinstance(source,dict):
+                message=source.get("message")
+                if isinstance(message,str):
+                    for name in ("attached","unpaired","recovered","conflict"):
+                        if message.strip()=="dp3 idle path "+name:
+                            labels.add(name)
+        counts[next(iter(labels)) if len(labels)==1 else "unknown"]+=1
+    return dict(counts)

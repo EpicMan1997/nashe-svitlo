@@ -79,3 +79,10 @@ class Dp3AcSummary(unittest.TestCase):
         rows,stats=collect_windows(query,24*3600000,24,2)
         self.assertEqual(stats["requests"],48)
         self.assertGreater(stats["saturated_leaves"],0)
+
+    def test_attachment_counts_no_duplicate_or_private_labels(self):
+        from dp3_ac_summary import attachment_counts
+        entry={"message":"dp3 idle path recovered"}
+        rows=[{"$metadata":entry,"source":entry},{"message":"dp3 idle path private-value"},
+              {"message":"dp3 idle path unpaired"}]
+        self.assertEqual(attachment_counts({"events":rows}),{"recovered":1,"unknown":1,"unpaired":1})
