@@ -18,6 +18,8 @@ def main():
     router_window_report(name, modules)
     from collector_dp3_ac import report as dp3_candidate
     dp3_candidate(name,modules)
+    from collector_dp3_idle import report as idle_report
+    idle_report(name,modules)
     source=modules[name][1].decode()
     print("COLLECTOR_STRUCTURE "+json.dumps({
         "window_25000_count":len(re.findall(r'\b25000\b',source)),

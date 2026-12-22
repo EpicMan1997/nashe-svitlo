@@ -91,6 +91,7 @@ def aggregate(raw, minutes=None):
     references=Counter()
     joint=Counter()
     by_packet=Counter()
+    idle_path=Counter()
     for cycle,rows in groups.items():
         for i,k in enumerate(FIELDS):
             labels={row[i] for row in rows}
@@ -107,13 +108,17 @@ def aggregate(raw, minutes=None):
         state=reference_state(cycle,minutes)
         references[flag+"/"+state]+=1
         joint[joint_evidence(rows)+"/"+state]+=1
+        if any(r[1]=="active" and r[2]=="on" and r[4]=="zero" and r[5]=="idle" for r in rows):
+            conflict=any(r[1] in ("inactive","invalid") or r[2] in ("off","invalid") or
+                         r[4]=="invalid" or r[5]=="battery" for r in rows)
+            idle_path[("conflict" if conflict else "coherent")+"/"+state]+=1
         # Each category counts distinct cycles, even if several identical
         # messages have a different charger flag or frequency.
         for category in {(row[0],row[1],row[4],row[5]) for row in rows if row[0]!="missing"}:
             by_packet["/".join(category)]+=1
         for category in {(row[0],row[5]) for row in rows}:
             pairs["/".join(category)]+=1
-    return {"cycles":len(groups),"joint_history":dict(joint),"packet_cycles":dict(by_packet),"per_cycle":{k:dict(v) for k,v in by_cycle.items()},
+    return {"cycles":len(groups),"joint_history":dict(joint),"idle_path":dict(idle_path),"packet_cycles":dict(by_packet),"per_cycle":{k:dict(v) for k,v in by_cycle.items()},
             "flag_pair_cycles":dict(pairs),"omitted_cycles":dict(omitted),"invalid_cycles":dict(malformed),"flag_history_cycles":dict(references)}
 
 

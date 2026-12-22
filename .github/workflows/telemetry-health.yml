@@ -22,6 +22,7 @@ on:
       - 'scripts/dp3_ac_probe.py'
       - 'scripts/dp3_ac_decoder.py'
       - 'scripts/collector_dp3_ac.py'
+      - 'scripts/collector_dp3_idle.py'
       - 'scripts/dp3_ac_summary.py'
       - 'scripts/collector_router_window.py'
       - 'cloudflare/collector.lock.json'
