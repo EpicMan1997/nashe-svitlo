@@ -38,7 +38,7 @@ export class TelemetryGate {
       for(const key of Object.values(TRACKED)){
         const chosen=s.frame?.devices?.[key];
         const original=chosen?.source==='private-mqtt'?(s.privateFrame?.devices?.[key]):s.officialFrame?.devices?.[key]??chosen;
-        if(chosen&&chosen.source!=='official-api'&&original&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
+        if(chosen&&chosen.source!=='official-api'&&original&&(key!==TRACKED.dacha||original.source!=='official-api')&&Date.parse(original.updatedAt)===Date.parse(chosen.updatedAt)&&original.estimated!==true)
           readings[key]={...original,source:chosen.source,
             ...(key==='dacha:dp3'&&chosen.flowVersion===1?{operation:chosen.operation,flowVersion:1}:{})};
       }
@@ -269,7 +269,16 @@ export class TelemetryGate {
     const devices={...s.frame.devices};
     for(const key of Object.values(TRACKED)){
       const reading=devices[key];
-      if(reading)devices[key]={...reading,supplyMode:inferSupply(key,reading)??'0'};
+      if(!reading)continue;
+      // Use the matched private sample for the decision only. No private
+      // observation clocks or internal fields are copied into the public row.
+      const raw=s.privateFrame?.devices?.[key];
+      const aligned=key===TRACKED.dacha&&reading.source==='private-mqtt'&&actual&&
+        actual.generatorSince==null&&raw&&raw.estimated!==true&&raw.retained!==true&&
+        raw.socOnly!==true&&raw.source!=='official-api'&&raw.inputW===0&&raw.outputW===0&&
+        Date.parse(raw.updatedAt)===Date.parse(reading.updatedAt);
+      const evidence=aligned?{...reading,dp3IdleAcAt:raw.dp3IdleAcAt}:reading;
+      devices[key]={...reading,supplyMode:inferSupply(key,evidence,null,undefined,Date.now())??'0'};
     }
     return json({...s.frame,devices,actual});
   }

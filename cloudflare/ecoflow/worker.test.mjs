@@ -1634,3 +1634,72 @@ test('gateway retains a router pair after partial collection while reporting deg
  assert.equal(result.frame.devices[key].socObservation.updatedAt,newAt);
  assert.equal(result.problem,'incomplete_telemetry');
 });
+
+test('DP3 idle accepts only a fresh matched private AC sample and keeps the reserve rule',()=>{
+ const now=Date.parse('2026-12-22T01:00:00Z'),key='dacha:dp3';
+ const row={updatedAt:new Date(now).toISOString(),source:'private-mqtt',inputW:0,outputW:0,
+   socPercent:75,operation:'holding',flowVersion:1,dp3IdleAcAt:now};
+ const decide=(patch={},at=now)=>inferSupply(key,{...row,...patch},null,now,at);
+ assert.equal(decide(),'1');
+ assert.equal(decide({dp3IdleAcAt:now-30000}),'1');
+ assert.equal(decide({dp3IdleAcAt:now-30001}),null);
+ assert.equal(decide({},now+240000),'1');
+ assert.equal(decide({},now+240001),null);
+ assert.equal(decide({dp3IdleAcAt:now-1000},now+239001),null);
+ assert.equal(decide({socPercent:5}),'2');
+ for(const change of [{source:'official-api'},{source:undefined},{estimated:true},{retained:true},
+   {socOnly:true},{flowVersion:undefined},{operation:'unknown'},{operation:'discharging'},
+   {dp3IdleAcAt:now+1},{dp3IdleAcAt:String(now)},{dp3IdleAcAt:null},{dp3IdleAcAt:undefined},
+   {updatedAt:new Date(now+1).toISOString()},{socPercent:undefined},{socPercent:110},
+   {inputW:undefined},{outputW:null},{outputW:12}])assert.equal(decide(change),null,JSON.stringify(change));
+ assert.equal(inferSupply('home:po',row,null,now,now),null);
+ assert.equal(inferSupply('solovky:d2',row,null,now,now),inferSupply('solovky:d2',{...row,dp3IdleAcAt:null}));
+});
+
+test('Dacha AC idle cannot bridge a gap, count repeats, shorten confirmation or overwrite generator minutes',()=>{
+ const t=Date.parse('2026-12-22T00:00:00Z'),key='dacha:dp3',day='2026-12-22';
+ const row=m=>({updatedAt:new Date(t+m*60000).toISOString(),source:'private-mqtt',
+   inputW:0,outputW:0,socPercent:76,flowVersion:1,operation:'holding',dp3IdleAcAt:t+m*60000});
+ let p;
+ for(const m of [0,2,4])p=observeSupply(p,row(m),key,t+m*60000);
+ assert.equal(p.confirmed,false);
+ assert.equal(observeSupply(p,row(4),key,t+6*60000),p);
+ p=observeSupply(p,row(6),key,t+6*60000);
+ assert.equal(p.days[day].slice(0,6),'111111');
+ p=observeSupply(p,row(12),key,t+12*60000);
+ assert.equal(p.confirmed,false);
+ assert.equal(p.days[day].slice(6,12),'000000');
+ const state=generatorAction({...emptyActual(),locations:{dacha:p}},{action:'start'},t+13*60000);
+ const excluded=updateActual(state,{[key]:row(15)},t+15*60000);
+ assert.equal(excluded.locations.dacha.mode,null);
+ assert.equal(publicActual(excluded,t+16*60000).locations.dacha.days[day].slice(13,16),'333');
+});
+
+test('matched DP3 idle evidence reaches history and snapshot without disclosing the private timestamp',async()=>{
+ const t=Date.now()-15000,key='dacha:dp3',updatedAt=new Date(t).toISOString();
+ const raw={socPercent:70,inputW:0,outputW:0,updatedAt,dp3IdleAcAt:t};
+ const privateFrame={devices:{[key]:raw}};
+ const map=new Map(),gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{});
+ const {frame}=classifyDp3Frame(mergeSources(privateFrame,null,t),null,t);
+ const state={frame,privateFrame,nextAt:Date.now()+120000,transportVersion:2};
+ map.set('state',state);
+ await gate.observeActual(state);
+ assert.equal(map.get('actual-v1').locations.dacha.mode,'1');
+ const snapshot=async()=>await (await gate.fetch(new Request('https://internal/snapshot'))).json();
+ const first=await snapshot();
+ assert.equal(first.devices[key].supplyMode,'1');
+ assert.equal(JSON.stringify(first).includes('dp3IdleAcAt'),false);
+ for(const patch of [{dp3IdleAcAt:t-31000},{updatedAt:new Date(t-1).toISOString()},{estimated:true},{retained:true},{socOnly:true},{source:'official-api'}]){
+   privateFrame.devices[key]={...raw,...patch};
+   assert.equal((await snapshot()).devices[key].supplyMode,'0');
+ }
+});
+
+test('a private reading marked as official cannot be relabelled to confirm DP3 idle',async()=>{
+ const now=Date.now(),key='dacha:dp3',updatedAt=new Date(now).toISOString();
+ const original={source:'official-api',dp3IdleAcAt:now,updatedAt,socPercent:72,inputW:0,outputW:0};
+ const chosen={source:'private-mqtt',updatedAt,socPercent:72,inputW:0,outputW:0,operation:'holding',flowVersion:1};
+ const map=new Map(),gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{});
+ await gate.observeActual({frame:{devices:{[key]:chosen}},privateFrame:{devices:{[key]:original}}});
+ assert.equal(map.get('actual-v1')?.locations?.dacha?.lastAt,undefined);
+});

@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=40;
+export const SUPPLY_INFERENCE_VERSION=41;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -37,9 +37,9 @@ const supplyPolicies=new Map([
  [TRACKED.home,{infer:inferHome,delay:()=>MIN,compatible:p=>p.flowVersion===12}],
  [TRACKED.solovky,{infer:inferSolovky,delay:()=>MIN,compatible:p=>p.solovkyFlowVersion===2}]
 ]);
-export function inferSupply(key,r,prior,at){
+export function inferSupply(key,r,prior,at,now){
  if(!r||r.estimated===true||r.retained===true||r.source==='official-api'||r.socOnly===true)return null;
- return (supplyPolicies.get(key)?.infer??inferOtherCard)(r,prior,at);
+ return (supplyPolicies.get(key)?.infer??inferOtherCard)(r,prior,at,now);
 }
 function inferHome(r){
  // Battery direction describes the inverter, not the grid connection.
@@ -74,9 +74,19 @@ function inferOtherCard(r){
  if(i-o>=-2&&(i>2||finite(soc)&&soc>=99.5&&soc<=100))return '1';
  return null;
 }
-function inferDacha(r,prior,at){
+// Only the private collector can attest to simultaneous AC flow, charger
+// activity and idle totals. Frequency and the plug flag are not grid evidence.
+function dp3IdleInput(r,now){
+ const at=Date.parse(r.updatedAt),signal=r.dp3IdleAcAt;
+ return r.source==='private-mqtt'&&r.flowVersion===1&&r.operation==='holding'&&
+  r.inputW===0&&r.outputW===0&&finite(r.socPercent)&&r.socPercent>6&&r.socPercent<=100&&
+  Number.isSafeInteger(signal)&&finite(at)&&finite(now)&&signal<=now&&at<=now&&
+  now-Math.min(signal,at)<=GAP&&Math.abs(signal-at)<=30000;
+}
+function inferDacha(r,prior,at,now){
  if(!validPowerPair(r))return null;
  if(dp3AtDischargeLimit(r))return '2';
+ if(dp3IdleInput(r,now))return '1';
  const i=r.inputW,o=r.outputW;
  // Rounding near full can sustain an existing import run, never start one.
  if(prior?.mode==='1'&&at>prior.lastAt&&at-prior.lastAt<=GAP&&r.flowVersion===1&&
@@ -237,7 +247,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
  const maxAge=GAP;
  if(!finite(at)||at>now||now-at>maxAge||at<=(p.lastAt??0))return p;
  const policy=supplyPolicies.get(key);
- const mode=excluded?null:inferSupply(key,raw,p,at);
+ const mode=excluded?null:inferSupply(key,raw,p,at,now);
  const same=mode!==null&&mode===p.mode&&at-p.lastAt<=GAP&&finite(p.runStart)&&
    (!policy||policy.compatible(p));
  const runStart=mode===null?null:same?p.runStart:at;
