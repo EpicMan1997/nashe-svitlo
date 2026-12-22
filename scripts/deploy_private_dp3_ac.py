@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "cloudflare/collector.lock.json"
-MANIFEST = ROOT / "cloudflare/collector.dp3-ac.json"
+MANIFEST = ROOT / "cloudflare/collector.dp3-idle.json"
 
 
 def health(cf):
@@ -18,14 +18,15 @@ def health(cf):
     return (result.get("status") in ("ok", "degraded") and
             result.get("cacheBackend") == "sqlite-do" and
             result.get("riverWindowVersion") == 2,
-            result.get("routerWindowVersion") == 1 and result.get("dp3AcDiagnosticVersion") == 1)
+            result.get("routerWindowVersion") == 1 and result.get("dp3AcDiagnosticVersion") == 1 and
+            result.get("dp3IdleVersion") == 1)
 
 
 def main():
     import inspect_po_dec11 as cf
     import deploy_po_evidence as dep
     from collector_revision import revision, restore_drill
-    from collector_dp3_ac import candidate
+    from collector_dp3_idle import candidate
     from repair_private_soc_clock import configure
 
     configure()
@@ -44,7 +45,7 @@ def main():
     if before == desired:
         if not health(cf)[1] or dep.active_version() != previous:
             raise RuntimeError("target_not_active")
-        print("DP3_AC_DIAGNOSTIC_DEPLOY verified_already_active", flush=True)
+        print("DP3_IDLE_DEPLOY verified_already_active", flush=True)
         return
     if before != manifest.get("previous"):
         raise RuntimeError("unexpected_private_revision")
@@ -77,7 +78,7 @@ def main():
                     raise RuntimeError("active_digest_mismatch")
                 if dep.bindings() != bindings or dep.schedules() != schedules:
                     raise RuntimeError("private_settings_changed")
-                print("DP3_AC_DIAGNOSTIC_DEPLOY verified_active", flush=True)
+                print("DP3_IDLE_DEPLOY verified_active", flush=True)
                 return
             time.sleep(5)
         raise RuntimeError("private_activation_not_verified")
@@ -89,7 +90,7 @@ def main():
             live_name, live_modules = cf.download()
             if revision(live_name, live_modules) == desired:
                 dep.activate(previous)
-                print("DP3_AC_DIAGNOSTIC_ROLLBACK requested", flush=True)
+                print("DP3_IDLE_ROLLBACK requested", flush=True)
         raise
 
 
@@ -98,5 +99,5 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         # Do not print remote errors, private source or binding values.
-        print("DP3_AC_DIAGNOSTIC_DEPLOY_FAILED " + type(exc).__name__, flush=True)
+        print("DP3_IDLE_DEPLOY_FAILED " + type(exc).__name__, flush=True)
         raise SystemExit(1)
