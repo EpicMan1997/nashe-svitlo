@@ -1315,15 +1315,15 @@ test('match uses quarters and extra light never triggers a red percentage',async
  }
  const plan='2'.repeat(240)+'1'.repeat(360)+'2'.repeat(180)+'1'.repeat(120)+'2'.repeat(60)+'1'.repeat(150)+'2'.repeat(145);
  check(plan,'100%');
- for(const [missed,value] of [[1,'100%'],[13,'99%'],[38,'96%'],[125,'90%'],[138,'89%']]){
+ for(const [missed,value] of [[1,'100%'],[13,'99%'],[38,'96%'],[125,'90%'],[138,'89%'],[225,'82%']]){
   check('1'.repeat(missed)+plan.slice(missed),value);
-  assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),missed===1?null:'good');
  }
  for(const [missed,value,tone] of [[135,'89%','bad'],[120,'90%',null]]){
   check(plan.slice(0,240)+'2'.repeat(missed)+plan.slice(240+missed),value);
   assert.equal(r.node('planMatch').getAttribute('data-tone'),tone);
   check('1'.repeat(missed)+plan.slice(missed),value);
-  assert.equal(r.node('planMatch').getAttribute('data-tone'),null);
+  assert.equal(r.node('planMatch').getAttribute('data-tone'),'good');
  }
  check(plan.slice(0,780)+'2'.repeat(15)+'1'.repeat(315)+plan.slice(1110),'94%');
  assert.equal(r.node('factNote').textContent,'На 45 хв');

@@ -1324,7 +1324,8 @@ function showPlanMatch(matched,compared,elapsed,available,delta=0){
  const value=available&&compared?matchPercent(matched,compared):available?(elapsed>=8?'Немає даних':'Очікуємо'):'Недоступно';
  // The same match percentage can represent either more or less light.
  const deficit=available&&compared&&delta<0&&Math.round(100*matched/compared)<90;
- if(deficit)node.setAttribute('data-tone','bad');
+ if(available&&compared&&delta>0)node.setAttribute('data-tone','good');
+ else if(deficit)node.setAttribute('data-tone','bad');
  else node.removeAttribute('data-tone');
  const caption='Збіг із графіком';
  const label=caption+' '+value+(available&&compared?' · Частка інтервалів, у яких стан мережі збігався з планом':'');
