@@ -1860,4 +1860,17 @@ $('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.
   e.preventDefault();const options=[...menu.querySelectorAll('[data-location]')],index=options.indexOf(e.target);
   options[e.key==='Home'?0:e.key==='End'?options.length-1:(index+(e.key==='ArrowDown'?1:options.length-1))%options.length]?.focus();
  }
-});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics'){switchSiteView('statistics');window.svitloOpening?.update('skip')}tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);reloadEmergency();setInterval(reloadEmergency,60000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tick();reload();reloadEmergency()}else{remember('dubechnya-selected-location',locationId)}});window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(e=>console.warn('Offline shell unavailable',e))}})();
+});const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics'){switchSiteView('statistics');window.svitloOpening?.update('skip')}tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);reloadEmergency();setInterval(reloadEmergency,60000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});
+function refreshDashboard(){
+ tick();
+ reload();
+ reloadEmergency();
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible')refreshDashboard();
+ else remember('dubechnya-selected-location',locationId);
+});
+window.addEventListener('pageshow',event=>{
+ if(event.persisted&&document.visibilityState==='visible')refreshDashboard();
+});
+window.addEventListener('pagehide',()=>remember('dubechnya-selected-location',locationId));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(e=>console.warn('Offline shell unavailable',e))}})();

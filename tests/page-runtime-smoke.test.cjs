@@ -1521,3 +1521,22 @@ test('only verified locations show a group and alerts need no leading separator'
  assert.match(r.node('hint-home').textContent,/^Екстрені відключення/);
  assert.doesNotMatch(r.node('hint-solovky').textContent,/Група/);
 });
+
+test('cached visible pages resume immediately without a visibility event',async()=>{
+ const r=runDashboard(null,'2026-12-12T12:34:56Z');
+ await new Promise(setImmediate);
+ const calls=[];
+ r.context.fetch=url=>{calls.push(String(url));return new Promise(()=>{});};
+ r.node('kyivTime').textContent='stale';
+ r.document.visibilityState='hidden';
+ r.windowEvents.pageshow({persisted:true});
+ r.document.visibilityState='visible';
+ r.windowEvents.pageshow({persisted:false});
+ assert.equal(r.node('kyivTime').textContent,'stale');
+ assert.equal(calls.length,0);
+ r.windowEvents.pageshow({persisted:true});
+ for(const fn of r.documentListeners.visibilitychange)fn();
+ assert.equal(r.node('kyivTime').textContent,'14:34:56');
+ for(const name of ['data.json','emergency.json'])
+  assert.equal(calls.filter(url=>url.includes(name)).length,1);
+});

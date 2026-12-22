@@ -177,7 +177,7 @@ def check_case_study(browser, url):
         context.close()
 
 
-def check_midnight_resume(browser, url, root):
+def check_midnight_resume(browser, url, root, cached=False):
     """Exercise a synthetic visibility change, not an iOS process suspension."""
     ctx = browser.new_context(is_mobile=True, has_touch=True, timezone_id="Europe/Kyiv",
                               viewport={"width": 375, "height": 667}, service_workers="block")
@@ -212,14 +212,15 @@ def check_midnight_resume(browser, url, root):
         page.clock.set_fixed_time(end)
         assert page.locator("#kyivTime").inner_text() == "23:45:00"
         with page.expect_request("**/data.json*"):
-            page.evaluate("""() => {window.testVisibility='visible';
-                document.dispatchEvent(new Event('visibilitychange'))}""")
+            page.evaluate("""cached => {window.testVisibility='visible';
+                if(cached) window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+                else document.dispatchEvent(new Event('visibilitychange'))}""", cached)
         page.locator("#powerNow").filter(has_text="Без світла").wait_for()
         assert page.locator("#locationLabel").inner_text() == "Дім"
         assert page.locator("#kyivTime").inner_text() == "05:45:00"
         assert page.locator(".metric-primary strong").first.inner_text() == "2 год"
         assert not errors, errors
-        print("PASS simulated standalone resume across Kyiv midnight", flush=True)
+        print("PASS simulated standalone resume across Kyiv midnight", cached, flush=True)
     finally:
         ctx.close()
 
@@ -238,6 +239,7 @@ def main():
                     for standalone in (False, True):
                         check(browser, f"http://127.0.0.1:{server.server_port}/", width, height, standalone)
                 check_midnight_resume(browser, f"http://127.0.0.1:{server.server_port}/", root)
+                check_midnight_resume(browser, f"http://127.0.0.1:{server.server_port}/", root, cached=True)
                 check_case_study(browser, f"http://127.0.0.1:{server.server_port}/")
                 browser.close()
             finally:
