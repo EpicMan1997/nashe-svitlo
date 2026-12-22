@@ -92,9 +92,9 @@ def patch(source):
 CASES = r"""
 const k='dacha:dp3';
 const idle={pair:'idle',flow:'active',charger:'on',acPower:'zero'};
-function checkIdle(packets,delta=0,extra={}){
+function checkIdle(packets,delta=0,extra={},lag=0){
  const telemetry={socPercent:75,inputW:0,outputW:0,...extra};
- const at=new Date(now).toISOString();
+ const at=new Date(now-lag).toISOString();
  const devices={[k]:{fields:Object.fromEntries(Object.entries(telemetry).map(([key,value])=>[key,{value,at}])),telemetry,receivedAt:at}};
  const initial={devices:{[k]:{...telemetry,updatedAt:at,source:'private-mqtt'}},availability:{[k]:'readable'}};
  for(const e of packets)ctx.dp3Note(devices,e,now+(Array.isArray(delta)?delta.shift():delta));
@@ -107,6 +107,13 @@ assert.equal(safeFrame(accepted,now+239000).devices[k].dp3IdleAcAt,now);
 assert.equal(safeFrame(accepted,now+240001).devices[k]?.dp3IdleAcAt,undefined);
 assert.equal(checkIdle([]).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle,idle],[-2000,-41000]).devices[k].dp3IdleAcAt,now-2000);
+// The first message matches the power clock. A second idle message late in
+// the long router/RIVER window must not hide or refresh that observation.
+const longRun=checkIdle([idle,idle],[-61000,-1000],{},62000);
+assert.equal(longRun.devices[k].dp3IdleAcAt,now-61000);
+assert.equal(Date.parse(longRun.devices[k].updatedAt),now-62000);
+assert.equal(safeFrame(longRun,now+178001).devices[k]?.dp3IdleAcAt,undefined);
+assert.equal(checkIdle([idle],-1000,{},62000).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle,idle],[-31000,-32000]).devices[k].dp3IdleAcAt,undefined);
 assert.equal(checkIdle([idle,idle],[-10000,-1000]).devices[k].dp3IdleAcAt,now-1000);
 assert.equal(checkIdle(Array(33).fill(idle)).devices[k].dp3IdleAcAt,undefined);

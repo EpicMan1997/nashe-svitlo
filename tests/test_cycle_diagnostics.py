@@ -100,6 +100,25 @@ class CycleDiagnosticsTests(unittest.TestCase):
         del loc["days"]["2026-12-17"]
         self.assertEqual(self.report()[0]["dp3_supply"], {"ambiguous-low-load/current/unverified": 1})
 
+    def test_idle_lag_counts_only_matching_history_and_independent_cycles(self):
+        row = self.frame["devices"]["dacha:dp3"] = dict(self.river, supplyMode="1", inputW=0, outputW=0)
+        loc = {}
+        self.frame["actual"] = {"locations":{"dacha":loc}}
+        for gap, group in [(30,"0-30s"), (30.001,"over30-70s"), (70,"over30-70s"), (70.001,"outside")]:
+            row["updatedAt"]=self.ago(60+gap)
+            loc["lastAt"]=round(datetime.fromisoformat(row["updatedAt"]).timestamp()*1000)
+            paths={}
+            for _ in range(2):
+                record_paths(paths,self.frame,self.private,self.now)
+            self.assertEqual(cycle_diagnostics(paths)["dp3_idle"],{group+"/supplied":1})
+        row["supplyMode"]="0"
+        self.assertEqual(self.report()[0]["dp3_idle"],{"outside/unknown":1})
+        loc["lastAt"]-=1
+        self.assertEqual(self.report()[0]["dp3_idle"],{})
+        loc["lastAt"]+=1
+        self.frame["actual"]["generatorSince"]=loc["lastAt"]
+        self.assertEqual(self.report()[0]["dp3_idle"],{})
+
     def test_dp3_supply_uses_gateway_decision_and_matching_cursor_only(self):
         row = self.frame["devices"]["dacha:dp3"] = dict(self.river, supplyMode="0", inputW=0, outputW=0)
         at = round((self.now - timedelta(seconds=180)).timestamp()*1000)

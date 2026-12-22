@@ -19,7 +19,7 @@ def health(cf):
             result.get("cacheBackend") == "sqlite-do" and
             result.get("riverWindowVersion") == 2,
             result.get("routerWindowVersion") == 1 and result.get("dp3AcDiagnosticVersion") == 1 and
-            result.get("dp3IdleVersion") == 1)
+            result.get("dp3IdleVersion") == 2)
 
 
 def main():

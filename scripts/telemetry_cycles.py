@@ -66,6 +66,23 @@ def dp3_supply_path(frame, power):
     return decision + "/current/contact-gap-10m"
 
 
+def dp3_idle_path(frame, decision, now):
+    """Lag to cycle publication is distinct from the private AC packet skew."""
+    if not decision.startswith(("classified/current/", "ambiguous-idle/current/")):
+        return None
+    row = frame["devices"]["dacha:dp3"]
+    if row.get("source") != "private-mqtt" or row.get("inputW") != 0 or row.get("outputW") != 0:
+        return None
+    mode = {"1": "supplied", "2": "battery", "0": "unknown"}.get(row.get("supplyMode"))
+    sample = age(row.get("updatedAt"), now)
+    emitted = age(frame.get("mqttCollectionAt"), now)
+    if not mode or sample is None or emitted is None or not 0 <= sample <= 240:
+        return None
+    lag = round((sample-emitted)*1000)
+    group = "outside" if lag < 0 or lag > 70000 else "0-30s" if lag <= 30000 else "over30-70s"
+    return group + "/" + mode
+
+
 def powerocean_mode(row, now):
     """Use the gateway's supply decision, not battery direction or SOC availability."""
     if (not isinstance(row, dict) or row.get("source") != "private-mqtt"
@@ -186,8 +203,11 @@ def cycle_diagnostics(paths):
     """Count one decision per cycle. No observations means no percentage."""
     modes, unknown_soc, river = Counter(), Counter(), Counter()
     delivery, dp3, clocks = Counter(), Counter(), Counter()
+    idle = Counter()
     for cycle in paths.values():
         dp3[cycle["dp3_supply"]] += 1
+        if cycle.get("dp3_idle"):
+            idle[cycle["dp3_idle"]] += 1
         clocks[cycle["river_clocks"]] += 1
         mode = cycle["po_mode"]
         modes[mode] += 1
@@ -199,4 +219,4 @@ def cycle_diagnostics(paths):
     return {"cycles": len(paths), "po_modes": dict(modes), "po_unknown": unknown,
             "po_stuck_pct_of_unknown": round(100 * modes["power-stuck"] / unknown, 2) if unknown else None,
             "po_unknown_by_soc": dict(unknown_soc), "river_pair_age": dict(river),
-            "river_delivery": dict(delivery), "dp3_supply": dict(dp3), "river_clocks": dict(clocks)}
+            "river_delivery": dict(delivery), "dp3_supply": dict(dp3), "dp3_idle": dict(idle), "river_clocks": dict(clocks)}
