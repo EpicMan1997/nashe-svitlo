@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=41;
+export const SUPPLY_INFERENCE_VERSION=42;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -51,8 +51,9 @@ function inferHome(r){
   return null;
  }
  const state=r.poEvidenceVersion===1?r.operation:powerOceanFlow(r).state;
- if(state==='holding'&&!r.poPowerStuck)return null;
- return state==='discharging'?'2':state==='charging'||state==='holding'?'1':null;
+ // A full or idle battery is not evidence that the grid returned.
+ if(state==='discharging')return '2';
+ return state==='charging'&&(!finite(r.solarW)||r.solarW<=10)?'1':null;
 }
 function validPowerPair({inputW:i,outputW:o}){
  return finite(i)&&finite(o)&&i>=0&&o>=0&&i<=20000&&o<=20000;
@@ -569,7 +570,7 @@ export function classifyPowerOceanSamples(samples,now){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
-   const mode=stuck?(flow.state==='discharging'?'2':['charging','holding'].includes(flow.state)?'1':'0')
+   const mode=stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')
      :inferSupply('home:po',{gridW,homeW,solarW,batteryW})??'0';
    result.push({at,state:flow.state,mode,frozen:stuck,reason,watts:flow.watts});
   }
@@ -636,8 +637,17 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- for(const sample of classifyPowerOceanSamples(samples,now)){
-  const {at,mode}=sample;
+ const readings=classifyPowerOceanSamples(samples,now);
+ for(const [i,sample] of readings.entries()){
+  const {at}=sample;
+  let mode=sample.mode;
+  // Starting at the reported incident, require a second observation of
+  // import. Never paint an isolated return or bridge across a contrary sample.
+  if(mode==='1'&&at>=Date.parse('2026-12-22T21:03:00Z')){
+   const supports=r=>r?.mode==='1'&&Math.abs(r.at-at)<=GAP&&
+    Math.floor(r.at/MIN)!==Math.floor(at/MIN);
+   if(!supports(readings[i-1])&&!supports(readings[i+1]))mode='0';
+  }
   if(!finite(at)||at>now||at<writeFrom||at<now-KEEP||last&&at<=last.at)continue;
   if(mode===null){last=null;continue;}
   const minute=Math.floor(at/MIN)*MIN;

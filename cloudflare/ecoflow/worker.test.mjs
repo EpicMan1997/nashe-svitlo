@@ -1703,3 +1703,24 @@ test('a private reading marked as official cannot be relabelled to confirm DP3 i
  await gate.observeActual({frame:{devices:{[key]:chosen}},privateFrame:{devices:{[key]:original}}});
  assert.equal(map.get('actual-v1')?.locations?.dacha?.lastAt,undefined);
 });
+
+test('Home idle full battery on frozen readings cannot establish grid supply',()=>{
+ const t=Date.parse('2026-12-23T00:00Z');
+ const rows=Array.from({length:12},(_,i)=>[t+i*60000,180,180,0,0,100]);
+ const last=classifyPowerOceanSamples(rows,t+12*60000).at(-1);
+ assert.equal(last.state,'holding');
+ assert.equal(last.mode,'0');
+ assert.equal(inferSupply('home:po',{gridW:180,poPowerStuck:true,poEvidenceVersion:1,operation:'holding'}),null);
+ assert.equal(inferSupply('home:po',{solarW:300,batteryW:250}),null);
+});
+
+test('Home replay requires corroboration for a grid return across Kyiv midnight',()=>{
+ const t=Date.parse('2026-12-22T21:59Z');
+ const on=m=>[t+m*60000,300,200,0,100,null];
+ const off=m=>[t+m*60000,0,200,0,-200,null];
+ const read=rows=>replayPowerOcean(emptyActual(),rows,t+12*60000).locations.home.days;
+ const day='2026-12-22';
+ assert.equal(read([off(-2),on(0),off(2)])[day][1319],'0');
+ assert.equal(read([off(-2),on(0),on(.5),on(6)])[day][1319],'0');
+ assert.equal(read([on(0),on(2)])[day].slice(1319,1322),'111');
+});

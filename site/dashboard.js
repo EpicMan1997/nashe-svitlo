@@ -1170,10 +1170,19 @@ function actualVisualGeometry(runs){
  }
  return runs.map((r,i)=>({...r,visualA:edges[i],visualB:edges[i+1]}));
 }
-// Home Fact is a display-only view: elapsed time defaults to green.
-// Only observed/owner-confirmed OFF intervals are red; snap both endpoints
-// to the nearest quarter hour and merge overlapping rounded intervals.
-// Unknown minutes remain unknown in the raw archive and counters.
+// Home has an independent inverter. Never turn missing minutes into grid supply.
+function observedHomeRuns(wall,minuteNow){
+ const runs=[];
+ for(let m=0;m<wall.length;m++){
+  const value=m<minuteNow?wall[m]:'0';
+  const mode=value==='4'?'1':value==='5'?'2':['1','2','3'].includes(value)?value:'0';
+  const last=runs.at(-1);
+  if(last?.mode===mode)last.b=last.visualB=m+1;
+  else runs.push({mode,a:m,b:m+1,visualA:m,visualB:m+1,gaps:0});
+ }
+ return runs;
+}
+// Legacy quarter rounding is restricted to Solovky.
 function homeFactRuns(wall,minuteNow){
  const limit=Math.max(0,Math.min(wall.length,Math.floor(minuteNow)));
  const off=[];
@@ -1431,13 +1440,12 @@ function renderActualSchedule(n=now()){
  const coverageMinute=Math.floor((live.locations?.[locationId]?.coverageAt-start)/60000);
  const onlineFrom=locationId==='dacha'&&!running&&count===1440?actualOnlineFrom(wall,coverage,minuteNow,[sampleMinute,coverageMinute]):null;
  const {display,gaps}=actualDisplayRuns(wall,{coverage,coverageFrom:locationId==='home'?0:coverageFrom,ownerUntil,legacyUntil,pastUntil:minuteNow,liveFrom,onlineFrom,bridgeSampling:locationId==='dacha'&&!running,tailMode:locationId==='home'||locationId==='dacha'&&running?null:tailMode});
- const homeEstimates=locationId==='home'&&count===1440?homeHistoryEstimates(runs.filter(r=>r.mode!=='0').map(r=>[r.start,r.end,normalized(r.mode)]),minuteNow,n.iso):[];
- if(locationId==='home'&&count===1440&&flow?.state!=='unknown'&&flow)homeEstimates.push(...homeTailEstimates(wall,flow,minuteNow,start));
- for(const [a,b,mode] of homeEstimates)gaps.push({a,b,mode,reason:'home-history',avr:false});
+ if(locationId==='home')gaps.length=0;
  const solovky=locationId==='solovky'?solovkyFactWall(wall,count===1440?flow:null,minuteNow,start):null;
  if(solovky){gaps.length=0;gaps.push(...solovky.gaps);}
  const binaryFact=locationId==='home'||locationId==='solovky';
- const rendered=binaryFact?homeFactRuns(solovky?.wall??wall,minuteNow):display;
+ const rendered=locationId==='home'?observedHomeRuns(wall,minuteNow)
+  :solovky?homeFactRuns(solovky.wall,minuteNow):display;
  if(solovky)for(const r of rendered)if(r.mode!=='0'){
   r.gaps=0;for(let m=r.a;m<r.b;m++)if(wall[m]==='0')r.gaps++;
  }

@@ -791,7 +791,7 @@ test('crowded evening boundary labels are balanced around their real positions',
  assert.ok(edge[2]+22<=1000);
  assert.ok(edge[1]-edge[0]>=49);
 });
-test('Home Fact fills elapsed gaps green and rounds only observed outages',()=>{
+test('Solovky legacy renderer fills elapsed gaps green and rounds only observed outages',()=>{
  const code=source.slice(source.indexOf('function homeFactRuns('),source.indexOf('function groupActualBoundaries('));
  const paint=vm.runInNewContext('function roundActualTime(m){return Math.max(0,Math.min(1440,Math.round(m/15)*15))}\n'+code+';homeFactRuns');
  const wall=Array(1440).fill('0');
@@ -1539,4 +1539,13 @@ test('cached visible pages resume immediately without a visibility event',async(
  assert.equal(r.node('kyivTime').textContent,'14:34:56');
  for(const name of ['data.json','emergency.json'])
   assert.equal(calls.filter(url=>url.includes(name)).length,1);
+});
+
+test('Home never paints gaps, short outages or future minutes green',()=>{
+ const code=source.slice(source.indexOf('function observedHomeRuns('),source.indexOf('function homeFactRuns('));
+ const paint=vm.runInNewContext(code+';observedHomeRuns');
+ const wall='222000215441'.split('');
+ const raw=paint(wall,11).map(r=>r.mode.repeat(r.b-r.a)).join('');
+ assert.equal(raw,'222000212110');
+ assert.equal(paint(Array(1440).fill('0'),705)[0].mode,'0');
 });
