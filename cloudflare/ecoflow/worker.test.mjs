@@ -1769,3 +1769,27 @@ test('Dec 23 owner evidence corrects only the confirmed interval and preserves g
  assert.equal(fixed.locations.home.withdrawn['2026-12-22'].slice(1263),'0'.repeat(177));
  assert.equal(recoverHomeDec23Bot(fixed,now),fixed);
 });
+
+test('Dacha router tolerates a silent cycle only within original TTL and without newer evidence',async t=>{
+ const key='dacha:d2',now=Date.now(),stamp=ms=>new Date(now-ms).toISOString();
+ const original={source:'private-mqtt',updatedAt:stamp(180000),socPercent:80,inputW:0,outputW:0};
+ let mqtt;
+ t.mock.method(globalThis,'fetch',async()=>Response.json(mqtt));
+ async function cycle(row,devices={},lastKnown={}){
+  mqtt={version:1,mode:'private-mqtt',emittedAt:stamp(1000),devices,lastKnown};
+  const map=new Map([['state',{frame:{devices:{[key]:row,'dacha:d3p':original},mqttEnabled:true},nextAt:0,officialNextAt:now+60000}]]);
+  return new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{PRIVATE_MQTT_TOKEN:'x'.repeat(40)}).current();
+ }
+ const first=await cycle(original);
+ assert.deepEqual(first.frame.devices[key],{...original,operation:'holding',retained:true});
+ assert.equal(first.frame.devices['dacha:d3p'],undefined);
+ assert.equal(first.problem,'incomplete_telemetry');
+ assert.equal((await cycle(first.frame.devices[key])).frame.devices[key].updatedAt,original.updatedAt);
+ for(const row of [{...original,updatedAt:stamp(240001)},{...original,source:'official-api'},
+   {...original,estimated:true},{...original,inputW:null},{...original,updatedAt:stamp(-60000)}])
+  assert.equal((await cycle(row)).frame.devices[key],undefined);
+ assert.equal((await cycle(original,{}, {[key]:{updatedAt:stamp(1000),socPercent:81}})).frame.devices[key],undefined);
+ assert.equal((await cycle(original,{[key]:{updatedAt:stamp(1000),outputW:50}})).frame.devices[key],undefined);
+ const fresh=await cycle(original,{[key]:{...original,updatedAt:stamp(1000),outputW:50}});
+ assert.equal(fresh.frame.devices[key].outputW,50);assert.equal(fresh.frame.devices[key].retained,undefined);
+});

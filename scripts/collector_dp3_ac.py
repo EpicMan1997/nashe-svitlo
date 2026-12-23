@@ -101,7 +101,7 @@ def candidate(name,modules):
 
 def report(name,modules):
     from collector_revision import revision
-    if VERSION in modules[name][1].decode():
+    if any(marker in modules[name][1].decode() for marker in (VERSION, VERSION.replace("routerWindowVersion:1,", "routerWindowVersion:2,"))):
         print("DP3_AC_DIAGNOSTIC_ACTIVE",flush=True)
         return
     try:

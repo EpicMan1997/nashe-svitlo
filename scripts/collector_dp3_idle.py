@@ -162,7 +162,7 @@ def candidate(name, modules):
 
 def report(name,modules):
     from collector_revision import revision
-    if MARKER in modules[name][1].decode():
+    if any(marker in modules[name][1].decode() for marker in (MARKER, MARKER.replace("routerWindowVersion:1,", "routerWindowVersion:2,"))):
         test_path(modules[name][1])
         print("DP3_IDLE_ACTIVE verified",flush=True)
         return

@@ -154,6 +154,19 @@ export class TelemetryGate {
       if(router){
         frame.devices['dacha:d2']=routerCoherentReading(router,prior.frame?.devices?.['dacha:d2'],Date.now());
         if(!COMPLETE(router))problem=problem??'incomplete_telemetry';
+      }else if(mqtt?.devices&&!Object.hasOwn(mqtt.devices,'dacha:d2')){
+        // A silent cycle can precede the expiry of the previous MQTT pair.
+        // Preserve its original clock, never renew it on repeated misses.
+        const key='dacha:d2',priorRow=prior.frame?.devices?.[key];
+        const previous=priorRow?.source==='private-mqtt'?safeReading(priorRow,'private-mqtt',Date.now(),key):null;
+        const known=mqtt.lastKnown?.[key];
+        if(COMPLETE(previous)&&(!known||Date.parse(known.updatedAt)<=Date.parse(previous.updatedAt)&&
+           (Date.parse(known.updatedAt)<Date.parse(previous.updatedAt)||known.socPercent===previous.socPercent))){
+          frame.devices[key]={...previous,retained:true};
+          frame.availability[key]='readable';
+          frame.connection='ok';
+          problem=problem??'incomplete_telemetry';
+        }
       }
       const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
