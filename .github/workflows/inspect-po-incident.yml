@@ -1,8 +1,5 @@
 name: Inspect Home outage telemetry
 on:
-  push:
-    branches: [main]
-    paths: ['scripts/inspect_po_incident.py', '.github/workflows/inspect-po-incident.yml']
   workflow_dispatch:
 permissions:
   contents: read

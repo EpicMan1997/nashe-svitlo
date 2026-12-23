@@ -535,7 +535,7 @@ test('New post and requested sync display publication time, not the older sample
  assert.match(sync.message,/Оновлено: 15:38$/);
 });
 
-import {trackPowerOceanContact,inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot} from './actual.mjs';
+import {trackPowerOceanContact,inferSupply,observeSupply,updateActual,emptyActual,generatorAction,publicActual,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,powerOceanSocTrend} from './actual.mjs';
 test('actual history requires five minutes of distinct coherent samples and preserves unknown gaps',()=>{
  const t=Date.parse('2026-12-05T08:00:00Z'),r=(m,i,o)=>({updatedAt:new Date(t+m*60000).toISOString(),inputW:i,outputW:o,source:'private-mqtt'});
  let p;
@@ -1731,6 +1731,41 @@ test('Frozen Home power cannot reuse one SOC rise as independent grid observatio
  const single=read([50,51,51,51,51,51,51,51,51,51]);
  assert.ok(single.every(r=>r.mode==='0'));
  assert.equal(inferSupply('home:po',{poPowerStuck:true,operation:'charging',poEvidenceVersion:1,poEvidenceReason:single.at(-1).reason}),null);
- assert.equal(read([50,51,51,52,52,52,52,52,52]).at(-1).mode,'1');
+ assert.equal(read([50,51,51,52,52,52,52,52,52]).at(-1).mode,'0');
  assert.equal(read([50,51,50,51,51,51,51,51,51]).at(-1).mode,'0');
+});
+
+test('Home trend detects sustained decline and recovery even while both raw power vectors are wrong',()=>{
+ const t=Date.parse('2026-12-23T04:00Z'),min=60000;
+ const samples=Array.from({length:180},(_,i)=>[t+i*min,...(i<90?[180,180,0,0]:[0,180,0,-180]),i<90?90-Math.floor(i/5):72+Math.floor((i-90)/3)]);
+ const now=t+180*min, modes=powerOceanSocTrend(samples,now);
+ assert.equal(modes.get(t+30*min),'2');
+ assert.equal(modes.get(t+70*min),'2');
+ assert.equal(modes.get(t+110*min),'1');
+ assert.equal(modes.get(t+179*min),'1');
+ const actual=replayPowerOcean(emptyActual(),samples,now).locations.home.days['2026-12-23'];
+ assert.equal(actual[270],'2'); assert.equal(actual[350],'1');
+ const classified=classifyPowerOceanSamples(samples,now).at(-1);
+ assert.equal(inferSupply('home:po',{gridW:0,poPowerStuck:true,poEvidenceVersion:1,poEvidenceReason:classified.reason,operation:classified.state}),'1');
+});
+test('Home trend rejects a single SOC step, and never bridges missing contact',()=>{
+ const t=Date.parse('2026-12-23T04:00Z'),min=60000;
+ const rows=Array.from({length:70},(_,i)=>[t+i*min,180,180,0,0,i<30?60:70]);
+ assert.ok([...powerOceanSocTrend(rows,t+70*min).values()].every(m=>m==='0'));
+ const gap=Array.from({length:90},(_,i)=>[t+i*min,180,180,0,0,90-Math.floor(i/4)]).filter(r=>r[0]<t+35*min||r[0]>t+50*min);
+ const result=powerOceanSocTrend(gap,t+90*min);
+ assert.equal(result.get(t+20*min),'2');assert.equal(result.has(t+42*min),false);assert.equal(result.get(t+70*min),'2');
+});
+test('Dec 23 owner evidence corrects only the confirmed interval and preserves generator minutes',()=>{
+ const p=emptyActual();
+ p.locations.home={days:{'2026-12-22':'1'.repeat(1440),'2026-12-23':'2'.repeat(1440)},withdrawn:{'2026-12-22':'1'.repeat(1440)}};
+ p.locations.home.days['2026-12-23']=p.locations.home.days['2026-12-23'].slice(0,500)+'3'+p.locations.home.days['2026-12-23'].slice(501);
+ const now=Date.parse('2026-12-23T12:31Z'),fixed=recoverHomeDec23Bot(p,now);
+ assert.equal(fixed.locations.home.days['2026-12-22'].slice(1263),'5'.repeat(177));
+ assert.equal(fixed.locations.home.days['2026-12-23'][500],'3');
+ assert.equal(fixed.locations.home.days['2026-12-23'].slice(501,710),'5'.repeat(209));
+ assert.equal(fixed.locations.home.days['2026-12-23'].slice(710,745),'4'.repeat(35));
+ assert.equal(fixed.locations.home.days['2026-12-23'][745],'2');
+ assert.equal(fixed.locations.home.withdrawn['2026-12-22'].slice(1263),'0'.repeat(177));
+ assert.equal(recoverHomeDec23Bot(fixed,now),fixed);
 });

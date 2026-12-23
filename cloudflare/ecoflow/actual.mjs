@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=43;
+export const SUPPLY_INFERENCE_VERSION=44;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -43,7 +43,7 @@ export function inferSupply(key,r,prior,at,now){
 }
 const HOME_CONFIRM_FROM=Date.parse('2026-12-22T21:03:00Z');
 function inferHome(r){
- if(r.poEvidenceReason==='soc-unconfirmed')return null;
+ if(['soc-unconfirmed','soc-window-unknown'].includes(r.poEvidenceReason))return null;
  // Battery direction describes the inverter, not the grid connection.
  if(!r.poPowerStuck&&finite(r.gridW)){
   if(Math.abs(r.gridW)>30000)return null;
@@ -512,7 +512,69 @@ export function mergePowerOceanSamples(existing,candidates,now){
 // the separately timestamped SOC from the private collector.
 export const PO_EVIDENCE_VERSION=1;
 const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SOC_GAP=15*MIN;
-export function classifyPowerOceanSamples(samples,now){
+// Home-specific inference for a frozen power vector. A robust SOC slope is
+// based on distinct five-minute measurement groups, not the number of times
+// a single event was replayed. A completed historical minute can use up to
+// twenty minutes of later observations. Live inference uses only received
+// samples. Neither contact freshness nor sensor TTL is extended.
+export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM){
+ const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
+ const unique=new Map(),contactSet=new Set();
+ for(const r of samples??[]){
+  if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
+  if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
+  const t=finite(r[6])?r[6]:r[0],v=r[5];
+  if(!finite(v)||v<0||v>100||t>now||
+    Math.floor(t/MIN)!==Math.floor(r[0]/MIN)&&Math.abs(t-r[0])>30000)continue;
+  contactSet.add(r[0]);
+  if(!unique.has(t))unique.set(t,v);else if(unique.get(t)!==v)unique.set(t,null);
+ }
+ const buckets=new Map();
+ for(const [t,v] of unique)if(v!==null){
+  const k=Math.floor(t/(5*MIN)),p=buckets.get(k)??[];
+  p.push([t,v]);buckets.set(k,p);
+ }
+ const points=[...buckets.values()].map(a=>[median(a.map(r=>r[0])),median(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
+ const contacts=[...contactSet].sort((a,b)=>a-b),result=new Map();
+ if(!contacts.length)return result;
+ const origin=Math.max(Math.floor(contacts[0]/MIN)*MIN,Math.ceil(writeFrom/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN);
+ const bins=[],covered=[];let idx=0,start=0,end=0;
+ for(let t=origin;t<=Math.floor(now/MIN)*MIN;t+=MIN){
+  while(idx+1<contacts.length&&contacts[idx+1]<t+MIN)idx++;
+  const left=contacts[idx],right=contacts[idx+1];
+  const contact=left>=t&&left<t+MIN||left<t&&right>=t&&right-left<=GAP;
+  covered.push(contact);
+  const hi=Math.min(now,t+20*MIN),lo=hi-60*MIN;
+  while(start<points.length&&points[start][0]<lo)start++;
+  while(end<points.length&&points[end][0]<=hi)end++;
+  const p=points.slice(start,end);
+  let mode='0';
+  if(contact&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*MIN&&p.some(r=>Math.abs(r[0]-t)<=PO_SOC_GAP)){
+   const slopes=[];
+   for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*MIN)
+    slopes.push((p[j][1]-p[i][1])*60*MIN/(p[j][0]-p[i][0]));
+   if(slopes.length>=3){
+    const slope=median(slopes),sign=Math.sign(slope);
+    const changes=p.slice(1).filter((r,i)=>(r[1]-p[i][1])*sign>=0.5).length;
+    if(changes>=2&&Math.abs(slope)>=2&&slopes.filter(v=>v*sign>=1).length>=0.6*slopes.length)mode=sign>0?'1':'2';
+   }
+  }
+  bins.push(mode);
+ }
+ // The two supporting windows must overlap. Interpolate only between
+ // matching confirmed trends in a continuously contacted interval, never
+ // extrapolate or bridge a loss of contact. Live tail remains unconfirmed.
+ for(let i=0;i<bins.length;){
+  if(bins[i]!=='0'){i++;continue;}
+  let j=i;while(j<bins.length&&bins[j]==='0')j++;
+  if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
+  i=j;
+ }
+ for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
+ return result;
+}
+
+export function classifyPowerOceanSamples(samples,now,trend=powerOceanSocTrend(samples,now)){
  const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
  const points=new Map();
  for(const r of rows){
@@ -577,6 +639,12 @@ export function classifyPowerOceanSamples(samples,now){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
+   if(stuck&&at>=HOME_CONFIRM_FROM){
+    const mode=finite(solarW)&&solarW>10?'0':trend.get(Math.floor(at/MIN)*MIN)??'0';
+    reason=mode==='0'?'soc-window-unknown':'soc-window';
+    result.push({at,state:mode==='1'?'charging':mode==='2'?'discharging':flow.state,mode,frozen:true,reason,watts:null});
+    continue;
+   }
    const mode=reason==='soc-unconfirmed'?'0':stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')
      :inferSupply('home:po',{gridW,homeW,solarW,batteryW})??'0';
    result.push({at,state:flow.state,mode,frozen:stuck,reason,watts:flow.watts});
@@ -597,6 +665,23 @@ export function recoverHomeDec11Bot(prior,now){
   }
  }
  return changed?{...p,locations:{...p.locations,home:{...loc,days}}}:p;
+}
+// Building bot and owner confirmation on Dec 23: OFF at 23:03 Kyiv
+// the previous evening, ON at 13:50. Owner confirmed the ongoing ON
+// interval in the reported graph through at least 14:25. Keep these
+// separate from automated inference and preserve generator exclusions.
+export function recoverHomeDec23Bot(prior,now){
+ const start=HOME_CONFIRM_FROM,edge=Date.parse('2026-12-23T11:50:00Z'),end=Date.parse('2026-12-23T12:25:00Z');
+ if(now<edge+MIN||now-start>KEEP)return prior;
+ const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};let changed=false;
+ for(let t=start;t<end&&t+MIN<=now;t+=MIN){
+  const key=dateKey(t),idx=Math.floor((t%DAY)/MIN),old=days[key]??zero,mode=t<edge?'5':'4';
+  if(old[idx]==='3')continue;
+  if(old[idx]!==mode){days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;}
+  const mask=withdrawn[key];
+  if(mask?.[idx]==='1'){withdrawn[key]=mask.slice(0,idx)+'0'+mask.slice(idx+1);changed=true;}
+ }
+ return changed?{...p,locations:{...p.locations,home:{...loc,days,withdrawn}}}:p;
 }
 // Use only stored measurement clocks. Replaying a cached packet does not extend
 // contact, and contact alone must never classify a supply minute.
@@ -644,7 +729,10 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const readings=classifyPowerOceanSamples(samples,now);
+ const trend=powerOceanSocTrend(samples,now),readings=classifyPowerOceanSamples(samples,now,trend);
+ const direct=new Set(),solar=new Set();
+ for(const r of samples??[])if(finite(r[3])&&r[3]>10)
+  for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
  for(const [i,sample] of readings.entries()){
   const {at}=sample;
   let mode=sample.mode;
@@ -659,11 +747,18 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   if(mode===null){last=null;continue;}
   const minute=Math.floor(at/MIN)*MIN;
   // At least one observed sample per bin. Never fill a future minute.
-  if(minute+MIN<=now){put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);}
-  if(last&&last.mode===mode&&at-last.at<=GAP)
+  if(minute+MIN<=now){
+   put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);
+   if(!sample.frozen&&mode!=='0')direct.add(minute);
+  }
+  if(last&&last.mode===mode&&at-last.at<=GAP){
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
-  last={at,mode};
+   if(!last.frozen&&!sample.frozen&&mode!=='0')
+    for(let t=Math.ceil(last.at/MIN)*MIN;t<minute;t+=MIN)direct.add(t);
+  }
+  last={at,mode,frozen:sample.frozen};
  }
+ for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solar.has(t))put(t,t+MIN,mode);
  if(!changed&&loc.rawReplayVersion===20&&(loc.rawReplayAt??0)===completedAt)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt}}};
 }
