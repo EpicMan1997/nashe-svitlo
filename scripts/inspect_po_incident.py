@@ -70,10 +70,12 @@ def main():
       if(request.method!=='GET'||request.headers.get('Authorization')!=='Bearer '+TOKEN)return new Response(null,{status:401});
       return env.TELEMETRY.get(env.TELEMETRY.idFromName('global-v1')).fetch('https://internal/po-incident-internal');
     }""".replace('TOKEN',json.dumps(token))
-    a="const path=new URL(request.url).pathname;"
-    b="const url=new URL(request.url);"
-    if source.count(a)!=1 or source.count(b)!=1:raise RuntimeError('route_anchor')
-    patched=source.replace(a,a+INTERNAL).replace(b,b+outer)
+    a=list(re.finditer(r'async\s+fetch\s*\(\s*request\s*\)\s*\{',source))
+    b=list(re.finditer(r'async\s+fetch\s*\(\s*request\s*,\s*env\s*\)\s*\{',source))
+    if len(a)!=1 or len(b)!=1:raise RuntimeError('route_anchor')
+    patched=source
+    for pos,extra in sorted([(a[0].end(),"const incidentPath=new URL(request.url).pathname;"+INTERNAL.replace("if(path===","if(incidentPath===")),(b[0].end(),outer)],reverse=True):
+        patched=patched[:pos]+extra+patched[pos:]
     with tempfile.TemporaryDirectory() as tmp:
         p=Path(tmp)/'worker.mjs'
         p.write_text(patched)
