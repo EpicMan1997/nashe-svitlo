@@ -94,8 +94,8 @@ def router_cycle(frame, private, now):
     return {
         "cycle": cycle,
         "delivery": router_delivery(frame, private, now),
-        "window_version": 1 if private.get("lastAttemptAt") == stamp and
-        private.get("routerWindowVersion") == 1 else None,
+        "window_version": private.get("routerWindowVersion") if private.get("lastAttemptAt") == stamp and
+        private.get("routerWindowVersion") in (1, 2) else None,
     }
 
 

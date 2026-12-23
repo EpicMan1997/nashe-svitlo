@@ -35,7 +35,7 @@ class PinnedRouterDeploymentTest(unittest.TestCase):
     def execute(self, healthy=(True, False)):
         with patch.dict(sys.modules, {
             "inspect_po_dec11":self.cf, "deploy_po_evidence":self.dep,
-            "collector_router_window":Mock(candidate=self.candidate),
+            "collector_router_window":Mock(candidate_v2=self.candidate),
             "repair_private_soc_clock":Mock(configure=self.configure),
         }), patch.object(deploy,"LOCK",self.lock), patch.object(deploy,"MANIFEST",self.manifest), \
                 patch("collector_revision.restore_drill",side_effect=lambda _,n,m:(n,m)), \

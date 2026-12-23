@@ -18,14 +18,14 @@ def health(cf):
     return (result.get("status") in ("ok", "degraded") and
             result.get("cacheBackend") == "sqlite-do" and
             result.get("riverWindowVersion") == 2,
-            result.get("routerWindowVersion") == 1)
+            result.get("routerWindowVersion") == 2 and result.get("dp3IdleVersion") == 2)
 
 
 def main():
     import inspect_po_dec11 as cf
     import deploy_po_evidence as dep
     from collector_revision import revision, restore_drill
-    from collector_router_window import candidate
+    from collector_router_window import candidate_v2 as candidate
     from repair_private_soc_clock import configure
 
     configure()
