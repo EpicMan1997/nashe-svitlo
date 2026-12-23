@@ -19,51 +19,202 @@ if(path==='/po-incident-internal'){
  const median=a=>{const s=a.slice().sort((a,b)=>a-b);return s.length?s[Math.floor(s.length/2)]:null;};
  const soc=[...new Map(rows.filter(r=>num(r[5])).map(r=>[num(r[6])?r[6]:r[0],r[5]])).entries()].sort((a,b)=>a[0]-b[0]);
  const cls=classifyPowerOceanSamples(rows,Date.now());
- function poTrendCandidates(rows,now){
- const ms=60000, finite=v=>typeof v==='number'&&Number.isFinite(v);
- const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
- const unique=new Map();
- for(const r of rows){
-  const t=finite(r[6])?r[6]:r[0];
-  if(!finite(r[5])||r[5]<0||r[5]>100||t>now||Math.floor(t/ms)!==Math.floor(r[0]/ms)&&Math.abs(t-r[0])>30000)continue;
-  if(!unique.has(t))unique.set(t,r[5]);else if(unique.get(t)!==r[5])unique.set(t,null);
+ function powerOceanSocTrendV44(samples,now,writeFrom=HOME_CONFIRM_FROM){
+ const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
+ const unique=new Map(),contactSet=new Set();
+ for(const r of samples??[]){
+  if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
+  if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
+  const t=finite(r[6])?r[6]:r[0],v=r[5];
+  if(!finite(v)||v<0||v>100||t>now||
+    Math.floor(t/MIN)!==Math.floor(r[0]/MIN)&&Math.abs(t-r[0])>30000)continue;
+  contactSet.add(r[0]);
+  if(!unique.has(t))unique.set(t,v);else if(unique.get(t)!==v)unique.set(t,null);
  }
  const buckets=new Map();
- for(const [t,v] of unique)if(v!==null){let k=Math.floor(t/(5*ms))*5*ms;const p=buckets.get(k)??[];p.push([t,v]);buckets.set(k,p);}
- const points=[...buckets.values()].map(a=>[med(a.map(r=>r[0])),med(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
- const contacts=[...new Set(rows.filter(r=>r.slice(1,6).some(finite)).map(r=>r[0]))].sort((a,b)=>a-b);
- const origin=Date.parse('2026-12-22T21:03:00Z'),edge=Date.parse('2026-12-23T11:50:00Z'),end=Math.min(now,edge+60*ms);
- const stats={};
- for(const [window,minSlope,majority,center] of [[30,2,.6,0],[45,2,.6,0],[60,2,.6,0],[45,2,.6,15],[60,2,.6,20],[45,3,.65,15],[60,3,.65,20],[45,1,.6,15],[60,1,.6,20],[30,3,.65,10]]){
-  let bins=[],idx=0,contact=[];
-  for(let t=origin;t+ms<=end;t+=ms){
-   while(idx+1<contacts.length&&contacts[idx+1]<t+ms)idx++;
-   const left=contacts[idx],right=contacts[idx+1];
-   const covered=left>=t&&left<t+ms||left<t&&right>=t&&right-left<=4*ms;
-   contact.push(covered);
-   const hi=Math.min(now,t+center*ms),lo=hi-window*ms;
-   const p=points.filter(r=>r[0]>=lo&&r[0]<=hi);
-   let mode=0;
-   if(covered&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*ms&&p.some(r=>Math.abs(r[0]-t)<=15*ms)){
-    const slopes=[];
-    for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*ms)slopes.push((p[j][1]-p[i][1])*60*ms/(p[j][0]-p[i][0]));
-    if(slopes.length>=3){const s=med(slopes);const sign=Math.sign(s);if(Math.abs(s)>=minSlope&&slopes.filter(v=>v*sign>=minSlope/2).length>=majority*slopes.length)mode=sign>0?1:2;}
-   }
-   bins.push(mode);
-  }
-  // Historical interpolation only between agreeing independent trend windows and
-  // continuous contact. The windows overlap, so no extrapolation past an anchor.
-  const original=bins.slice();
-  for(let i=0;i<bins.length;){if(bins[i]){i++;continue;}let j=i;while(j<bins.length&&!bins[j])j++;
-   if(i>0&&j<bins.length&&j-i<=window&&bins[i-1]===bins[j]&&contact.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
-   i=j;
-  }
-  const scores=a=>{let b={off:[0,0,0],on:[0,0,0],runs:[],firstOn:null};for(let i=0;i<a.length;i++){const t=origin+i*ms;b[t<edge?'off':'on'][a[i]]++;if(t>=edge&&a[i]===1&&b.firstOn===null)b.firstOn=(t-edge)/ms;if(!i||a[i]!==a[i-1])b.runs.push([(t-edge)/ms,a[i]]);}return b};
-  stats[[window,minSlope,majority,center].join('/')]= {raw:scores(original),bridged:scores(bins)};
+ for(const [t,v] of unique)if(v!==null){
+  const k=Math.floor(t/(5*MIN)),p=buckets.get(k)??[];
+  p.push([t,v]);buckets.set(k,p);
  }
- return stats;
+ const points=[...buckets.values()].map(a=>[median(a.map(r=>r[0])),median(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
+ const contacts=[...contactSet].sort((a,b)=>a-b),result=new Map();
+ if(!contacts.length)return result;
+ const origin=Math.max(Math.floor(contacts[0]/MIN)*MIN,Math.ceil(writeFrom/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN);
+ const bins=[],covered=[];let idx=0,start=0,end=0;
+ for(let t=origin;t<=Math.floor(now/MIN)*MIN;t+=MIN){
+  while(idx+1<contacts.length&&contacts[idx+1]<t+MIN)idx++;
+  const left=contacts[idx],right=contacts[idx+1];
+  const contact=left>=t&&left<t+MIN||left<t&&right>=t&&right-left<=GAP;
+  covered.push(contact);
+  const hi=Math.min(now,t+20*MIN),lo=hi-60*MIN;
+  while(start<points.length&&points[start][0]<lo)start++;
+  while(end<points.length&&points[end][0]<=hi)end++;
+  const p=points.slice(start,end);
+  let mode='0';
+  if(contact&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*MIN&&p.some(r=>Math.abs(r[0]-t)<=PO_SOC_GAP)){
+   const slopes=[];
+   for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*MIN)
+    slopes.push((p[j][1]-p[i][1])*60*MIN/(p[j][0]-p[i][0]));
+   if(slopes.length>=3){
+    const slope=median(slopes),sign=Math.sign(slope);
+    const changes=p.slice(1).filter((r,i)=>(r[1]-p[i][1])*sign>=0.5).length;
+    if(changes>=2&&Math.abs(slope)>=2&&slopes.filter(v=>v*sign>=1).length>=0.6*slopes.length)mode=sign>0?'1':'2';
+   }
+  }
+  bins.push(mode);
+ }
+ // The two supporting windows must overlap. Interpolate only between
+ // matching confirmed trends in a continuously contacted interval, never
+ // extrapolate or bridge a loss of contact. Live tail remains unconfirmed.
+ for(let i=0;i<bins.length;){
+  if(bins[i]!=='0'){i++;continue;}
+  let j=i;while(j<bins.length&&bins[j]==='0')j++;
+  if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
+  i=j;
+ }
+ for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
+ return result;
 }
 
+function classifyPowerOceanSamplesV44(samples,now,trend=powerOceanSocTrendV44(samples,now)){
+ const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
+ const points=new Map();
+ for(const r of rows){
+  const t=finite(r[6])?r[6]:r[0],v=r[5];
+  if(finite(v)&&v>=0&&v<=100&&t<=now&&(Math.abs(t-r[0])<=30000||Math.floor(t/MIN)===Math.floor(r[0]/MIN))){
+   if(!points.has(t))points.set(t,v);
+   else if(points.get(t)!==v)points.set(t,null);
+  }
+ }
+ const soc=[...points].filter(([,v])=>v!==null).sort((a,b)=>a[0]-b[0]);
+ const power=rows.filter(r=>r.slice(1,5).some(finite));
+ const signature=r=>JSON.stringify(r.slice(1,5));
+ const result=[];
+ // Power runs and SOC points are ordered. Never scan expired points again.
+ let socStart=0;
+ for(let a=0;a<power.length;){
+  let b=a+1;const sig=signature(power[a]);
+  while(b<power.length&&signature(power[b])===sig&&power[b][0]-power[b-1][0]<=15*MIN)b++;
+  const frozen=b-a>=3&&power[b-1][0]-power[a][0]>=PO_FREEZE;
+  let direction=null,evidenceAt=null,anchor=null,previous=null,pending=null,fullSince=null,events=[];
+  if(frozen){
+   while(socStart<soc.length&&soc[socStart][0]<power[a][0]-PO_SOC_GAP)socStart++;
+   for(let j=socStart;j<soc.length;j++){
+    const [t,v]=soc[j];
+    if(t>power[b-1][0]+30000)break;
+    if(previous&&t-previous[0]>PO_SOC_GAP){direction=null;evidenceAt=null;anchor=null;pending=null;fullSince=null;}
+    if(!anchor||t-anchor[0]>PO_SOC_GAP)anchor=[t,v];
+    const delta=v-anchor[1],nearFull=v>=98.5&&anchor[1]>=98.5&&Math.abs(delta)<1.5;
+    if(!nearFull&&Math.abs(delta)>=0.5){
+     const next=delta>0?'charging':'discharging';
+     // Ignore a lone small reversal, e.g. 0.5% BMS recalibration during charging.
+     if(!direction||direction==='holding'||direction===next||Math.abs(delta)>=1||pending===next){
+      direction=next;evidenceAt=t;pending=null;fullSince=null;anchor=[t,v];
+      // Replaying one rise over multiple ticks is still only one observation.
+      const prior=events.at(-1);
+      const repeated=prior?.state==='charging'&&t-prior.at<=PO_SOC_GAP&&
+       Math.floor(t/MIN)>Math.floor(prior.at/MIN);
+      const uncertain=next==='charging'&&t>=HOME_CONFIRM_FROM&&!repeated;
+      events.push({at:t,state:direction,reason:uncertain?'soc-unconfirmed':'soc-trend'});
+     }else pending=next;
+    }else if(v>=98.5){
+     if(fullSince===null||previous&&previous[1]<98.5)fullSince=t;
+     if(previous&&previous[1]>=98.5&&t-fullSince>=4*MIN&&
+       (direction!=='discharging'||evidenceAt===null||t-evidenceAt>=15*MIN)){
+      direction='holding';evidenceAt=t;pending=null;anchor=[t,v];
+      events.push({at:t,state:direction,reason:'soc-full'});
+     }
+    }else fullSince=null;
+    previous=[t,v];
+   }
+  }
+  let eventIndex=0,event=null;
+  for(let i=a;i<b;i++){
+   const [at,gridW,homeW,solarW,batteryW]=power[i];
+   let flow=powerOceanFlow({gridW,homeW,solarW,batteryW});
+   let reason='power',stuck=frozen&&at>=PO_EVIDENCE_START;
+   if(stuck){
+    while(eventIndex<events.length&&events[eventIndex].at<=at+30000)event=events[eventIndex++];
+    // This installation has no active PV; do not infer mains from SOC
+    // while measured solar power is significant.
+    if(event&&event.at>=power[a][0]-30000&&at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
+     flow={state:event.state,watts:null,inferred:true};reason=event.reason;
+    }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
+   }
+   if(stuck&&at>=HOME_CONFIRM_FROM){
+    const mode=finite(solarW)&&solarW>10?'0':trend.get(Math.floor(at/MIN)*MIN)??'0';
+    reason=mode==='0'?'soc-window-unknown':'soc-window';
+    result.push({at,state:mode==='1'?'charging':mode==='2'?'discharging':flow.state,mode,frozen:true,reason,watts:null});
+    continue;
+   }
+   const mode=reason==='soc-unconfirmed'?'0':stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')
+     :inferSupply('home:po',{gridW,homeW,solarW,batteryW})??'0';
+   result.push({at,state:flow.state,mode,frozen:stuck,reason,watts:flow.watts});
+  }
+  a=b;
+ }
+ return result;
+}
+
+function replayPowerOceanV44(prior,samples,now,writeFrom=-Infinity){
+ const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};
+ let last=null,changed=false,completedAt=loc.rawReplayAt??0;
+ const put=(start,end,mode)=>{
+  for(let t=start;t<end;t+=MIN){
+   const key=dateKey(t),idx=Math.floor((t-Math.floor(t/DAY)*DAY)/MIN),old=days[key]??zero;
+   if(!/[012]/.test(old[idx]))continue;
+   const mask=withdrawn[key]??zero,flag=mode==='0'?'1':'0';
+   if(mask[idx]!==flag){
+    withdrawn[key]=mask.slice(0,idx)+flag+mask.slice(idx+1);changed=true;
+   }
+   if(old[idx]===mode)continue;
+   days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
+  }
+ };
+ const trend=powerOceanSocTrendV44(samples,now),readings=classifyPowerOceanSamplesV44(samples,now,trend);
+ const direct=new Set(),solar=new Set();
+ for(const r of samples??[])if(finite(r[3])&&r[3]>10)
+  for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
+ for(const [i,sample] of readings.entries()){
+  const {at}=sample;
+  let mode=sample.mode;
+  // Starting at the reported incident, require a second observation of
+  // import. Never paint an isolated return or bridge across a contrary sample.
+  if(mode==='1'&&at>=HOME_CONFIRM_FROM){
+   const supports=r=>r?.mode==='1'&&Math.abs(r.at-at)<=GAP&&
+    Math.floor(r.at/MIN)!==Math.floor(at/MIN);
+   if(!supports(readings[i-1])&&!supports(readings[i+1]))mode='0';
+  }
+  if(!finite(at)||at>now||at<writeFrom||at<now-KEEP||last&&at<=last.at)continue;
+  if(mode===null){last=null;continue;}
+  const minute=Math.floor(at/MIN)*MIN;
+  // At least one observed sample per bin. Never fill a future minute.
+  if(minute+MIN<=now){
+   put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);
+   if(!sample.frozen&&mode!=='0')direct.add(minute);
+  }
+  if(last&&last.mode===mode&&at-last.at<=GAP){
+   put(Math.ceil(last.at/MIN)*MIN,minute,mode);
+   if(!last.frozen&&!sample.frozen&&mode!=='0')
+    for(let t=Math.ceil(last.at/MIN)*MIN;t<minute;t+=MIN)direct.add(t);
+  }
+  last={at,mode,frozen:sample.frozen};
+ }
+ for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solar.has(t))put(t,t+MIN,mode);
+ if(!changed&&loc.rawReplayVersion===20&&(loc.rawReplayAt??0)===completedAt)return p;
+ return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt}}};
+}
+
+ function evaluateV44(){
+  const result=replayPowerOceanV44(emptyActual(),rows,Date.now(),origin).locations.home.days;
+  const scores={before:[0,0,0],after:[0,0,0],runs:[]};let last=null;
+  for(let t=origin;t+60000<=end;t+=60000){
+   const key=new Date(t).toISOString().slice(0,10),i=Math.floor((t%86400000)/60000);
+   const v=Number(result[key]?.[i]??'0');scores[t<edge?'before':'after'][v]++;
+   if(v!==last)scores.runs.push([(t-edge)/60000,v]);last=v;
+  }
+  return scores;
+ }
  const groups=[];
  const report=(a,b)=>{
   const rr=rows.filter(r=>r[0]>=a&&r[0]<b), ss=soc.filter(r=>r[0]>=a&&r[0]<b);
@@ -97,7 +248,7 @@ if(path==='/po-incident-internal'){
    results[w+'m/'+threshold]=counts;
   }
  }
- return json({before:report(origin,edge),after:report(edge,end),groups,results,candidates:poTrendCandidates(rows,Date.now())});
+ return json({before:report(origin,edge),after:report(edge,end),groups,results,finalReplay:evaluateV44()});
 }
 """
 
@@ -137,7 +288,7 @@ def main():
             try:
                 with opener.open(urllib.request.Request(host+'/po-incident',headers={'Authorization':'Bearer '+token,'Cache-Control':'no-store','User-Agent':'NasheSvitloDiagnostics/1.0'}),timeout=15) as response:
                     result=json.loads(response.read(100000))
-                if set(result)=={'before','after','groups','results','candidates'}:break
+                if set(result)=={'before','after','groups','results','finalReplay'}:break
             except Exception:pass
         else:raise RuntimeError('audit_unavailable')
         print('PO_INCIDENT '+json.dumps(result,separators=(',',':')),flush=True)
