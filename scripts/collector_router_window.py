@@ -62,11 +62,11 @@ assert.equal(earlyExit(55000,full,{socPercent:50},false),false);
         raise RuntimeError("router_window_policy_test_failed")
 
 
-def candidate(name, modules):
+def candidate(name, modules, transform=patch):
     from collector_probe import run
     from repair_private_powerocean import test as base_test, test_js
     mime, data = modules[name]
-    updated = patch(data.decode()).encode()
+    updated = transform(data.decode()).encode()
     test_policy()
     base_test(updated)
     for station in ("solovky:r2", "dacha:d2", "dacha:dp3", "solovky:d2"):
@@ -80,14 +80,57 @@ def candidate(name, modules):
     return {**modules, name: (mime, updated)}
 
 
+# A silent router or power-only packet also needs the remaining window.
+PENDING_V2 = """(reading)=>!Number.isFinite(reading?.socPercent)||
+         !Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW)"""
+V2 = "routerWindowVersion:2,dp3AcDiagnosticVersion:1,"
+
+
+def patch_v2(source):
+    marker = "routerWindowVersion:1,dp3AcDiagnosticVersion:1,"
+    for anchor in (REPLACEMENT, marker, "deadline=normalDeadline+45000,next=readerFor(reader,deadline)"):
+        if source.count(anchor) != 1:
+            raise RuntimeError("unexpected_router_v2_anchor")
+    return source.replace(REPLACEMENT, REPLACEMENT.replace(PENDING, PENDING_V2)).replace(marker, V2)
+
+
+def candidate_v2(name, modules):
+    test_v2()
+    return candidate(name, modules, patch_v2)
+
+
+def test_v2():
+    code = """
+const assert=require('node:assert/strict');
+function stop(elapsed,reading,riverReady=true){
+ const Date={now:()=>elapsed},normalDeadline=25000;
+ const results={'dacha:d2':{telemetry:reading}};
+ const river={telemetry:{socPercent:55}};
+ const completeRiver=()=>riverReady;
+ while(elapsed<70000){
+ @@EXIT@@
+ return false;
+ }
+ return true;
+}
+for(const r of [undefined,null,{}, {inputW:0,outputW:0},{socPercent:80},{socPercent:80,inputW:0}]){
+ for(const ms of [25000,55000,69999])assert.equal(stop(ms,r),false);
+ assert.equal(stop(70000,r),true);
+}
+const full={socPercent:0,inputW:0,outputW:0};
+assert.equal(stop(24000,full),false);
+assert.equal(stop(25000,full),true);
+assert.equal(stop(25000,full,false),false);
+assert.equal(stop(41000,full),true);
+"""
+    js = code.replace("@@EXIT@@", REPLACEMENT.replace(PENDING, PENDING_V2))
+    subprocess.run(["node", "-e", js], check=True, capture_output=True, timeout=10)
+
+
 def report(name, modules):
     from collector_revision import revision
-    if VERSION in modules[name][1].decode():
-        print("ROUTER_WINDOW_ACTIVE", flush=True)
+    if V2 in modules[name][1].decode():
+        print("ROUTER_V2_ACTIVE", flush=True)
         return
-    try:
-        updated = candidate(name, modules)
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
-        print("::warning::Router window candidate unavailable", flush=True)
-        return
-    print("ROUTER_WINDOW_CANDIDATE " + json.dumps(revision(name, updated)), flush=True)
+    updated = candidate_v2(name, modules)
+    print("ROUTER_V2_CANDIDATE " + json.dumps(revision(name, updated)), flush=True)

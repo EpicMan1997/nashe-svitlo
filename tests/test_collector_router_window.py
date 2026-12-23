@@ -20,3 +20,14 @@ class RouterWindowTest(unittest.TestCase):
 
     def test_policy(self):
         test_policy()
+
+    def test_v2_waits_for_silent_router_without_extending_deadline(self):
+        from collector_router_window import patch_v2, test_v2, V2
+        src = ("const deadline=normalDeadline+45000,next=readerFor(reader,deadline);\n"
+               + REPLACEMENT + "\nrouterWindowVersion:1,dp3AcDiagnosticVersion:1,cacheBackend:")
+        self.assertIn(V2, patch_v2(src))
+        self.assertIn("normalDeadline+45000", patch_v2(src))
+        for bad in (src+REPLACEMENT, src.replace("45000","60000"), patch_v2(src)):
+            with self.assertRaises(RuntimeError):
+                patch_v2(bad)
+        test_v2()
