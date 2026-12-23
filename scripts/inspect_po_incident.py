@@ -19,6 +19,51 @@ if(path==='/po-incident-internal'){
  const median=a=>{const s=a.slice().sort((a,b)=>a-b);return s.length?s[Math.floor(s.length/2)]:null;};
  const soc=[...new Map(rows.filter(r=>num(r[5])).map(r=>[num(r[6])?r[6]:r[0],r[5]])).entries()].sort((a,b)=>a[0]-b[0]);
  const cls=classifyPowerOceanSamples(rows,Date.now());
+ function poTrendCandidates(rows,now){
+ const ms=60000, finite=v=>typeof v==='number'&&Number.isFinite(v);
+ const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
+ const unique=new Map();
+ for(const r of rows){
+  const t=finite(r[6])?r[6]:r[0];
+  if(!finite(r[5])||r[5]<0||r[5]>100||t>now||Math.floor(t/ms)!==Math.floor(r[0]/ms)&&Math.abs(t-r[0])>30000)continue;
+  if(!unique.has(t))unique.set(t,r[5]);else if(unique.get(t)!==r[5])unique.set(t,null);
+ }
+ const buckets=new Map();
+ for(const [t,v] of unique)if(v!==null){let k=Math.floor(t/(5*ms))*5*ms;const p=buckets.get(k)??[];p.push([t,v]);buckets.set(k,p);}
+ const points=[...buckets.values()].map(a=>[med(a.map(r=>r[0])),med(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
+ const contacts=[...new Set(rows.filter(r=>r.slice(1,6).some(finite)).map(r=>r[0]))].sort((a,b)=>a-b);
+ const origin=Date.parse('2026-12-22T21:03:00Z'),edge=Date.parse('2026-12-23T11:50:00Z'),end=Math.min(now,edge+60*ms);
+ const stats={};
+ for(const [window,minSlope,majority,center] of [[30,2,.6,0],[45,2,.6,0],[60,2,.6,0],[45,2,.6,15],[60,2,.6,20],[45,3,.65,15],[60,3,.65,20],[45,1,.6,15],[60,1,.6,20],[30,3,.65,10]]){
+  let bins=[],idx=0,contact=[];
+  for(let t=origin;t+ms<=end;t+=ms){
+   while(idx+1<contacts.length&&contacts[idx+1]<t+ms)idx++;
+   const left=contacts[idx],right=contacts[idx+1];
+   const covered=left>=t&&left<t+ms||left<t&&right>=t&&right-left<=4*ms;
+   contact.push(covered);
+   const hi=Math.min(now,t+center*ms),lo=hi-window*ms;
+   const p=points.filter(r=>r[0]>=lo&&r[0]<=hi);
+   let mode=0;
+   if(covered&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*ms&&p.some(r=>Math.abs(r[0]-t)<=15*ms)){
+    const slopes=[];
+    for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*ms)slopes.push((p[j][1]-p[i][1])*60*ms/(p[j][0]-p[i][0]));
+    if(slopes.length>=3){const s=med(slopes);const sign=Math.sign(s);if(Math.abs(s)>=minSlope&&slopes.filter(v=>v*sign>=minSlope/2).length>=majority*slopes.length)mode=sign>0?1:2;}
+   }
+   bins.push(mode);
+  }
+  // Historical interpolation only between agreeing independent trend windows and
+  // continuous contact. The windows overlap, so no extrapolation past an anchor.
+  const original=bins.slice();
+  for(let i=0;i<bins.length;){if(bins[i]){i++;continue;}let j=i;while(j<bins.length&&!bins[j])j++;
+   if(i>0&&j<bins.length&&j-i<=window&&bins[i-1]===bins[j]&&contact.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
+   i=j;
+  }
+  const scores=a=>{let b={off:[0,0,0],on:[0,0,0],runs:[],firstOn:null};for(let i=0;i<a.length;i++){const t=origin+i*ms;b[t<edge?'off':'on'][a[i]]++;if(t>=edge&&a[i]===1&&b.firstOn===null)b.firstOn=(t-edge)/ms;if(!i||a[i]!==a[i-1])b.runs.push([(t-edge)/ms,a[i]]);}return b};
+  stats[[window,minSlope,majority,center].join('/')]= {raw:scores(original),bridged:scores(bins)};
+ }
+ return stats;
+}
+
  const groups=[];
  const report=(a,b)=>{
   const rr=rows.filter(r=>r[0]>=a&&r[0]<b), ss=soc.filter(r=>r[0]>=a&&r[0]<b);
@@ -52,7 +97,7 @@ if(path==='/po-incident-internal'){
    results[w+'m/'+threshold]=counts;
   }
  }
- return json({before:report(origin,edge),after:report(edge,end),groups,results});
+ return json({before:report(origin,edge),after:report(edge,end),groups,results,candidates:poTrendCandidates(rows,Date.now())});
 }
 """
 
@@ -92,7 +137,7 @@ def main():
             try:
                 with opener.open(urllib.request.Request(host+'/po-incident',headers={'Authorization':'Bearer '+token,'Cache-Control':'no-store','User-Agent':'NasheSvitloDiagnostics/1.0'}),timeout=15) as response:
                     result=json.loads(response.read(100000))
-                if set(result)=={'before','after','groups','results'}:break
+                if set(result)=={'before','after','groups','results','candidates'}:break
             except Exception:pass
         else:raise RuntimeError('audit_unavailable')
         print('PO_INCIDENT '+json.dumps(result,separators=(',',':')),flush=True)
