@@ -1724,3 +1724,13 @@ test('Home replay requires corroboration for a grid return across Kyiv midnight'
  assert.equal(read([off(-2),on(0),on(.5),on(6)])[day][1319],'0');
  assert.equal(read([on(0),on(2)])[day].slice(1319,1322),'111');
 });
+
+test('Frozen Home power cannot reuse one SOC rise as independent grid observations',()=>{
+ const t=Date.parse('2026-12-23T00:00Z');
+ const read=levels=>classifyPowerOceanSamples(levels.map((v,i)=>[t+i*60000,180,180,0,0,v]),t+20*60000);
+ const single=read([50,51,51,51,51,51,51,51,51,51]);
+ assert.ok(single.every(r=>r.mode==='0'));
+ assert.equal(inferSupply('home:po',{poPowerStuck:true,operation:'charging',poEvidenceVersion:1,poEvidenceReason:single.at(-1).reason}),null);
+ assert.equal(read([50,51,51,52,52,52,52,52,52]).at(-1).mode,'1');
+ assert.equal(read([50,51,50,51,51,51,51,51,51]).at(-1).mode,'0');
+});

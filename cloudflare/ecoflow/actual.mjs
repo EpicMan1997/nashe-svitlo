@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=42;
+export const SUPPLY_INFERENCE_VERSION=43;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -41,7 +41,9 @@ export function inferSupply(key,r,prior,at,now){
  if(!r||r.estimated===true||r.retained===true||r.source==='official-api'||r.socOnly===true)return null;
  return (supplyPolicies.get(key)?.infer??inferOtherCard)(r,prior,at,now);
 }
+const HOME_CONFIRM_FROM=Date.parse('2026-12-22T21:03:00Z');
 function inferHome(r){
+ if(r.poEvidenceReason==='soc-unconfirmed')return null;
  // Battery direction describes the inverter, not the grid connection.
  if(!r.poPowerStuck&&finite(r.gridW)){
   if(Math.abs(r.gridW)>30000)return null;
@@ -544,7 +546,12 @@ export function classifyPowerOceanSamples(samples,now){
      // Ignore a lone small reversal, e.g. 0.5% BMS recalibration during charging.
      if(!direction||direction==='holding'||direction===next||Math.abs(delta)>=1||pending===next){
       direction=next;evidenceAt=t;pending=null;fullSince=null;anchor=[t,v];
-      events.push({at:t,state:direction,reason:'soc-trend'});
+      // Replaying one rise over multiple ticks is still only one observation.
+      const prior=events.at(-1);
+      const repeated=prior?.state==='charging'&&t-prior.at<=PO_SOC_GAP&&
+       Math.floor(t/MIN)>Math.floor(prior.at/MIN);
+      const uncertain=next==='charging'&&t>=HOME_CONFIRM_FROM&&!repeated;
+      events.push({at:t,state:direction,reason:uncertain?'soc-unconfirmed':'soc-trend'});
      }else pending=next;
     }else if(v>=98.5){
      if(fullSince===null||previous&&previous[1]<98.5)fullSince=t;
@@ -570,7 +577,7 @@ export function classifyPowerOceanSamples(samples,now){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
-   const mode=stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')
+   const mode=reason==='soc-unconfirmed'?'0':stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')
      :inferSupply('home:po',{gridW,homeW,solarW,batteryW})??'0';
    result.push({at,state:flow.state,mode,frozen:stuck,reason,watts:flow.watts});
   }
@@ -643,7 +650,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   let mode=sample.mode;
   // Starting at the reported incident, require a second observation of
   // import. Never paint an isolated return or bridge across a contrary sample.
-  if(mode==='1'&&at>=Date.parse('2026-12-22T21:03:00Z')){
+  if(mode==='1'&&at>=HOME_CONFIRM_FROM){
    const supports=r=>r?.mode==='1'&&Math.abs(r.at-at)<=GAP&&
     Math.floor(r.at/MIN)!==Math.floor(at/MIN);
    if(!supports(readings[i-1])&&!supports(readings[i+1]))mode='0';
