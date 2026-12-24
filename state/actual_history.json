@@ -5718,7 +5718,7 @@
         "generator": 0,
         "off": 296,
         "off_starts": 2,
-        "on": 1084,
+        "on": 1094,
         "on_starts": 2,
         "plan": null,
         "recovered": 571,
@@ -5760,11 +5760,11 @@
           ],
           [
             780,
-            1423,
+            1433,
             "1"
           ]
         ],
-        "unknown": 60
+        "unknown": 50
       }
     },
     "solovky": {
