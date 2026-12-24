@@ -128,11 +128,11 @@ function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
   if(bins[i]==='1'){lastSupply=t;continue;}
   if(t-lastSupply>45*MIN)continue;
   while(left<points.length&&points[left][0]<t-15*MIN)left++;
-  while(right<points.length&&points[right][0]<=t+18*MIN)right++;
+  while(right<points.length&&points[right][0]<=t+25*MIN)right++;
   const window=points.slice(left,right);
-  if(window.length<4||window[0][0]>t-5*MIN||window.at(-1)[0]<t+10*MIN)continue;
+  if(window.length<4||window[0][0]>t-5*MIN||window.at(-1)[0]<t+18*MIN)continue;
   if(window.some(([at,v],k)=>v<98.5||k&&at-window[k-1][0]>PO_SOC_GAP))continue;
-  if(!covered.slice(i,i+11).every(Boolean))continue;
+  if(!covered.slice(i,i+19).every(Boolean))continue;
   bins[i]='1';holding?.add(t);lastSupply=t;
  }
  for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
