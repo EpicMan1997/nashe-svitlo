@@ -219,10 +219,10 @@ def solovky_observation(frame, row):
         kind = "partial"
     elif i == o == 0 and valid(soc) and 0 <= soc <= 6:
         kind = "reserve"
-    elif o == 0:
-        kind = "decisive" if i == 0 or i >= 200 else "low_input"
+    elif abs(i-o) > 2 or soc == 100:
+        kind = "decisive"
     else:
-        kind = "decisive" if i <= o*0.75 else "mixed_flow"
+        kind = "holding_unconfirmed"
     return stamp, kind, position
 
 def solovky_summary(observations):

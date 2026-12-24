@@ -166,8 +166,8 @@ class HistoryQualityTests(unittest.TestCase):
         stamp = int(datetime.fromisoformat(data["updatedAt"].replace("Z","+00:00")).timestamp()*1000)
         loc = {"lastAt":stamp}
         frame = {"devices":{"solovky:d2":data},"actual":{"locations":{"solovky":loc}}}
-        for i,o,kind in [(0,0,"decisive"),(199,0,"low_input"),(200,0,"decisive"),
-                         (75,100,"decisive"),(76,100,"mixed_flow"),(None,0,"partial")]:
+        for i,o,kind in [(0,0,"holding_unconfirmed"),(199,0,"decisive"),(200,0,"decisive"),
+                         (75,100,"decisive"),(76,100,"decisive"),(98,100,"holding_unconfirmed"),(None,0,"partial")]:
             data.update(inputW=i,outputW=o)
             self.assertEqual(solovky_observation(frame,row),(stamp,kind,"current"))
         loc["lastAt"] += 1
@@ -179,7 +179,7 @@ class HistoryQualityTests(unittest.TestCase):
         row = {"source":"private-mqtt", "fresh":True, "estimated":False}
         data = {"updatedAt":"2026-12-13T12:00:00Z", "inputW":0, "outputW":0}
         frame = {"devices":{"solovky:d2":data}}
-        for charge, expected in [(0,"reserve"), (6,"reserve"), (6.1,"decisive")]:
+        for charge, expected in [(0,"reserve"), (6,"reserve"), (6.1,"holding_unconfirmed"), (100,"decisive")]:
             data["socPercent"] = charge
             self.assertEqual(solovky_observation(frame,row)[1], expected)
         data.update(socPercent=5, inputW=200)

@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=46;
+export const SUPPLY_INFERENCE_VERSION=47;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -35,7 +35,7 @@ export function dp3AtDischargeLimit(r){
 const supplyPolicies=new Map([
  [TRACKED.dacha,{infer:inferDacha,delay:r=>dp3AtDischargeLimit(r)?MIN:CONFIRM,compatible:()=>true}],
  [TRACKED.home,{infer:inferHome,delay:()=>MIN,compatible:p=>p.flowVersion===12}],
- [TRACKED.solovky,{infer:inferSolovky,delay:()=>MIN,compatible:p=>p.solovkyFlowVersion===2}]
+ [TRACKED.solovky,{infer:inferSolovky,delay:()=>MIN,compatible:p=>p.solovkyFlowVersion===3}]
 ]);
 export function inferSupply(key,r,prior,at,now){
  if(!r||r.estimated===true||r.retained===true||r.source==='official-api'||r.socOnly===true)return null;
@@ -64,10 +64,9 @@ function validPowerPair({inputW:i,outputW:o}){
 function inferSolovky(r){
  if(!validPowerPair(r))return null;
  const {inputW:i,outputW:o,socPercent:soc}=r;
- // Local AVR and extra battery. Zero flow at reserve is inconclusive here.
- if(i===0&&o===0&&finite(soc)&&soc>=0&&soc<=6)return null;
- if(o===0&&(i===0||i>=200))return '1';
- if(o>0&&i<=o*0.75)return '2';
+ // Use the card's net-flow deadband. Discharge takes priority even at full SOC.
+ if(o-i>2)return '2';
+ if(i-o>2||soc===100)return '1';
  return null;
 }
 function inferOtherCard(r){
@@ -276,7 +275,7 @@ export function observeSupply(p,raw,key,now,excluded=false){
   const trace=key==='dacha:dp3'&&valid&&raw.source==='private-mqtt'&&!raw.retained
    ?{dp3Trace:dp3Trace(p.dp3Trace,raw,mode,at,now)}:{};
   return {...p,...trace,...cadence,lastAt:at,mode,runStart,confirmed,days,coverage,coverageAt:valid?at:null,
-   ...(key==='solovky:d2'?{solovkyFlowVersion:2}:{})};
+   ...(key==='solovky:d2'?{solovkyFlowVersion:3}:{})};
  }
  return {...p,lastAt:at,mode,runStart,confirmed,days,...(key==='home:po'?{flowVersion:12}:{})};
 }
