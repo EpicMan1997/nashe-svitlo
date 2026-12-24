@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checked_at": "2026-12-24T03:57:53+02:00",
+  "checked_at": "2026-12-24T10:42:07+02:00",
   "locations": {
     "dacha": {
       "status": "clear",
@@ -17,7 +17,7 @@
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true
       },
-      "checked_at": "2026-12-24T03:57:53+02:00"
+      "checked_at": "2026-12-24T10:42:07+02:00"
     }
   }
 }
