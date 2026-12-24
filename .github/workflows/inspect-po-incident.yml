@@ -1,5 +1,8 @@
 name: Inspect Home outage telemetry
 on:
+  push:
+    branches: [main]
+    paths: [scripts/inspect_po_incident.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -8,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inspect:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Audit Home transitions against Dec 24 evidence'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
