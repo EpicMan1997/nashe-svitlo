@@ -1549,3 +1549,28 @@ test('Home never paints gaps, short outages or future minutes green',()=>{
  assert.equal(raw,'222000212110');
  assert.equal(paint(Array(1440).fill('0'),705)[0].mode,'0');
 });
+
+test('Home compares the displayed plan while preserving emergency warnings',async()=>{
+ for(const [level,status,conflict,outages,want] of [
+  ['active','normal',false,[['00:00','06:00']],'50%'],
+  ['partial','normal',true,[['00:00','06:00']],'50%'],
+  ['active','preliminary',false,[['00:00','06:00']],'50%'],
+  ['partial','stale',false,[['00:00','06:00']],'50%'],
+  ['active','normal',false,[],'100%'],
+  ['active','stale',false,[],'100%'],
+  ['active','suspended',false,[],'Недоступно']
+ ]){
+  const r=runDashboard(p=>{
+   const loc=p.locations.home,date=p.today_date;
+   loc.emergency.level=level;
+   loc.days[date]={date,status,address_conflict:conflict,previously_confirmed:status==='stale',outages,sources:[]};
+  },'2026-12-24T10:00:00Z');
+  await new Promise(setImmediate);
+  r.locations[1].onclick();
+  const days={'2026-12-23':'0'.repeat(1320)+'4'.repeat(120),'2026-12-24':'1'.repeat(600)+'0'.repeat(840)};
+  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{home:{days}}})};
+  r.windowEvents['svitlo:actual-update']();
+  assert.equal(r.node('planMatch').textContent,want,level+' '+status);
+  assert.match(r.node('display').innerHTML,/Екстрений графік/);
+ }
+});

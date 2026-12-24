@@ -1469,8 +1469,11 @@ function renderActualSchedule(n=now()){
  const labels=visibleGroups.map(t=>'<span class="axis down outage-boundary fact-boundary" data-boundary-minute="'+t.visualMinute+'" data-observed-minute="'+t.minute+'" style="left:'+pct(t.visualMinute)+'%" title="'+esc('За спостереженнями: '+timeLabel(t.rounded)+(t.members.length>1?' · '+t.members.length+' перемикання у межах 15 хв':'') )+'">'+timeLabel(t.rounded)+'</span>').join('');
  if(patchFactLayer(boundaryLayer,labels))updateBoundaryLanes(n);
  const e=selected(n).entry;
- const comparable=count===1440&&currentStatus(e)==='normal'&&Array.isArray(e.outages)&&!e.address_conflict&&
-  !['active','partial'].includes(effectiveEmergency(locationId)?.level);
+ // Compare the visible plan in the same wall-clock coordinates as Fact.
+ // Emergency warnings affect predictions, not the historical comparison.
+ const status=currentStatus(e);
+ const comparable=Array.isArray(e.outages)&&status!=='unknown'&&
+  (status==='normal'||e.outages.length>0||e.previously_confirmed===true)&&(!e.date||e.date===n.iso);
  const ranges=comparable?e.outages.map(([a,b])=>[minute(a),minute(b)]):null;
  const stats=quarterStats(visual,minuteNow,ranges,binaryFact?wall:null,gaps);
  const {matched,compared,available,on,off,unknown,planned,generator}=stats;
