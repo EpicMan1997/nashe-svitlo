@@ -5557,18 +5557,23 @@
           ],
           [
             830,
-            865,
+            1390,
             "4"
+          ],
+          [
+            1390,
+            1440,
+            "5"
           ]
         ],
         "day_minutes": 1440,
         "generator": 0,
-        "off": 855,
-        "off_starts": 0,
-        "on": 406,
+        "off": 880,
+        "off_starts": 1,
+        "on": 560,
         "on_starts": 1,
         "plan": null,
-        "recovered": 865,
+        "recovered": 1440,
         "segments": [
           [
             0,
@@ -5577,16 +5582,16 @@
           ],
           [
             830,
-            1236,
+            1390,
             "1"
           ],
           [
-            1415,
+            1390,
             1440,
             "2"
           ]
         ],
-        "unknown": 179
+        "unknown": 0
       }
     },
     "solovky": {
