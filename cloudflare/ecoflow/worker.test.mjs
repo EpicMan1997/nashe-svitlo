@@ -1793,3 +1793,58 @@ test('Dacha router tolerates a silent cycle only within original TTL and without
  const fresh=await cycle(original,{[key]:{...original,updatedAt:stamp(1000),outputW:50}});
  assert.equal(fresh.frame.devices[key].outputW,50);assert.equal(fresh.frame.devices[key].retained,undefined);
 });
+
+test('Home recharged plateau is supply only with continuous evidence and not active charging',()=>{
+ const t=Date.parse('2026-12-25T00:00Z'),m=60000,now=t+180*m;
+ const rows=Array.from({length:180},(_,i)=>[t+i*m,0,180,0,-180,Math.min(100,70+Math.floor(i/2))]);
+ const read=data=>powerOceanSocTrend(data,now).get(t+135*m);
+ assert.equal(read(rows),'1');
+ const r=classifyPowerOceanSamples(rows,now)[135];
+ assert.equal(r.state,'holding');assert.equal(r.mode,'1');
+ assert.equal(inferSupply('home:po',{poPowerStuck:true,poEvidenceVersion:1,poEvidenceReason:r.reason,operation:r.state}),'1');
+ assert.equal(replayPowerOcean(emptyActual(),rows,now).locations.home.days['2026-12-25'][135],'1');
+ assert.equal(read(rows.slice(80)),'0');
+ assert.equal(read(rows.filter((_,i)=>i<96||i>115)),'0');
+ assert.equal(read(rows.map((r,i)=>i>95?[...r.slice(0,5),null]:r)),'0');
+ assert.equal(read(rows.map((r,i)=>i>95?[...r.slice(0,3),80,...r.slice(4)]:r)),'0');
+ const discharge=rows.map((r,i)=>i>=140?[...r.slice(0,5),100-Math.floor((i-140)/2)]:r);
+ assert.notEqual(read(discharge),'1');
+ assert.equal(powerOceanSocTrend(discharge,now).get(t+170*m),'2');
+});
+
+test('Dec 24 building confirmations have exact Kyiv edges, preserve exclusions and stop at capture',async()=>{
+ const {recoverHomeDec24Bot}=await import('./actual.mjs');
+ const p=emptyActual(),now=Date.parse('2026-12-24T07:31Z');
+ const a='2026-12-23',b='2026-12-24';
+ p.locations.home={days:{[a]:'0'.repeat(1440),[b]:'3'+'0'.repeat(1439)},withdrawn:{[b]:'1'.repeat(1440)}};
+ assert.equal(recoverHomeDec24Bot(p,now-1),p);
+ const next=recoverHomeDec24Bot(p,now),h=next.locations.home;
+ assert.equal(h.days[a].slice(744),'0'+'4'.repeat(525)+'5'.repeat(107)+'4'.repeat(63));
+ assert.equal(h.days[b].slice(0,452),'3'+'4'.repeat(129)+'5'.repeat(115)+'4'.repeat(116)+'5'.repeat(90)+'0');
+ assert.equal(h.withdrawn[b].slice(1,452),'0'.repeat(450)+'1');
+ assert.equal(recoverHomeDec24Bot(next,now),next);
+ assert.equal(next.locations.dacha,p.locations.dacha);
+});
+
+test('Home short trend requires two changes, rejects PV and does not extrapolate',()=>{
+ const t=Date.parse('2026-12-25T00:00Z'),m=60000;
+ function run(levels,pv=-1){
+  const rows=levels.map((v,i)=>[t+i*5*m,0,180,i===pv?85:0,-180,v]);
+  const contact=Array.from({length:15},(_,i)=>[t+i*m,0,180,0,-180,null]);
+  return powerOceanSocTrend([...rows,...contact],t+15*m);
+ }
+ assert.equal(run([80,82,83]).get(t+5*m),'1');
+ assert.equal(run([80,78,77]).get(t+5*m),'2');
+ assert.equal(run([80,78,77]).get(t+12*m),'0');
+ for(const p of [run([80,82,82]),run([80,82,81]),run([80,82,83],1)])
+  assert.equal(p.get(t+5*m),'0');
+});
+
+test('Home plateau cannot restart after a loss of contact or a new low battery reading',()=>{
+ const t=Date.parse('2026-12-25T00:00Z'),m=60000,now=t+210*m;
+ const rows=Array.from({length:210},(_,i)=>[t+i*m,0,180,0,-180,Math.min(100,70+Math.floor(i/2))]);
+ const sampled=rows.filter((_,i)=>i<=100||i>=110);
+ assert.equal(powerOceanSocTrend(sampled,now).get(t+140*m),'0');
+ const low=rows.map((r,i)=>i>=100?[...r.slice(0,5),93]:r);
+ assert.notEqual(powerOceanSocTrend(low,now).get(t+140*m),'1');
+});

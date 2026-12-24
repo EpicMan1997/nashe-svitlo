@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=45;
+export const SUPPLY_INFERENCE_VERSION=46;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -43,6 +43,7 @@ export function inferSupply(key,r,prior,at,now){
 }
 const HOME_CONFIRM_FROM=Date.parse('2026-12-22T21:03:00Z');
 function inferHome(r){
+ if(r.poPowerStuck&&r.poEvidenceVersion===1&&r.poEvidenceReason==='soc-recharged'&&r.operation==='holding'&&(!finite(r.solarW)||r.solarW<=10))return '1';
  if(['soc-unconfirmed','soc-window-unknown'].includes(r.poEvidenceReason))return null;
  // Battery direction describes the inverter, not the grid connection.
  if(!r.poPowerStuck&&finite(r.gridW)){
@@ -517,7 +518,7 @@ const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SO
 // a single event was replayed. A completed historical minute can use up to
 // twenty minutes of later observations. Live inference uses only received
 // samples. Neither contact freshness nor sensor TTL is extended.
-export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM){
+export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
  const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
  const unique=new Map(),contactSet=new Set();
  for(const r of samples??[]){
@@ -570,11 +571,81 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM){
   if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
   i=j;
  }
+ // Home only. Resolve the plateau after a confirmed recharge. Robust
+ // confirmation can arrive several minutes after the final upward step.
+ // A high reading alone or an uninterrupted stream of power is insufficient.
+ const blocked=new Set();
+ for(const r of samples??[])if(Array.isArray(r)&&finite(r[0])&&finite(r[3])&&r[3]>10)
+  blocked.add(Math.floor(r[0]/MIN)*MIN);
+ // The hourly slope lags at a change of direction. Use three consecutive
+ // five-minute medians only for sustained, monotone changes, and only
+ // where the longer window has no answer.
+ for(let i=2;i<points.length;i++){
+  const [a,b,c]=points.slice(i-2,i+1);
+  if(c[0]-a[0]>15*MIN||c[0]-a[0]<7*MIN)continue;
+  const d=b[1]-a[1],e=c[1]-b[1];
+  if(d*e<=0||Math.min(Math.abs(d),Math.abs(e))<0.5||Math.abs(d+e)<2)continue;
+  const lo=Math.floor(a[0]/MIN)*MIN,hi=Math.floor(c[0]/MIN)*MIN;
+  const mode=d>0?'1':'2';
+  if(lo<origin)continue;
+  let ok=true;
+  for(let k=lo;k<=hi;k+=MIN){
+   const n=(k-origin)/MIN;
+   if(!covered[n]||blocked.has(k)||bins[n]!=='0'&&bins[n]!==mode){ok=false;break;}
+  }
+  if(ok)for(let k=lo+MIN;k<=hi;k+=MIN)bins[(k-origin)/MIN]=mode;
+ }
+ const seq=[...unique].sort((a,b)=>a[0]-b[0]);
+ let armed=false,prev=null;
+ for(let i=0;i<seq.length;i++){
+  const [at,v]=seq[i],minute=Math.floor(at/MIN)*MIN;
+  if(minute<origin||at>now)continue;
+  const j=(minute-origin)/MIN;
+  if(v===null||!covered[j]||blocked.has(minute)){
+   prev=null;armed=false;continue;
+  }
+  const start=prev?Math.floor(prev[0]/MIN)*MIN:minute;
+  let continuous=prev&&at-prev[0]<=PO_SOC_GAP;
+  if(continuous)for(let k=start;k<=minute;k+=MIN)
+   if(!covered[(k-origin)/MIN]||blocked.has(k)){continuous=false;break;}
+  if(!continuous)armed=false;
+  if(continuous&&bins[j]==='1'&&v>=prev[1])armed=true;
+  if(bins[j]==='2'||v<98.5&&prev&&v<prev[1])armed=false;
+  if(continuous&&armed&&v>=98.5&&prev[1]>=98.5&&minute>start){
+   // Withhold the uncertain tail ahead of a measured decline.
+   let declining=false;
+   for(let k=i+1;k<seq.length&&seq[k][0]<=at+12*MIN;k++)
+    if(seq[k][1]===null||seq[k][1]<98.5){declining=true;break;}
+   if(!declining)for(let k=start;k<=minute;k+=MIN){
+    const n=(k-origin)/MIN;
+    if(bins[n]==='0'){bins[n]='1';holding?.add(k);}
+   }
+  }
+  prev=[at,v];
+ }
+ // Use independent five-minute medians to tolerate isolated BMS jitter.
+ // Require a prior confirmed grid interval, uninterrupted contact, and a
+ // stable high plateau on both sides. Do not backfill the live tail.
+ let lastSupply=-Infinity,left=0,right=0;
+ for(let i=0;i<bins.length;i++){
+  const t=origin+i*MIN;
+  if(!covered[i]||blocked.has(t)||bins[i]==='2'){lastSupply=-Infinity;continue;}
+  if(bins[i]==='1'){lastSupply=t;continue;}
+  if(t-lastSupply>45*MIN)continue;
+  while(left<points.length&&points[left][0]<t-15*MIN)left++;
+  while(right<points.length&&points[right][0]<=t+25*MIN)right++;
+  const window=points.slice(left,right);
+  if(window.length<4||window[0][0]>t-5*MIN||window.at(-1)[0]<t+18*MIN)continue;
+  if(window.some(([at,v],k)=>v<98.5||k&&at-window[k-1][0]>PO_SOC_GAP))continue;
+  if(!covered.slice(i,i+19).every(Boolean))continue;
+  bins[i]='1';holding?.add(t);lastSupply=t;
+ }
  for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
  return result;
 }
 
-export function classifyPowerOceanSamples(samples,now,trend=powerOceanSocTrend(samples,now)){
+export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set()){
+ trend??=powerOceanSocTrend(samples,now,HOME_CONFIRM_FROM,holding);
  const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
  const points=new Map();
  for(const r of rows){
@@ -641,6 +712,10 @@ export function classifyPowerOceanSamples(samples,now,trend=powerOceanSocTrend(s
    }
    if(stuck&&at>=HOME_CONFIRM_FROM){
     const mode=finite(solarW)&&solarW>10?'0':trend.get(Math.floor(at/MIN)*MIN)??'0';
+    if(mode==='1'&&holding.has(Math.floor(at/MIN)*MIN)){
+     result.push({at,state:'holding',mode,frozen:true,reason:'soc-recharged',watts:null});
+     continue;
+    }
     reason=mode==='0'?'soc-window-unknown':'soc-window';
     result.push({at,state:mode==='1'?'charging':mode==='2'?'discharging':flow.state,mode,frozen:true,reason,watts:null});
     continue;
@@ -673,9 +748,24 @@ export function recoverHomeDec11Bot(prior,now){
 export function recoverHomeDec23Bot(prior,now){
  const start=HOME_CONFIRM_FROM,edge=Date.parse('2026-12-23T11:50:00Z'),end=Date.parse('2026-12-23T12:25:00Z');
  if(now<edge+MIN||now-start>KEEP)return prior;
+ return confirmHomeInterval(confirmHomeInterval(prior,start,edge,'5',now),edge,end,'4',now);
+}
+// Fixed historical evidence only. Kyiv (UTC+2), end exclusive at capture.
+// Never treat the absence of later bot messages as a live reading.
+export function recoverHomeDec24Bot(prior,now){
+ const base=Date.parse('2026-12-23T22:00:00Z');
+ if(now<base+571*MIN||now-base>KEEP)return prior;
+ let result=prior;
+ for(const [a,b,mode] of [[-575,-50,'4'],[-50,57,'5'],[57,250,'4'],
+                           [250,365,'5'],[365,481,'4'],[481,571,'5']]){
+  result=confirmHomeInterval(result,base+a*MIN,base+b*MIN,mode,now);
+ }
+ return result;
+}
+function confirmHomeInterval(prior,start,end,mode,now){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};let changed=false;
  for(let t=start;t<end&&t+MIN<=now;t+=MIN){
-  const key=dateKey(t),idx=Math.floor((t%DAY)/MIN),old=days[key]??zero,mode=t<edge?'5':'4';
+  const key=dateKey(t),idx=Math.floor((t%DAY)/MIN),old=days[key]??zero;
   if(old[idx]==='3')continue;
   if(old[idx]!==mode){days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;}
   const mask=withdrawn[key];
@@ -729,7 +819,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const trend=powerOceanSocTrend(samples,now),readings=classifyPowerOceanSamples(samples,now,trend);
+ const holding=new Set(),trend=powerOceanSocTrend(samples,now,HOME_CONFIRM_FROM,holding),readings=classifyPowerOceanSamples(samples,now,trend,holding);
  const direct=new Set(),solar=new Set();
  for(const r of samples??[])if(finite(r[3])&&r[3]>10)
   for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
