@@ -118,6 +118,23 @@ function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
   }
   prev=[at,v];
  }
+ // Use independent five-minute medians to tolerate isolated BMS jitter.
+ // Require a prior confirmed grid interval, uninterrupted contact, and a
+ // stable high plateau on both sides. Do not backfill the live tail.
+ let lastSupply=-Infinity,left=0,right=0;
+ for(let i=0;i<bins.length;i++){
+  const t=origin+i*MIN;
+  if(!covered[i]||blocked.has(t)||bins[i]==='2'){lastSupply=-Infinity;continue;}
+  if(bins[i]==='1'){lastSupply=t;continue;}
+  if(t-lastSupply>45*MIN)continue;
+  while(left<points.length&&points[left][0]<t-15*MIN)left++;
+  while(right<points.length&&points[right][0]<=t+18*MIN)right++;
+  const window=points.slice(left,right);
+  if(window.length<4||window[0][0]>t-5*MIN||window.at(-1)[0]<t+10*MIN)continue;
+  if(window.some(([at,v],k)=>v<98.5||k&&at-window[k-1][0]>PO_SOC_GAP))continue;
+  if(!covered.slice(i,i+11).every(Boolean))continue;
+  bins[i]='1';holding?.add(t);lastSupply=t;
+ }
  for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
  return result;
 }
