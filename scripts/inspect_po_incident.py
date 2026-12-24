@@ -86,15 +86,17 @@ function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
   if(continuous)for(let k=start;k<=minute;k+=MIN)
    if(!covered[(k-origin)/MIN]||blocked.has(k)){continuous=false;break;}
   if(!continuous){armed=false;peak=v;}
-  if(continuous&&v-prev[1]>=0.5&&bins[j]==='1'){armed=true;peak=v;}
-  if(v<peak-0.4||bins[j]==='2')armed=false;
+  // A positive robust window already requires two independent increases.
+  // It can become confirmed after the last step up to the ceiling.
+  if(continuous&&bins[j]==='1'&&v>=prev[1]){armed=true;peak=v;}
+  if(v<peak-1.4||bins[j]==='2')armed=false;
   peak=Math.max(peak,v);
   if(continuous&&armed&&v>=98.5&&prev[1]>=98.5&&minute>start){
    // Withhold the uncertain tail near a measured decline. Require both
    // endpoints and never extend past the last observation.
    let declining=false;
    for(let k=i+1;k<seq.length&&seq[k][0]<=at+12*MIN;k++)
-    if(seq[k][1]===null||seq[k][1]<peak-0.4){declining=true;break;}
+    if(seq[k][1]===null||seq[k][1]<peak-1.4){declining=true;break;}
    if(!declining)for(let k=start;k<=minute;k+=MIN){
     const n=(k-origin)/MIN;
     if(bins[n]==='0'){bins[n]='1';holding?.add(k);}
