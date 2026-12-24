@@ -13,7 +13,100 @@ INTERNAL = """
 if(path==='/po-incident-internal'){
  const rows=(await Promise.all(['22','23','24'].map(d=>this.state.storage.get('po-raw-v1:2026-12-'+d)))).flat().filter(Boolean).sort((a,b)=>a[0]-b[0]);
  const base=Date.parse('2026-12-23T22:00Z'),m=60000;
- const trend=powerOceanSocTrend(rows,Date.now());
+function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
+ const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
+ const unique=new Map(),contactSet=new Set();
+ for(const r of samples??[]){
+  if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
+  if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
+  const t=finite(r[6])?r[6]:r[0],v=r[5];
+  if(!finite(v)||v<0||v>100||t>now||
+    Math.floor(t/MIN)!==Math.floor(r[0]/MIN)&&Math.abs(t-r[0])>30000)continue;
+  contactSet.add(r[0]);
+  if(!unique.has(t))unique.set(t,v);else if(unique.get(t)!==v)unique.set(t,null);
+ }
+ const buckets=new Map();
+ for(const [t,v] of unique)if(v!==null){
+  const k=Math.floor(t/(5*MIN)),p=buckets.get(k)??[];
+  p.push([t,v]);buckets.set(k,p);
+ }
+ const points=[...buckets.values()].map(a=>[median(a.map(r=>r[0])),median(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
+ const contacts=[...contactSet].sort((a,b)=>a-b),result=new Map();
+ if(!contacts.length)return result;
+ const origin=Math.max(Math.floor(contacts[0]/MIN)*MIN,Math.ceil(writeFrom/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN);
+ const bins=[],covered=[];let idx=0,start=0,end=0;
+ for(let t=origin;t<=Math.floor(now/MIN)*MIN;t+=MIN){
+  while(idx+1<contacts.length&&contacts[idx+1]<t+MIN)idx++;
+  const left=contacts[idx],right=contacts[idx+1];
+  const contact=left>=t&&left<t+MIN||left<t&&right>=t&&right-left<=GAP;
+  covered.push(contact);
+  const hi=Math.min(now,t+20*MIN),lo=hi-60*MIN;
+  while(start<points.length&&points[start][0]<lo)start++;
+  while(end<points.length&&points[end][0]<=hi)end++;
+  const p=points.slice(start,end);
+  let mode='0';
+  if(contact&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*MIN&&p.some(r=>Math.abs(r[0]-t)<=PO_SOC_GAP)){
+   const slopes=[];
+   for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*MIN)
+    slopes.push((p[j][1]-p[i][1])*60*MIN/(p[j][0]-p[i][0]));
+   if(slopes.length>=3){
+    const slope=median(slopes),sign=Math.sign(slope);
+    const changes=p.slice(1).filter((r,i)=>(r[1]-p[i][1])*sign>=0.5).length;
+    if(changes>=2&&Math.abs(slope)>=2&&slopes.filter(v=>v*sign>=1).length>=0.6*slopes.length)mode=sign>0?'1':'2';
+   }
+  }
+  bins.push(mode);
+ }
+ // The two supporting windows must overlap. Interpolate only between
+ // matching confirmed trends in a continuously contacted interval, never
+ // extrapolate or bridge a loss of contact. Live tail remains unconfirmed.
+ for(let i=0;i<bins.length;){
+  if(bins[i]!=='0'){i++;continue;}
+  let j=i;while(j<bins.length&&bins[j]==='0')j++;
+  if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
+  i=j;
+ }
+ // Home only. A completed recharge can be followed by hours of unchanged
+ // readings. Require a measured rise and independent high observations.
+ // Never propagate a state from contact alone or across conflicting data.
+ let armed=false,peak=0,prev=null;
+ const blocked=new Set();
+ for(const r of samples??[])if(Array.isArray(r)&&finite(r[0])&&finite(r[3])&&r[3]>10)
+  blocked.add(Math.floor(r[0]/MIN)*MIN);
+ const seq=[...unique].sort((a,b)=>a[0]-b[0]);
+ for(let i=0;i<seq.length;i++){
+  const [at,v]=seq[i],minute=Math.floor(at/MIN)*MIN;
+  if(minute<origin||at>now)continue;
+  const j=(minute-origin)/MIN;
+  if(v===null||!covered[j]||blocked.has(minute)){
+   prev=null;armed=false;continue;
+  }
+  const start=prev?Math.floor(prev[0]/MIN)*MIN:minute;
+  let continuous=prev&&at-prev[0]<=PO_SOC_GAP;
+  if(continuous)for(let k=start;k<=minute;k+=MIN)
+   if(!covered[(k-origin)/MIN]||blocked.has(k)){continuous=false;break;}
+  if(!continuous){armed=false;peak=v;}
+  if(continuous&&v-prev[1]>=0.5&&bins[j]==='1'){armed=true;peak=v;}
+  if(v<peak-0.4||bins[j]==='2')armed=false;
+  peak=Math.max(peak,v);
+  if(continuous&&armed&&v>=98.5&&prev[1]>=98.5&&minute>start){
+   // Withhold the uncertain tail near a measured decline. Require both
+   // endpoints and never extend past the last observation.
+   let declining=false;
+   for(let k=i+1;k<seq.length&&seq[k][0]<=at+12*MIN;k++)
+    if(seq[k][1]===null||seq[k][1]<peak-0.4){declining=true;break;}
+   if(!declining)for(let k=start;k<=minute;k+=MIN){
+    const n=(k-origin)/MIN;
+    if(bins[n]==='0'){bins[n]='1';holding?.add(k);}
+   }
+  }
+  prev=[at,v];
+ }
+ for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
+ return result;
+}
+
+ const trend=candidateTrend(rows,Date.now());
  const pts=[...new Map(rows.filter(r=>Number.isFinite(r[5])).map(r=>[r[6]??r[0],r[5]]))].sort((a,b)=>a[0]-b[0]);
  const edges=[-610,-50,57,250,365,481,571],out=[];
  for(let i=1;i<edges.length;i++){
