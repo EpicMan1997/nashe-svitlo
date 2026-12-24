@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inspect:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Check delayed recharge confirmation for Home'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify short Home transitions and sustained plateau'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

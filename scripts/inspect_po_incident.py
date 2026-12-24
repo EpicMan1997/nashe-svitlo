@@ -66,14 +66,32 @@ function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
   if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
   i=j;
  }
- // Home only. A completed recharge can be followed by hours of unchanged
- // readings. Require a measured rise and independent high observations.
- // Never propagate a state from contact alone or across conflicting data.
- let armed=false,peak=0,prev=null;
+ // Home only. Resolve the plateau after a confirmed recharge. Robust
+ // confirmation can arrive several minutes after the final upward step.
+ // A high reading alone or an uninterrupted stream of power is insufficient.
  const blocked=new Set();
  for(const r of samples??[])if(Array.isArray(r)&&finite(r[0])&&finite(r[3])&&r[3]>10)
   blocked.add(Math.floor(r[0]/MIN)*MIN);
+ // The hourly slope lags at a change of direction. Use three consecutive
+ // five-minute medians only for sustained, monotone changes, and only
+ // where the longer window has no answer.
+ for(let i=2;i<points.length;i++){
+  const [a,b,c]=points.slice(i-2,i+1);
+  if(c[0]-a[0]>15*MIN||c[0]-a[0]<7*MIN)continue;
+  const d=b[1]-a[1],e=c[1]-b[1];
+  if(d*e<=0||Math.min(Math.abs(d),Math.abs(e))<0.5||Math.abs(d+e)<2)continue;
+  const lo=Math.floor(a[0]/MIN)*MIN,hi=Math.floor(c[0]/MIN)*MIN;
+  const mode=d>0?'1':'2';
+  if(lo<origin)continue;
+  let ok=true;
+  for(let k=lo;k<=hi;k+=MIN){
+   const n=(k-origin)/MIN;
+   if(!covered[n]||blocked.has(k)||bins[n]!=='0'&&bins[n]!==mode){ok=false;break;}
+  }
+  if(ok)for(let k=lo+MIN;k<=hi;k+=MIN)bins[(k-origin)/MIN]=mode;
+ }
  const seq=[...unique].sort((a,b)=>a[0]-b[0]);
+ let armed=false,prev=null;
  for(let i=0;i<seq.length;i++){
   const [at,v]=seq[i],minute=Math.floor(at/MIN)*MIN;
   if(minute<origin||at>now)continue;
@@ -85,18 +103,14 @@ function candidateTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
   let continuous=prev&&at-prev[0]<=PO_SOC_GAP;
   if(continuous)for(let k=start;k<=minute;k+=MIN)
    if(!covered[(k-origin)/MIN]||blocked.has(k)){continuous=false;break;}
-  if(!continuous){armed=false;peak=v;}
-  // A positive robust window already requires two independent increases.
-  // It can become confirmed after the last step up to the ceiling.
-  if(continuous&&bins[j]==='1'&&v>=prev[1]){armed=true;peak=v;}
-  if(v<peak-1.4||bins[j]==='2')armed=false;
-  peak=Math.max(peak,v);
+  if(!continuous)armed=false;
+  if(continuous&&bins[j]==='1'&&v>=prev[1])armed=true;
+  if(bins[j]==='2'||v<98.5&&prev&&v<prev[1])armed=false;
   if(continuous&&armed&&v>=98.5&&prev[1]>=98.5&&minute>start){
-   // Withhold the uncertain tail near a measured decline. Require both
-   // endpoints and never extend past the last observation.
+   // Withhold the uncertain tail ahead of a measured decline.
    let declining=false;
    for(let k=i+1;k<seq.length&&seq[k][0]<=at+12*MIN;k++)
-    if(seq[k][1]===null||seq[k][1]<peak-1.4){declining=true;break;}
+    if(seq[k][1]===null||seq[k][1]<98.5){declining=true;break;}
    if(!declining)for(let k=start;k<=minute;k+=MIN){
     const n=(k-origin)/MIN;
     if(bins[n]==='0'){bins[n]='1';holding?.add(k);}
