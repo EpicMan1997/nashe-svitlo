@@ -545,6 +545,34 @@
         ],
         "status": "normal",
         "total_minutes": 660
+      },
+      "2026-12-25": {
+        "longest_interval": [
+          "10:30",
+          "16:00"
+        ],
+        "longest_minutes": 330,
+        "outages": [
+          [
+            "00:30",
+            "04:30"
+          ],
+          [
+            "10:30",
+            "16:00"
+          ],
+          [
+            "21:30",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Карта світла",
+          "Київщина.info"
+        ],
+        "status": "normal",
+        "total_minutes": 720
       }
     },
     "home": {
@@ -1099,6 +1127,32 @@
         ],
         "status": "preliminary",
         "total_minutes": 1230
+      },
+      "2026-12-25": {
+        "longest_interval": [
+          "14:00",
+          "23:30"
+        ],
+        "longest_minutes": 570,
+        "outages": [
+          [
+            "00:00",
+            "02:30"
+          ],
+          [
+            "04:00",
+            "12:00"
+          ],
+          [
+            "14:00",
+            "23:30"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1200
       }
     },
     "naumenky": {
@@ -1658,6 +1712,32 @@
         ],
         "status": "preliminary",
         "total_minutes": 1110
+      },
+      "2026-12-25": {
+        "longest_interval": [
+          "08:30",
+          "18:00"
+        ],
+        "longest_minutes": 570,
+        "outages": [
+          [
+            "00:00",
+            "07:00"
+          ],
+          [
+            "08:30",
+            "18:00"
+          ],
+          [
+            "20:00",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1230
       }
     },
     "solovky": {
@@ -2213,6 +2293,32 @@
         ],
         "status": "preliminary",
         "total_minutes": 1230
+      },
+      "2026-12-25": {
+        "longest_interval": [
+          "14:00",
+          "23:30"
+        ],
+        "longest_minutes": 570,
+        "outages": [
+          [
+            "00:00",
+            "02:30"
+          ],
+          [
+            "04:00",
+            "12:00"
+          ],
+          [
+            "14:00",
+            "23:30"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1200
       }
     }
   },
@@ -2666,6 +2772,10 @@
             "observed": true
           },
           "2026-12-25": {
+            "events": [],
+            "observed": true
+          },
+          "2026-12-26": {
             "events": [],
             "observed": true
           }
@@ -5004,6 +5114,28 @@
               ]
             ],
             "total_minutes": 660
+          },
+          "2026-12-25": {
+            "longest_interval": [
+              "10:30",
+              "16:00"
+            ],
+            "longest_minutes": 330,
+            "outages": [
+              [
+                "00:30",
+                "04:30"
+              ],
+              [
+                "10:30",
+                "16:00"
+              ],
+              [
+                "21:30",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 720
           }
         },
         "home": {
