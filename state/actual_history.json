@@ -1948,14 +1948,14 @@
       "2026-12-25": {
         "day_minutes": 1440,
         "generator": 0,
-        "off": 636,
+        "off": 637,
         "off_starts": 3,
         "on": 773,
         "on_starts": 1,
         "plan": {
-          "covered": 1409,
-          "covered_off": 698,
-          "matched": 1347,
+          "covered": 1410,
+          "covered_off": 699,
+          "matched": 1348,
           "total": 720
         },
         "recovered": 0,
@@ -1997,11 +1997,11 @@
           ],
           [
             1292,
-            1439,
+            1440,
             "2"
           ]
         ],
-        "unknown": 31
+        "unknown": 30
       }
     },
     "home": {
@@ -5829,7 +5829,7 @@
         "generator": 0,
         "off": 665,
         "off_starts": 0,
-        "on": 667,
+        "on": 668,
         "on_starts": 0,
         "plan": null,
         "recovered": 0,
@@ -5856,11 +5856,11 @@
           ],
           [
             1274,
-            1439,
+            1440,
             "1"
           ]
         ],
-        "unknown": 108
+        "unknown": 107
       }
     },
     "solovky": {
