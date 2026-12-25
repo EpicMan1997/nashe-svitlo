@@ -377,9 +377,9 @@
       },
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
-          "data_seen_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
+          "data_seen_at": "2026-12-25T16:41+02:00",
           "outages": [
             [
               "00:30",
@@ -425,9 +425,9 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
-          "data_seen_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
+          "data_seen_at": "2026-12-25T16:41+02:00",
           "outages": [
             [
               "00:30",
@@ -474,9 +474,9 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
-          "data_seen_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
+          "data_seen_at": "2026-12-25T16:41+02:00",
           "outages": [
             [
               "00:30",
@@ -539,8 +539,8 @@
       "source_observations": {},
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -548,8 +548,8 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -558,8 +558,8 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-25T15:51+02:00",
-          "checked_at": "2026-12-25T15:51+02:00",
+          "attempted_at": "2026-12-25T16:41+02:00",
+          "checked_at": "2026-12-25T16:41+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -939,8 +939,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -974,8 +974,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1010,8 +1010,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "data_seen_at": "2026-12-25T12:01+02:00",
               "fetch_failed": false,
               "outages": [
@@ -1075,8 +1075,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1084,8 +1084,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1094,8 +1094,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1111,11 +1111,11 @@
       },
       "emergency": {
         "level": "active",
-        "published_at": "2026-12-25T11:42+02:00",
+        "published_at": "2026-12-25T16:36+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається вкрай складною Через масштабні пошкодження в столиці продовжують діяти екстрені відключення. Робимо все можливе, щоб почергово давати світло в кожну оселю. Ситуацію ускладнюють локальні аварії через перевантаження мереж після повернення світла. ‼️ Розуміємо, нас",
-        "url": "https://t.me/dtek_ua/4996"
+        "text": "Київ: що робити, якщо у вашому будинку довго немає світла На Різдво особливо хочеться, щоб удома були світло й тепло. Але після атаки ситуація в енергосистемі залишається дуже складною. Коли світло з’являється, хочеться встигнути все, що відклали. Але якщо в багатьох оселях одночасно вмикають духовк",
+        "url": "https://t.me/dtek_ua/4997"
       },
       "group": "4.1",
       "logs": [
@@ -1861,8 +1861,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1896,8 +1896,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1932,8 +1932,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "data_seen_at": "2026-12-25T12:01+02:00",
               "fetch_failed": false,
               "outages": [
@@ -1996,8 +1996,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2005,8 +2005,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2015,8 +2015,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2032,11 +2032,11 @@
       },
       "emergency": {
         "level": "active",
-        "published_at": "2026-12-25T11:42+02:00",
+        "published_at": "2026-12-25T16:36+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається вкрай складною Через масштабні пошкодження в столиці продовжують діяти екстрені відключення. Робимо все можливе, щоб почергово давати світло в кожну оселю. Ситуацію ускладнюють локальні аварії через перевантаження мереж після повернення світла. ‼️ Розуміємо, нас",
-        "url": "https://t.me/dtek_ua/4996"
+        "text": "Київ: що робити, якщо у вашому будинку довго немає світла На Різдво особливо хочеться, щоб удома були світло й тепло. Але після атаки ситуація в енергосистемі залишається дуже складною. Коли світло з’являється, хочеться встигнути все, що відклали. Але якщо в багатьох оселях одночасно вмикають духовк",
+        "url": "https://t.me/dtek_ua/4997"
       },
       "group": "10.1",
       "logs": [
@@ -2671,8 +2671,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2706,8 +2706,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2742,8 +2742,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "data_seen_at": "2026-12-25T12:01+02:00",
               "fetch_failed": false,
               "outages": [
@@ -2806,8 +2806,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2815,8 +2815,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2825,8 +2825,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-25T15:51+02:00",
-              "checked_at": "2026-12-25T15:51+02:00",
+              "attempted_at": "2026-12-25T16:41+02:00",
+              "checked_at": "2026-12-25T16:41+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2842,11 +2842,11 @@
       },
       "emergency": {
         "level": "active",
-        "published_at": "2026-12-25T11:42+02:00",
+        "published_at": "2026-12-25T16:36+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається вкрай складною Через масштабні пошкодження в столиці продовжують діяти екстрені відключення. Робимо все можливе, щоб почергово давати світло в кожну оселю. Ситуацію ускладнюють локальні аварії через перевантаження мереж після повернення світла. ‼️ Розуміємо, нас",
-        "url": "https://t.me/dtek_ua/4996"
+        "text": "Київ: що робити, якщо у вашому будинку довго немає світла На Різдво особливо хочеться, щоб удома були світло й тепло. Але після атаки ситуація в енергосистемі залишається дуже складною. Коли світло з’являється, хочеться встигнути все, що відклали. Але якщо в багатьох оселях одночасно вмикають духовк",
+        "url": "https://t.me/dtek_ua/4997"
       },
       "group": "4.1",
       "logs": [
