@@ -5829,14 +5829,14 @@
         "generator": 0,
         "off": 665,
         "off_starts": 0,
-        "on": 668,
+        "on": 644,
         "on_starts": 0,
         "plan": null,
         "recovered": 0,
         "segments": [
           [
             0,
-            144,
+            120,
             "1"
           ],
           [
@@ -5860,7 +5860,7 @@
             "1"
           ]
         ],
-        "unknown": 107
+        "unknown": 131
       }
     },
     "solovky": {
