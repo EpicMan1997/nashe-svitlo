@@ -1574,3 +1574,16 @@ test('Home compares the displayed plan while preserving emergency warnings',asyn
   assert.match(r.node('display').innerHTML,/Екстрений графік/);
  }
 });
+
+test('Home estimates only connected transitions and keeps the original observation mask',()=>{
+ const code=source.slice(source.indexOf('function observedHomeRuns('),source.indexOf('function homeFactRuns('));
+ const paint=vm.runInNewContext(code+';observedHomeRuns');
+ const wall='110000220000'.split('');
+ const run=(coverage,fresh)=>paint(wall,10,coverage,fresh).map(r=>r.mode.repeat(r.b-r.a)).join('');
+ assert.equal(run('111111111111'),'111122222200');
+ assert.equal(run('110000110000'),'110000220000');
+ assert.equal(run('111111110000',{minute:9,mode:'1'}),'111122220100');
+ assert.equal(run('111111110000',{contact:8}),'111122222200');
+ assert.equal(run('111111110000',{minute:2,mode:'1'}),'111122220000');
+ assert.equal(wall.join(''),'110000220000');
+});

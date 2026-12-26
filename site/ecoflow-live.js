@@ -119,7 +119,7 @@
       supplyMode: ['0','1','2'].includes(raw.supplyMode)?raw.supplyMode:null,
       poEvidenceVersion: raw.poEvidenceVersion===1?1:null,
       poPowerStuck: raw.poPowerStuck===true,
-      poEvidenceReason: ['power','soc-trend','soc-full','power-stuck'].includes(raw.poEvidenceReason)?raw.poEvidenceReason:null,
+      poEvidenceReason: ['power','soc-trend','soc-full','power-stuck','soc-window','soc-window-unknown','soc-recharged','soc-unconfirmed'].includes(raw.poEvidenceReason)?raw.poEvidenceReason:null,
       estimated: raw.estimated === true,
       retained: raw.source==='private-mqtt'&&raw.retained===true,
       moduleSocPercent: null

@@ -1848,3 +1848,28 @@ test('Home plateau cannot restart after a loss of contact or a new low battery r
  const low=rows.map((r,i)=>i>=100?[...r.slice(0,5),93]:r);
  assert.notEqual(powerOceanSocTrend(low,now).get(t+140*m),'1');
 });
+
+test('Home snapshot uses the same measured load as replay during backup at full charge',async()=>{
+ const t=Date.now()-30000,key='home:po',updatedAt=new Date(t).toISOString();
+ const raw={updatedAt,socPercent:100,gridW:1,solarW:0,batteryW:-169,homeW:170};
+ const privateFrame={devices:{[key]:raw}};
+ const map=new Map(),gate=new TelemetryGate({storage:{get:async k=>map.get(k),put:async(k,v)=>map.set(k,v)}},{});
+ const state={frame:mergeSources(privateFrame,null,t),privateFrame,nextAt:Date.now()+120000,transportVersion:2};
+ map.set('state',state);
+ const snapshot=async()=>(await (await gate.fetch(new Request('https://internal/snapshot'))).json()).devices[key];
+ assert.equal(inferSupply(key,raw),'2');
+ assert.equal((await snapshot()).supplyMode,'2');
+ for(const patch of [{updatedAt:new Date(t-1).toISOString()},{homeW:171},{retained:true},{estimated:true},{socOnly:true},{source:'official-api'}]){
+  privateFrame.devices[key]={...raw,...patch};
+  assert.equal((await snapshot()).supplyMode,'0');
+ }
+});
+test('frozen Home full SOC cannot show ongoing charge or restore a stale direction',()=>{
+ const t=Date.parse('2026-12-26T12:00Z');
+ const rows=[0,2,4,6,8].map(m=>[t+m*60000,200,100,0,100,100]);
+ for(const [mode,state] of [['1','holding'],['0','holding'],['2','discharging']]){
+  const trend=new Map(rows.map(([at])=>[at,mode]));
+  const result=classifyPowerOceanSamples(rows,t+600000,trend);
+  assert.ok(result.length===5&&result.every((x,i)=>x.frozen&&x.state===(mode==='0'&&i<2?'unknown':state)));
+ }
+});

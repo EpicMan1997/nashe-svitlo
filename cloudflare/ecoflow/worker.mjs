@@ -291,7 +291,14 @@ export class TelemetryGate {
         actual.generatorSince==null&&raw&&raw.estimated!==true&&raw.retained!==true&&
         raw.socOnly!==true&&raw.source!=='official-api'&&raw.inputW===0&&raw.outputW===0&&
         Date.parse(raw.updatedAt)===Date.parse(reading.updatedAt);
-      const evidence=aligned?{...reading,dp3IdleAcAt:raw.dp3IdleAcAt}:reading;
+      // safeReading publishes Home consumption as outputW. Restore only the
+      // matched private house measurement for the same decision as replay.
+      const home=key===TRACKED.home&&reading.source==='private-mqtt'&&raw&&
+        raw.source!=='official-api'&&!raw.estimated&&!raw.retained&&!raw.socOnly&&
+        Date.parse(raw.updatedAt)===Date.parse(reading.updatedAt)&&
+        Number.isFinite(raw.homeW)&&reading.outputW===raw.homeW;
+      const evidence=home?{...reading,homeW:raw.homeW}:
+        aligned?{...reading,dp3IdleAcAt:raw.dp3IdleAcAt}:reading;
       devices[key]={...reading,supplyMode:inferSupply(key,evidence,null,undefined,Date.now())??'0'};
     }
     return json({...s.frame,devices,actual});

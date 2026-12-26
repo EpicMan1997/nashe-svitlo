@@ -1179,3 +1179,15 @@ test('router cannot turn a missing field into zero or inherit a holding label',(
   assert.doesNotMatch(m.get('eco-devices').innerHTML,/Підтримує заряд|Низьке навантаження|Автономність/);
  }
 });
+
+test('Home frozen full charge never shows charging while graph follows measured discharge',()=>{
+ const key='home:po',r={socPercent:100,inputW:300,outputW:100,operation:'charging',supplyMode:'1',poEvidenceVersion:1,poPowerStuck:true,updatedMs:Date.now(),source:'private-mqtt'};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),reading:k=>k===key?r:null,statusFor:()=> 'live',subscribe(){},start(){}});
+ m.events['svitlo:location-change']({detail:{id:'home'}});
+ assert.equal(m.window.NasheSvitloHomeGraphFlow().state,'holding');
+ assert.doesNotMatch(m.get('eco-devices').innerHTML,/flow-charging/);
+ r.supplyMode='0';
+ assert.equal(m.window.NasheSvitloHomeGraphFlow(),null);
+ Object.assign(r,{poPowerStuck:false,supplyMode:'2',gridW:1,solarW:0,outputW:170,batteryW:-169,operation:'discharging'});
+ assert.equal(m.window.NasheSvitloHomeGraphFlow().state,'discharging');
+});

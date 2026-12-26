@@ -184,6 +184,7 @@
       "Останній відомий графік": "Last known schedule",
       "Нові джерела його не підтвердили": "New sources have not confirmed it",
       "Показано заплановані раніше години": "Previously scheduled hours are shown",
+      "≈ позначає оцінку за сусідніми вимірами. Вона не впливає на збіг.": "≈ marks an estimate from nearby readings. It does not affect the match.",
       "План": "Plan",
       "Факт": "Actual",
       "Фактичні спостереження": "Observations",

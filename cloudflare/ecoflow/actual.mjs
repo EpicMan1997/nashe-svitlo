@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=47;
+export const SUPPLY_INFERENCE_VERSION=48;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -716,7 +716,12 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
      continue;
     }
     reason=mode==='0'?'soc-window-unknown':'soc-window';
-    result.push({at,state:mode==='1'?'charging':mode==='2'?'discharging':flow.state,mode,frozen:true,reason,watts:null});
+    // A historical slope does not prove active charging at full SOC.
+    // An inconclusive window must not resurrect an earlier direction.
+    const full=points.get(at)===100||power[i][5]===100&&finite(power[i][6])&&
+      Math.abs(power[i][6]-at)<=30000&&points.get(power[i][6])===100;
+    const state=mode==='1'?(full?'holding':'charging'):mode==='2'?'discharging':flow.state==='holding'?'holding':'unknown';
+    result.push({at,state,mode,frozen:true,reason:full&&mode==='1'?'soc-recharged':reason,watts:null});
     continue;
    }
    const mode=reason==='soc-unconfirmed'?'0':stuck?(flow.state==='discharging'?'2':flow.state==='charging'?'1':'0')

@@ -116,7 +116,11 @@ function powerOceanFlow(r){
  const valid=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000;
  const mode=w=>w>2?'charging':w< -2?'discharging':'holding';
  if(!r||r.estimated===true)return {state:'unknown',watts:null,inferred:false};
- if(r.poEvidenceVersion===1&&r.poPowerStuck)return {state:['charging','discharging','holding'].includes(r.operation)?r.operation:'unknown',watts:null,inferred:true,powerStuck:true};
+ if(r.poEvidenceVersion===1&&r.poPowerStuck){
+  const uncertain=r.operation!=='holding'&&(r.supplyMode==='0'||['soc-window-unknown','soc-unconfirmed'].includes(r.poEvidenceReason));
+  const state=uncertain?'unknown':r.operation==='charging'&&r.socPercent===100?'holding':r.operation;
+  return {state:['charging','discharging','holding'].includes(state)?state:'unknown',watts:null,inferred:true,powerStuck:true};
+ }
  const grid=valid(r.gridW)?r.gridW:valid(r.inputW)&&r.inputW>=0?r.inputW:null;
  const home=valid(r.homeW)&&r.homeW>=0?r.homeW:valid(r.outputW)&&r.outputW>=0?r.outputW:null;
  const solar=valid(r.solarW)&&r.solarW>=0?r.solarW:null;
