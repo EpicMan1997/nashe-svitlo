@@ -118,9 +118,13 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .schedule-awaiting{display:grid;gap:6px;margin:17px 0 0;padding:13px 15px;border-radius:11px;background:#1e3049;border:1px solid #405b7a;color:#dce7f6;font-size:13px;line-height:1.45}
 .schedule-awaiting strong{font-size:14px;color:#f4f7fc}
 .schedule-awaiting span{color:#b9cce3}
-.schedule-unconfirmed-zero{border-color:#775e31;background:#292d35}
-.schedule-unconfirmed-zero strong{color:#fde68a}
-.schedule-unconfirmed-zero span{color:#d5dce7}
+/* A pair of decorative glints on days without scheduled outages. */
+#display .metric-secondary strong[data-full-day]{position:relative;align-self:flex-start;padding-right:1.06em;color:#86efac;text-shadow:0 0 14px #4ade803b}
+.metric-secondary strong[data-full-day]::before,.metric-secondary strong[data-full-day]::after{
+ content:"";position:absolute;pointer-events:none;background:#fcd34d;
+ clip-path:polygon(50% 0,63% 36%,100% 50%,63% 64%,50% 100%,37% 64%,0 50%,37% 36%)}
+.metric-secondary strong[data-full-day]::before{width:.66em;height:.76em;right:.26em;top:.28em}
+.metric-secondary strong[data-full-day]::after{width:.36em;height:.42em;right:0;top:.04em;background:#fef3c7}
 .bar.unknown{background:#475569}
 .bar.unknown:after{content:none}
 .changes{padding:0}

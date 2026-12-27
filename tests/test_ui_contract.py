@@ -111,16 +111,17 @@ class VisualStatusContract(unittest.TestCase):
         self.assertNotIn("Графік за цей день не збережений", HTML)
         self.assertNotIn("Зміни графіка: '+count", HTML)
 
-    def test_unconfirmed_zero_outage_does_not_promise_24_hours_of_power(self):
+    def test_preliminary_zero_uses_standard_plan_metrics_without_comparison(self):
         self.assertIn("preliminaryZero=status==='preliminary'&&out.length===0", HTML)
         self.assertIn("known=status!=='unknown'&&!preliminaryZero", HTML)
-        self.assertIn("if(preliminaryZero){", HTML)
+        self.assertIn("const compareToday=known&&", HTML)
         self.assertIn("if(status==='preliminary'&&!preliminaryZero)", HTML)
         self.assertIn("status==='preliminary'&&!buildingPlan?'preliminary'", HTML)
         self.assertIn("За графіком будинку", HTML)
-        self.assertIn("Попередньо: без планових відключень", HTML)
+        self.assertIn("if(known||emptyPlan)", HTML)
         self.assertNotIn("не гарантія фактичної наявності світла", HTML)
-        self.assertIn(".schedule-unconfirmed-zero", HTML)
+        self.assertNotIn("schedule-unconfirmed-zero", HTML)
+        self.assertIn("strong[data-full-day]", HTML)
 
     def test_tomorrow_indicator_is_location_scoped(self):
         self.assertIn("const available=Boolean(f),unseen=available&&remembered('dubechnya-tomorrow-seen-'+locationId+'-'+f.iso)!==f.hash", HTML)

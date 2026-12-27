@@ -218,7 +218,7 @@ test('unchanged 15-second schedule polling does not repaint the timeline', async
   assert.equal(writes,before,'the hidden PWA should not spend work on redraws');
 });
 
-test('unverified zero-outage report never claims 24 hours of power',async()=>{
+test('preliminary empty plan shows 0/24 hours without a live forecast',async()=>{
  const r=runDashboard(payload=>{
   const day=payload.today_date;
   payload.locations.dacha.days[day]={
@@ -229,11 +229,13 @@ test('unverified zero-outage report never claims 24 hours of power',async()=>{
  });
  await new Promise(setImmediate);
  const markup=r.node('display').innerHTML;
- assert.match(markup,/Попередньо: без планових відключень/);
+ assert.match(markup,/Попередній графік/);
+ assert.doesNotMatch(markup,/schedule-unconfirmed-zero|id="planMatch"/);
+ assert.match(markup,/class="metric-primary"><strong>0 год/);
+ assert.match(markup,/class="metric-secondary"><strong data-full-day>24 год/);
  assert.doesNotMatch(markup,/не гарантія фактичної наявності світла/);
  assert.match(markup,/<div class="bar plan-empty"><\/div>/);
- assert.doesNotMatch(markup,/class="metric-summary"/);
- assert.doesNotMatch(markup,/24 год/);
+ assert.match(markup,/class="metric-summary"/);
  assert.doesNotMatch(markup,/class="bar preliminary"/);
  assert.match(r.node('scheduleDetailsHost').innerHTML,/Очікуємо незалежне підтвердження/);
  assert.equal(r.node('powerNowLabel').textContent,'Не підтверджено');
@@ -265,7 +267,7 @@ test('two-source confirmed zero outages still show full day without scheduled in
  await new Promise(setImmediate);
  const markup=r.node('display').innerHTML;
  assert.match(markup,/class="metric-summary"/);
- assert.match(markup,/24 год/);
+ assert.match(markup,/data-full-day>24 год/);
  assert.match(markup,/class="bar "/);
  assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
  assert.doesNotMatch(markup,/<div class="bar unknown /);
@@ -284,11 +286,12 @@ test('preliminary nonzero outages remain visible as tentative hours',async()=>{
  const markup=r.node('display').innerHTML;
  assert.match(markup,/class="metric-summary"/);
  assert.match(markup,/class="bar preliminary"/);
+ assert.doesNotMatch(markup,/data-full-day/);
  assert.match(markup,/class="off"/);
  assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
 });
 
-test('edge 07 cancellation after an outage never claims 24 hours of guaranteed power',async()=>{
+test('edge 07 cancellation switches to the preliminary 0/24 plan',async()=>{
   const r=runDashboard();
   await new Promise(setImmediate);
   assert.match(r.node('display').innerHTML,/class="off"/);
@@ -301,10 +304,12 @@ test('edge 07 cancellation after an outage never claims 24 hours of guaranteed p
   const poll=r.timers.find(x=>x.ms===15000);
   await poll.fn();
   const markup=r.node('display').innerHTML;
-  assert.match(markup,/Попередньо: без планових відключень/);
+  assert.match(markup,/Попередній графік/);
+  assert.doesNotMatch(markup,/schedule-unconfirmed-zero|id="planMatch"/);
+  assert.match(markup,/class="metric-primary"><strong>0 год/);
+  assert.match(markup,/class="metric-secondary"><strong data-full-day>24 год/);
   assert.match(markup,/<div class="bar plan-empty"><\/div>/);
-  assert.doesNotMatch(markup,/class="metric-summary"/);
-  assert.doesNotMatch(markup,/24 год/);
+  assert.match(markup,/class="metric-summary"/);
   assert.doesNotMatch(markup,/class="off"/);
 });
 
