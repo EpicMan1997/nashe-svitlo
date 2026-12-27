@@ -114,7 +114,7 @@ class VisualStatusContract(unittest.TestCase):
     def test_preliminary_zero_uses_standard_plan_metrics_without_comparison(self):
         self.assertIn("preliminaryZero=status==='preliminary'&&out.length===0", HTML)
         self.assertIn("known=status!=='unknown'&&!preliminaryZero", HTML)
-        self.assertIn("const compareToday=known&&", HTML)
+        self.assertIn("const compareToday=(known||emptyPlan)&&", HTML)
         self.assertIn("if(status==='preliminary'&&!preliminaryZero)", HTML)
         self.assertIn("status==='preliminary'&&!buildingPlan?'preliminary'", HTML)
         self.assertIn("За графіком будинку", HTML)

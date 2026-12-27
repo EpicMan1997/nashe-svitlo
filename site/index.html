@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=230" defer></script><script src="./ecoflow.js?v=230" defer></script>
+<script src="./ecoflow-live.js?v=231" defer></script><script src="./ecoflow.js?v=231" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -119,12 +119,12 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .schedule-awaiting strong{font-size:14px;color:#f4f7fc}
 .schedule-awaiting span{color:#b9cce3}
 /* A pair of decorative glints on days without scheduled outages. */
-#display .metric-secondary strong[data-full-day]{position:relative;align-self:flex-start;padding-right:1.06em;color:#86efac;text-shadow:0 0 14px #4ade803b}
-.metric-secondary strong[data-full-day]::before,.metric-secondary strong[data-full-day]::after{
+#display .metric-secondary strong[data-full-day]:not(.has-outage){position:relative;align-self:flex-start;padding-right:1.06em;color:#86efac;text-shadow:0 0 14px #4ade803b}
+.metric-secondary strong[data-full-day]:not(.has-outage)::before,.metric-secondary strong[data-full-day]:not(.has-outage)::after{
  content:"";position:absolute;pointer-events:none;background:#fcd34d;
  clip-path:polygon(50% 0,63% 36%,100% 50%,63% 64%,50% 100%,37% 64%,0 50%,37% 36%)}
-.metric-secondary strong[data-full-day]::before{width:.66em;height:.76em;right:.26em;top:.28em}
-.metric-secondary strong[data-full-day]::after{width:.36em;height:.42em;right:0;top:.04em;background:#fef3c7}
+.metric-secondary strong[data-full-day]:not(.has-outage)::before{width:.66em;height:.76em;right:.26em;top:.28em}
+.metric-secondary strong[data-full-day]:not(.has-outage)::after{width:.36em;height:.42em;right:0;top:.04em;background:#fef3c7}
 .bar.unknown{background:#475569}
 .bar.unknown:after{content:none}
 .changes{padding:0}
@@ -612,6 +612,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #planMatch[data-tone="good"]{color:#4ade80}
 #planMatch[data-tone="bad"],#factNote[data-tone="bad"]{color:#fb7185}
 @media(min-width:681px){
+ .metric-comparison[hidden]{display:none}
  .metric-comparison{display:flex;flex-direction:column;gap:2px;justify-content:center;min-height:42px}
  #planMatch,#factNote{display:flex;flex-direction:row;align-items:baseline;gap:7px;white-space:nowrap;font-size:17px;line-height:1.18}
  #planMatch::after,#factNote::after{margin:0}
@@ -639,7 +640,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #languageToggle{grid-column:3;grid-row:1;justify-self:end;flex:none;min-width:44px;min-height:40px;border:1px solid #40546f;border-radius:12px;background:#19283d;color:#c4ddff;font:700 14px system-ui;cursor:pointer}
 #languageToggle:hover,#languageToggle:focus-visible{background:#29466a;color:white}
 html[lang=en] .fact-prefix:empty{display:none}
-</style><link rel="stylesheet" href="./ecoflow.css?v=230">
+</style><link rel="stylesheet" href="./ecoflow.css?v=231">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-controls="locationMenu" aria-expanded="false"><span id="locationLabel">Дача</span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловко <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменко <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>

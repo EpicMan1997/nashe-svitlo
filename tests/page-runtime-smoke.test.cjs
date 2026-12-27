@@ -230,7 +230,9 @@ test('preliminary empty plan shows 0/24 hours without a live forecast',async()=>
  await new Promise(setImmediate);
  const markup=r.node('display').innerHTML;
  assert.match(markup,/Попередній графік/);
- assert.doesNotMatch(markup,/schedule-unconfirmed-zero|id="planMatch"/);
+ assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
+ assert.match(markup,/id="preliminaryComparison" hidden/);
+ assert.equal(r.node('preliminaryComparison').hidden,true);
  assert.match(markup,/class="metric-primary"><strong>0 год/);
  assert.match(markup,/class="metric-secondary"><strong data-full-day>24 год/);
  assert.doesNotMatch(markup,/не гарантія фактичної наявності світла/);
@@ -305,7 +307,9 @@ test('edge 07 cancellation switches to the preliminary 0/24 plan',async()=>{
   await poll.fn();
   const markup=r.node('display').innerHTML;
   assert.match(markup,/Попередній графік/);
-  assert.doesNotMatch(markup,/schedule-unconfirmed-zero|id="planMatch"/);
+  assert.doesNotMatch(markup,/schedule-unconfirmed-zero/);
+ assert.match(markup,/id="preliminaryComparison" hidden/);
+ assert.equal(r.node('preliminaryComparison').hidden,true);
   assert.match(markup,/class="metric-primary"><strong>0 год/);
   assert.match(markup,/class="metric-secondary"><strong data-full-day>24 год/);
   assert.match(markup,/<div class="bar plan-empty"><\/div>/);
@@ -1605,4 +1609,29 @@ test('Home estimates only connected transitions and keeps the original observati
  assert.equal(run('111111110000',{contact:8}),'111122222200');
  assert.equal(run('111111110000',{minute:2,mode:'1'}),'111122220000');
  assert.equal(wall.join(''),'110000220000');
+});
+
+test('Dacha shows a deficit against an explicit preliminary 24 h plan only after a mismatch',async()=>{
+ const r=runDashboard(p=>{
+  const date=p.today_date;
+  p.locations.dacha.days[date]={date,status:'preliminary',outages:[],sources:[]};
+ },'2026-12-27T19:09:21Z');
+ await new Promise(setImmediate);
+ const days={'2026-12-26':'0'.repeat(1320)+'1'.repeat(120)};
+ const update=(mode)=>{
+  days['2026-12-27']='1'.repeat(810)+mode.repeat(459)+'0'.repeat(171);
+  r.context.window.NasheSvitloEcoFlowLive={actual:()=>({generatorSince:null,locations:{dacha:{days}}})};
+  r.windowEvents['svitlo:actual-update']();
+ };
+ update('1');
+ assert.equal(r.node('preliminaryComparison').hidden,true);
+ update('2');
+ assert.equal(r.node('preliminaryComparison').hidden,false);
+ assert.equal(r.node('planMatch').textContent,'73%');
+ assert.equal(r.node('planMatch').getAttribute('data-tone'),'bad');
+ assert.match(r.node('factNote').getAttribute('aria-label'),/5 год 45 хв менше світла/);
+ assert.equal(r.node('powerNowLabel').textContent,'Не підтверджено');
+ update('1');
+ assert.equal(r.node('preliminaryComparison').hidden,true);
+ assert.equal(r.node('factNote').textContent,'');
 });
