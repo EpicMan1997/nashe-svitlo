@@ -1,4 +1,4 @@
-import {powerOceanFlow,conflictingCharge} from './actual.mjs';
+import {powerOceanFlow,powerOceanSocAt,conflictingCharge} from './actual.mjs';
 import {ApiError,validNumber,emptyFrame,OFFICIAL_AGE} from './provider.mjs';
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
@@ -13,7 +13,8 @@ export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
-  const at=Date.parse(r?.updatedAt??'');
+  const at=typeof r?.updatedAt==='string'?Date.parse(r.updatedAt):NaN;
+  if(r?.socUpdatedAt!==undefined&&powerOceanSocAt(r)!==at)continue;
   if(!r||r.estimated===true||r.retained===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
   valid.push({at,socPercent:r.socPercent});
  }
@@ -25,9 +26,9 @@ export function powerOceanComplete(reading,cached,now=Date.now()){
  if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;
  const at=Date.parse(reading.updatedAt??'');
  if(!Number.isFinite(at)||at>now||now-at>PRIVATE_AGE)return false;
- const socAt=Date.parse(reading.socUpdatedAt??reading.updatedAt);
+ const socAt=powerOceanSocAt(reading);
  if(Number.isFinite(reading.socPercent)&&Number.isFinite(socAt)&&socAt<=now&&now-socAt<=PRIVATE_AGE)return true;
- const stamp=Date.parse(cached?.socUpdatedAt??cached?.updatedAt??'');
+ const stamp=powerOceanSocAt(cached);
  return Boolean(cached&&cached.estimated!==true&&validNumber(cached.socPercent,'socPercent')&&Number.isFinite(stamp)&&stamp<=now&&now-stamp<=PRIVATE_AGE);
 }
 function safeReading(raw,source,now,key,maxAge=null){
@@ -50,9 +51,9 @@ function safeReading(raw,source,now,key,maxAge=null){
    if(typeof raw.batteryW==='number'&&Number.isFinite(raw.batteryW)&&Math.abs(raw.batteryW)<=30000)r.batteryW=raw.batteryW;
    if(typeof raw.solarW==='number'&&Number.isFinite(raw.solarW)&&raw.solarW>=0&&raw.solarW<=30000)r.solarW=raw.solarW;
    if(conflictingCharge(raw))r.socPercent=null;
-   const socAt=Date.parse(raw.socUpdatedAt??raw.updatedAt);
-   if(Number.isFinite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000&&r.socPercent!==null)r.socUpdatedAt=new Date(socAt).toISOString();
-   else if(raw.socUpdatedAt)r.socPercent=null;
+   const socAt=powerOceanSocAt(raw);
+   if(Number.isFinite(socAt)&&socAt<=now&&now-socAt<=age&&Math.abs(socAt-at)<=30000&&r.socPercent!==null)r.socUpdatedAt=new Date(socAt).toISOString();
+   else r.socPercent=null;
    r.operation=powerOceanFlow(r).state;
    if(r.socPercent===null&&r.operation==='unknown')return null;
  }
@@ -74,7 +75,7 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   if(raw?.estimated===true||raw?.retained===true)continue;
   let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
   if(!r||!Number.isFinite(r.socPercent))continue;
-  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt);
+  const socAt=powerOceanSocAt(r);
   if(!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE)continue;
   // The cache is keyed by the SOC observation, not by a newer power sample.
   // Never attach watts measured at a different timestamp to an SOC-only record.
@@ -133,8 +134,10 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   frame.lastKnown={};
   for(const key of STATIONS){
    const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
+   const socAt=key==='home:po'?powerOceanSocAt(r):at;
+   if(key==='home:po'&&(!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
    if(!r?.estimated&&!conflictingCharge(r)&&validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
-    frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(at).toISOString(),discharging:r.discharging};
+    frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),discharging:r.discharging};
   }
  }
  for(const key of STATIONS){

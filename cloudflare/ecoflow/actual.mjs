@@ -451,15 +451,20 @@ export function recoverHomeDec7Points(prior,now){
  if(fixed===raw)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:{...days,[key]:fixed}}}};
 }
-// Keep all distinct, timestamped power observations, including late partial
-// samples. A newer SOC-only entry must never discard an older power entry.
-// Never use a cache timestamp as a new measurement time.
+// Only legacy samples without a separate charge clock inherit updatedAt.
+export function powerOceanSocAt(r){
+ const stamp=r?.socUpdatedAt===undefined?r?.updatedAt:r.socUpdatedAt;
+ return typeof stamp==='string'?Date.parse(stamp):NaN;
+}
 export function conflictingCharge(r){
  const sample=r?.socObservation;
  return r?.socChoice?.conflict===true||Boolean(sample&&sample.estimated!==true&&
    finite(sample.socPercent)&&sample.socPercent>=0&&sample.socPercent<=100&&finite(r.socPercent)&&
    Date.parse(sample.updatedAt)===Date.parse(r.socUpdatedAt??r.updatedAt)&&sample.socPercent!==r.socPercent);
 }
+// Keep all distinct, timestamped power observations, including late partial
+// samples. A newer SOC-only entry must never discard an older power entry.
+// Never use a cache timestamp as a new measurement time.
 export function mergePowerOceanSamples(existing,candidates,now){
  const rows=new Map();
  for(const row of existing??[])if(Array.isArray(row)&&row.length>=6&&row.length<=7&&Number.isFinite(row[0]))rows.set(row[0],row);
@@ -467,15 +472,20 @@ export function mergePowerOceanSamples(existing,candidates,now){
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
   if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true||r?.retained===true)continue;
-  const stamp=Date.parse(r.socUpdatedAt??'');
-  if(finite(stamp)&&stamp<=now&&now-stamp<=900000&&Math.abs(stamp-at)>30000&&
-     dateKey(stamp)===dateKey(at)&&!conflictingCharge(r)&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100){
-   const own=rows.get(stamp)??[stamp,null,null,null,null,null];
-   if(own[5]==null)rows.set(stamp,[...own.slice(0,5),r.socPercent]);
+  const socAt=powerOceanSocAt(r);
+  const validSoc=finite(socAt)&&socAt<=now&&now-socAt<=900000&&!conflictingCharge(r)&&
+    finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100;
+  // A charge-only packet has no second observation at its envelope time.
+  // The gateway routes cross-day independent samples to their own UTC day.
+  const separate=r.socOnly===true||Math.abs(socAt-at)>30000;
+  if(validSoc&&separate&&dateKey(socAt)===dateKey(at)){
+   const own=rows.get(socAt)??[socAt,null,null,null,null,null];
+   if(own[5]==null)rows.set(socAt,[...own.slice(0,5),r.socPercent]);
   }
-  const socAt=Date.parse(r.socUpdatedAt??r.updatedAt),soc=!conflictingCharge(r)&&finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100&&finite(socAt)&&socAt<=now&&Math.abs(socAt-at)<=30000?r.socPercent:null;
-  const row=r.socOnly===true?[at,null,null,null,null,soc]:[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
-  if(!row.slice(1,5).some(finite)&&!(r.socOnly===true&&soc!==null))continue;
+  if(r.socOnly===true)continue;
+  const soc=validSoc&&!separate?r.socPercent:null;
+  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
+  if(!row.slice(1,5).some(finite))continue;
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);
   const prev=rows.get(at);
   // Equal timestamp: supplement absent fields; keep SOC and its clock together.
@@ -494,7 +504,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
  const primary=new Map(),extra=[],charges=new Map();
  for(const row of sorted){
   const minute=Math.floor(row[0]/MIN),prev=primary.get(minute);
-  if(finite(row[5]))charges.set(minute,row);
+  if(storedPowerOceanSocAt(row,now)!==null)charges.set(minute,row);
   if(prev&&prev.slice(1,5).some(finite)&&!row.slice(1,5).some(finite)){extra.push(row);continue;}
   if(prev)extra.push(prev);
   primary.set(minute,row);
@@ -512,6 +522,12 @@ export function mergePowerOceanSamples(existing,candidates,now){
 // the separately timestamped SOC from the private collector.
 export const PO_EVIDENCE_VERSION=1;
 const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SOC_GAP=15*MIN;
+function storedPowerOceanSocAt(row,now){
+ const at=row.length===7?row[6]:row[0];
+ if(!finite(row[5])||row[5]<0||row[5]>100||!finite(at)||at>now)return null;
+ // Dense days can pack independent clocks from the same minute into one row.
+ return Math.abs(at-row[0])<=30000||Math.floor(at/MIN)===Math.floor(row[0]/MIN)?at:null;
+}
 // Home-specific inference for a frozen power vector. A robust SOC slope is
 // based on distinct five-minute measurement groups, not the number of times
 // a single event was replayed. A completed historical minute can use up to
@@ -523,10 +539,9 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holdi
  for(const r of samples??[]){
   if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
   if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
-  const t=finite(r[6])?r[6]:r[0],v=r[5];
-  if(!finite(v)||v<0||v>100||t>now||
-    Math.floor(t/MIN)!==Math.floor(r[0]/MIN)&&Math.abs(t-r[0])>30000)continue;
-  contactSet.add(r[0]);
+  const t=storedPowerOceanSocAt(r,now),v=r[5];
+  if(t===null)continue;
+  contactSet.add(t);
   if(!unique.has(t))unique.set(t,v);else if(unique.get(t)!==v)unique.set(t,null);
  }
  const buckets=new Map();
@@ -648,8 +663,8 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
  const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
  const points=new Map();
  for(const r of rows){
-  const t=finite(r[6])?r[6]:r[0],v=r[5];
-  if(finite(v)&&v>=0&&v<=100&&t<=now&&(Math.abs(t-r[0])<=30000||Math.floor(t/MIN)===Math.floor(r[0]/MIN))){
+  const t=storedPowerOceanSocAt(r,now),v=r[5];
+  if(t!==null){
    if(!points.has(t))points.set(t,v);
    else if(points.get(t)!==v)points.set(t,null);
   }
@@ -786,9 +801,8 @@ export function trackPowerOceanContact(prior,samples,now){
   const at=row[0];
   if(!finite(at)||at>now||at<now-KEEP)continue;
   if(row.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))times.add(at);
-  const socAt=row.length===7?row[6]:at;
-  if(finite(row[5])&&row[5]>=0&&row[5]<=100&&finite(socAt)&&socAt<=now&&socAt>=now-KEEP&&
-    (Math.abs(at-socAt)<=30000||Math.floor(at/MIN)===Math.floor(socAt/MIN)))times.add(socAt);
+  const socAt=storedPowerOceanSocAt(row,now);
+  if(socAt!==null&&socAt>=now-KEEP)times.add(socAt);
  }
  if(!times.size)return prior;
  const ordered=[...times].sort((a,b)=>a-b);
