@@ -853,7 +853,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   }
  };
  const {trend,readings}=analyzePowerOcean(samples,now);
- const direct=new Set(),solar=new Set();
+ const direct=new Set(),solar=new Set(),powerModes=new Map();
  // A late import can split a previously interpolated outage. Withdraw only
  // the intervening minutes, even when PV prevents the SOC pass from running.
  const clearInterruptedOutage=(at,neighbor)=>{
@@ -885,14 +885,19 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
     }
    }
   }
-  if(!finite(at)||at>now||at<writeFrom||at<now-KEEP||last&&at<=last.at)continue;
-  if(mode===null){last=null;continue;}
+  if(!finite(at)||at>now||at<now-KEEP||last&&at<=last.at)continue;
   const minute=Math.floor(at/MIN)*MIN;
+  // Keep context across the replay boundary. A withheld import stays '0'.
+  // Frozen or inconclusive watts occupy a minute but cannot veto a trend.
+  const independent=!sample.frozen&&sample.mode!=='0';
+  powerModes.set(minute,independent?mode:null);
+  if(at<writeFrom)continue;
+  if(mode===null){last=null;continue;}
   // At least one observed sample per bin. Never fill a future minute.
   if(minute+MIN<=now){
    put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);
    // Protect the direct observation even when corroboration withheld its mode.
-   if(!sample.frozen&&sample.mode!=='0')direct.add(minute);
+   if(independent)direct.add(minute);
   }
   if(last&&last.mode===mode&&at-last.at<=GAP){
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
@@ -901,7 +906,14 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   }
   last={at,mode,frozen:sample.frozen};
  }
- for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solar.has(t))put(t,t+MIN,mode);
+ for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solar.has(t)){
+  // A separate SOC clock can land one minute outside the power series.
+  // At either end of a contact run it cannot establish a switch on its own.
+  const adjacent=!trend.has(t-MIN)?powerModes.get(t+MIN):
+    !trend.has(t+MIN)?powerModes.get(t-MIN):null;
+  const isolated=!powerModes.has(t)&&adjacent!=null&&adjacent!==mode;
+  put(t,t+MIN,isolated?'0':mode);
+ }
  if(!changed&&loc.rawReplayVersion===20&&(loc.rawReplayAt??0)===completedAt)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt}}};
 }
