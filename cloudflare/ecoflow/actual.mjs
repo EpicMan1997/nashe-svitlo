@@ -854,6 +854,18 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
  };
  const {trend,readings}=analyzePowerOcean(samples,now);
  const direct=new Set(),solar=new Set();
+ // A late import can split a previously interpolated outage. Withdraw only
+ // the intervening minutes, even when PV prevents the SOC pass from running.
+ const clearInterruptedOutage=(at,neighbor)=>{
+  if(neighbor?.mode!=='2'||neighbor.frozen||Math.abs(neighbor.at-at)>GAP)return;
+  const start=Math.floor(Math.min(at,neighbor.at)/MIN)*MIN+MIN;
+  const end=Math.floor(Math.max(at,neighbor.at)/MIN)*MIN;
+  for(let t=start;t<end;t+=MIN){
+   if(t<writeFrom||t<now-KEEP||t<HOME_CONFIRM_FROM)continue;
+   put(t,t+MIN,'0');
+   direct.add(t);
+  }
+ };
  for(const r of samples??[])if(finite(r[3])&&r[3]>10)
   for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
  for(const [i,sample] of readings.entries()){
@@ -864,7 +876,14 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   if(mode==='1'&&at>=HOME_CONFIRM_FROM){
    const supports=r=>r?.mode==='1'&&Math.abs(r.at-at)<=GAP&&
     Math.floor(r.at/MIN)!==Math.floor(at/MIN);
-   if(!supports(readings[i-1])&&!supports(readings[i+1]))mode='0';
+   const before=readings[i-1],after=readings[i+1];
+   if(!supports(before)&&!supports(after)){
+    mode='0';
+    if(!sample.frozen){
+     clearInterruptedOutage(at,before);
+     clearInterruptedOutage(at,after);
+    }
+   }
   }
   if(!finite(at)||at>now||at<writeFrom||at<now-KEEP||last&&at<=last.at)continue;
   if(mode===null){last=null;continue;}
@@ -872,7 +891,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   // At least one observed sample per bin. Never fill a future minute.
   if(minute+MIN<=now){
    put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);
-   if(!sample.frozen&&mode!=='0')direct.add(minute);
+   // Protect the direct observation even when corroboration withheld its mode.
+   if(!sample.frozen&&sample.mode!=='0')direct.add(minute);
   }
   if(last&&last.mode===mode&&at-last.at<=GAP){
    put(Math.ceil(last.at/MIN)*MIN,minute,mode);
