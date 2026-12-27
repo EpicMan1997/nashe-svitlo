@@ -5910,14 +5910,14 @@
         "generator": 0,
         "off": 391,
         "off_starts": 1,
-        "on": 1023,
+        "on": 483,
         "on_starts": 2,
         "plan": null,
         "recovered": 0,
         "segments": [
           [
             0,
-            660,
+            120,
             "1"
           ],
           [
@@ -5941,7 +5941,7 @@
             "1"
           ]
         ],
-        "unknown": 26
+        "unknown": 566
       }
     },
     "solovky": {
