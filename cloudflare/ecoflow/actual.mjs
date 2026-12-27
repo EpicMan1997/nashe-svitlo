@@ -528,43 +528,64 @@ function storedPowerOceanSocAt(row,now){
  // Dense days can pack independent clocks from the same minute into one row.
  return Math.abs(at-row[0])<=30000||Math.floor(at/MIN)===Math.floor(row[0]/MIN)?at:null;
 }
-// Home-specific inference for a frozen power vector. A robust SOC slope is
-// based on distinct five-minute measurement groups, not the number of times
-// a single event was replayed. A completed historical minute can use up to
-// twenty minutes of later observations. Live inference uses only received
-// samples. Neither contact freshness nor sensor TTL is extended.
-export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
- const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
- const unique=new Map(),contactSet=new Set();
+// Split on actual measurement clocks before grouping SOC into five-minute
+// medians. A gap over four minutes can fit inside one such group.
+function powerOceanTimeline(samples,now){
+ const points=new Map(),contactSet=new Set(),blocked=new Set();
  for(const r of samples??[]){
-  if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
+  if(!Array.isArray(r)||!finite(r[0]))continue;
+  if(finite(r[3])&&r[3]>10)blocked.add(Math.floor(r[0]/MIN)*MIN);
+  if(r.length<6||r.length>7||r[0]>now)continue;
   if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
   const t=storedPowerOceanSocAt(r,now),v=r[5];
   if(t===null)continue;
   contactSet.add(t);
-  if(!unique.has(t))unique.set(t,v);else if(unique.get(t)!==v)unique.set(t,null);
+  if(!points.has(t))points.set(t,v);else if(points.get(t)!==v)points.set(t,null);
  }
+ const runs=[],runAt=new Map();
+ for(const t of [...contactSet].sort((a,b)=>a-b)){
+  let run=runs.at(-1);
+  if(!run||t-run.end>GAP){
+   run={start:t,end:t,soc:[]};
+   runs.push(run);
+  }
+  run.end=t;
+  if(points.has(t))run.soc.push([t,points.get(t)]);
+  runAt.set(t,run);
+ }
+ return {runs,runAt,points,blocked};
+}
+export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holding=null){
+ return powerOceanTrends(powerOceanTimeline(samples,now),now,writeFrom,holding);
+}
+function powerOceanTrends({runs,blocked},now,writeFrom,holding){
+ const result=new Map();
+ for(const run of runs){
+  const origin=Math.max(Math.floor(run.start/MIN)*MIN,Math.ceil(writeFrom/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN);
+  if(origin>run.end)continue;
+  const bins=powerOceanRunTrend(run.soc,origin,run.end,now,blocked,holding);
+  for(let i=0;i<bins.length;i++)result.set(origin+i*MIN,bins[i]);
+ }
+ return result;
+}
+// Every minute in this run has contact. Limit both the historical lookahead
+// and the live slope to SOC observed on this side of any gap.
+function powerOceanRunTrend(seq,origin,last,now,blocked,holding){
+ const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:null;};
  const buckets=new Map();
- for(const [t,v] of unique)if(v!==null){
+ for(const [t,v] of seq)if(v!==null){
   const k=Math.floor(t/(5*MIN)),p=buckets.get(k)??[];
   p.push([t,v]);buckets.set(k,p);
  }
  const points=[...buckets.values()].map(a=>[median(a.map(r=>r[0])),median(a.map(r=>r[1]))]).sort((a,b)=>a[0]-b[0]);
- const contacts=[...contactSet].sort((a,b)=>a-b),result=new Map();
- if(!contacts.length)return result;
- const origin=Math.max(Math.floor(contacts[0]/MIN)*MIN,Math.ceil(writeFrom/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN);
- const bins=[],covered=[];let idx=0,start=0,end=0;
- for(let t=origin;t<=Math.floor(now/MIN)*MIN;t+=MIN){
-  while(idx+1<contacts.length&&contacts[idx+1]<t+MIN)idx++;
-  const left=contacts[idx],right=contacts[idx+1];
-  const contact=left>=t&&left<t+MIN||left<t&&right>=t&&right-left<=GAP;
-  covered.push(contact);
+ const bins=[];let start=0,end=0;
+ for(let t=origin;t<=last;t+=MIN){
   const hi=Math.min(now,t+20*MIN),lo=hi-60*MIN;
   while(start<points.length&&points[start][0]<lo)start++;
   while(end<points.length&&points[end][0]<=hi)end++;
   const p=points.slice(start,end);
   let mode='0';
-  if(contact&&p.length>=4&&p.at(-1)[0]-p[0][0]>=12*MIN&&p.some(r=>Math.abs(r[0]-t)<=PO_SOC_GAP)){
+  if(p.length>=4&&p.at(-1)[0]-p[0][0]>=12*MIN&&p.some(r=>Math.abs(r[0]-t)<=PO_SOC_GAP)){
    const slopes=[];
    for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)if(p[j][0]-p[i][0]>=10*MIN)
     slopes.push((p[j][1]-p[i][1])*60*MIN/(p[j][0]-p[i][0]));
@@ -582,15 +603,9 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holdi
  for(let i=0;i<bins.length;){
   if(bins[i]!=='0'){i++;continue;}
   let j=i;while(j<bins.length&&bins[j]==='0')j++;
-  if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j]&&covered.slice(i,j).every(Boolean))bins.fill(bins[j],i,j);
+  if(i>0&&j<bins.length&&j-i<60&&bins[i-1]===bins[j])bins.fill(bins[j],i,j);
   i=j;
  }
- // Home only. Resolve the plateau after a confirmed recharge. Robust
- // confirmation can arrive several minutes after the final upward step.
- // A high reading alone or an uninterrupted stream of power is insufficient.
- const blocked=new Set();
- for(const r of samples??[])if(Array.isArray(r)&&finite(r[0])&&finite(r[3])&&r[3]>10)
-  blocked.add(Math.floor(r[0]/MIN)*MIN);
  // The hourly slope lags at a change of direction. Use three consecutive
  // five-minute medians only for sustained, monotone changes, and only
  // where the longer window has no answer.
@@ -605,23 +620,24 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holdi
   let ok=true;
   for(let k=lo;k<=hi;k+=MIN){
    const n=(k-origin)/MIN;
-   if(!covered[n]||blocked.has(k)||bins[n]!=='0'&&bins[n]!==mode){ok=false;break;}
+   if(blocked.has(k)||bins[n]!=='0'&&bins[n]!==mode){ok=false;break;}
   }
   if(ok)for(let k=lo+MIN;k<=hi;k+=MIN)bins[(k-origin)/MIN]=mode;
  }
- const seq=[...unique].sort((a,b)=>a[0]-b[0]);
+ // Resolve the plateau after a confirmed recharge within this run.
+ // A high reading alone or an uninterrupted stream of power is insufficient.
  let armed=false,prev=null;
  for(let i=0;i<seq.length;i++){
   const [at,v]=seq[i],minute=Math.floor(at/MIN)*MIN;
   if(minute<origin||at>now)continue;
   const j=(minute-origin)/MIN;
-  if(v===null||!covered[j]||blocked.has(minute)){
+  if(v===null||blocked.has(minute)){
    prev=null;armed=false;continue;
   }
   const start=prev?Math.floor(prev[0]/MIN)*MIN:minute;
   let continuous=prev&&at-prev[0]<=PO_SOC_GAP;
   if(continuous)for(let k=start;k<=minute;k+=MIN)
-   if(!covered[(k-origin)/MIN]||blocked.has(k)){continuous=false;break;}
+   if(blocked.has(k)){continuous=false;break;}
   if(!continuous)armed=false;
   if(continuous&&bins[j]==='1'&&v>=prev[1])armed=true;
   if(bins[j]==='2'||v<98.5&&prev&&v<prev[1])armed=false;
@@ -643,7 +659,7 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holdi
  let lastSupply=-Infinity,left=0,right=0;
  for(let i=0;i<bins.length;i++){
   const t=origin+i*MIN;
-  if(!covered[i]||blocked.has(t)||bins[i]==='2'){lastSupply=-Infinity;continue;}
+  if(blocked.has(t)||bins[i]==='2'){lastSupply=-Infinity;continue;}
   if(bins[i]==='1'){lastSupply=t;continue;}
   if(t-lastSupply>45*MIN)continue;
   while(left<points.length&&points[left][0]<t-15*MIN)left++;
@@ -651,29 +667,25 @@ export function powerOceanSocTrend(samples,now,writeFrom=HOME_CONFIRM_FROM,holdi
   const window=points.slice(left,right);
   if(window.length<4||window[0][0]>t-5*MIN||window.at(-1)[0]<t+18*MIN)continue;
   if(window.some(([at,v],k)=>v<98.5||k&&at-window[k-1][0]>PO_SOC_GAP))continue;
-  if(!covered.slice(i,i+19).every(Boolean))continue;
   bins[i]='1';holding?.add(t);lastSupply=t;
  }
- for(let i=0;i<bins.length;i++)if(covered[i])result.set(origin+i*MIN,bins[i]);
- return result;
+ return bins;
 }
 
 export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set()){
- trend??=powerOceanSocTrend(samples,now,HOME_CONFIRM_FROM,holding);
+ return analyzePowerOcean(samples,now,trend,holding).readings;
+}
+function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
+ const timeline=powerOceanTimeline(samples,now);
+ trend??=powerOceanTrends(timeline,now,HOME_CONFIRM_FROM,holding);
  const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
- const points=new Map();
- for(const r of rows){
-  const t=storedPowerOceanSocAt(r,now),v=r[5];
-  if(t!==null){
-   if(!points.has(t))points.set(t,v);
-   else if(points.get(t)!==v)points.set(t,null);
-  }
- }
- const soc=[...points].filter(([,v])=>v!==null).sort((a,b)=>a[0]-b[0]);
+ const {points,runAt,runs}=timeline;
+ const soc=runs.flatMap(run=>run.soc).filter(([,v])=>v!==null);
  const power=rows.filter(r=>r.slice(1,5).some(finite));
  const signature=r=>JSON.stringify(r.slice(1,5));
  const result=[];
- // Power runs and SOC points are ordered. Never scan expired points again.
+ // An identical power vector can stay frozen across a contact gap.
+ // Only SOC evidence resets at that boundary.
  let socStart=0;
  for(let a=0;a<power.length;){
   let b=a+1;const sig=signature(power[a]);
@@ -685,7 +697,9 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
    for(let j=socStart;j<soc.length;j++){
     const [t,v]=soc[j];
     if(t>power[b-1][0]+30000)break;
-    if(previous&&t-previous[0]>PO_SOC_GAP){direction=null;evidenceAt=null;anchor=null;pending=null;fullSince=null;}
+    if(previous&&(t-previous[0]>PO_SOC_GAP||runAt.get(t)!==runAt.get(previous[0]))){
+     direction=null;evidenceAt=null;anchor=null;previous=null;pending=null;fullSince=null;
+    }
     if(!anchor||t-anchor[0]>PO_SOC_GAP)anchor=[t,v];
     const delta=v-anchor[1],nearFull=v>=98.5&&anchor[1]>=98.5&&Math.abs(delta)<1.5;
     if(!nearFull&&Math.abs(delta)>=0.5){
@@ -695,7 +709,7 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
       direction=next;evidenceAt=t;pending=null;fullSince=null;anchor=[t,v];
       // Replaying one rise over multiple ticks is still only one observation.
       const prior=events.at(-1);
-      const repeated=prior?.state==='charging'&&t-prior.at<=PO_SOC_GAP&&
+      const repeated=prior?.state==='charging'&&runAt.get(prior.at)===runAt.get(t)&&t-prior.at<=PO_SOC_GAP&&
        Math.floor(t/MIN)>Math.floor(prior.at/MIN);
       const uncertain=next==='charging'&&t>=HOME_CONFIRM_FROM&&!repeated;
       events.push({at:t,state:direction,reason:uncertain?'soc-unconfirmed':'soc-trend'});
@@ -720,7 +734,8 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
     while(eventIndex<events.length&&events[eventIndex].at<=at+30000)event=events[eventIndex++];
     // This installation has no active PV; do not infer mains from SOC
     // while measured solar power is significant.
-    if(event&&event.at>=power[a][0]-30000&&at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
+    if(event&&runAt.get(at)===runAt.get(event.at)&&event.at>=power[a][0]-30000&&
+       at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
@@ -745,7 +760,7 @@ export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set
   }
   a=b;
  }
- return result;
+ return {readings:result,trend};
 }
 export function recoverHomeDec11Bot(prior,now){
  const p=prior??emptyActual(),start=PO_EVIDENCE_START;
@@ -837,7 +852,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const holding=new Set(),trend=powerOceanSocTrend(samples,now,HOME_CONFIRM_FROM,holding),readings=classifyPowerOceanSamples(samples,now,trend,holding);
+ const {trend,readings}=analyzePowerOcean(samples,now);
  const direct=new Set(),solar=new Set();
  for(const r of samples??[])if(finite(r[3])&&r[3]>10)
   for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
