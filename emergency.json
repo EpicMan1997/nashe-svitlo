@@ -1,16 +1,36 @@
 {
   "version": 1,
-  "checked_at": "2026-12-28T08:00:12+02:00",
+  "checked_at": "2026-12-28T18:22:23+02:00",
   "locations": {
     "dacha": {
-      "status": "clear",
-      "alert": null,
-      "checked_at": "2026-12-28T08:00:12+02:00"
+      "status": "active",
+      "alert": {
+        "level": "partial",
+        "source": "Карта світла",
+        "sources": [
+          "GPV",
+          "Карта світла"
+        ],
+        "source_checked": true,
+        "source_type": "regional_pages",
+        "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1",
+        "published_at": "2026-12-28T18:22+02:00",
+        "text": "Екстрені відключення в області; адреса не підтверджена",
+        "district_affected": false
+      },
+      "checked_at": "2026-12-28T18:22:23+02:00"
     },
     "city": {
-      "status": "clear",
-      "alert": null,
-      "checked_at": "2026-12-28T08:00:12+02:00"
+      "status": "active",
+      "alert": {
+        "level": "active",
+        "text": "‼️ Київ, а також Броварський, Бориспільський, Вишгородський та Бучанський райони області: за командою Укренерго застосовані екстрені відключення Нагадаємо, під час екстрених відключень графіки не діють. ▪️ У разі змін будемо оперативно вас інформувати у нашому телеграм-каналі. ‼️ Підписуйтесь та под",
+        "url": "https://t.me/dtek_ua/5002",
+        "published_at": "2026-12-28T08:59+02:00",
+        "source": "ДТЕК, офіційний Telegram",
+        "source_checked": true
+      },
+      "checked_at": "2026-12-28T18:22:23+02:00"
     }
   }
 }
