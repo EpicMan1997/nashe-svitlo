@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=48;
+export const SUPPLY_INFERENCE_VERSION=49;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -981,20 +981,115 @@ export function generatorAction(prior,action,now){
  const tracking=past?loc:reset(loc,action.action==='stop'?now:end);
  return {...p,generatorSince:action.action==='stop'?null:since,locations:{...p.locations,dacha:{...tracking,days}}};
 }
+// Keep the raw minute series intact. Owner evidence and an empty battery
+// are projected separately, so replaying MQTT cannot erase either interval.
+const incident28=Date.parse('2026-12-28T04:30Z');
+const confirmedUntil=Date.parse('2026-12-28T16:23Z');
+const gen28=Date.parse('2026-12-28T13:33Z');
+
+export function trackEmptyStations(history,frame,now){
+ const changes={};
+ for(const location of ['home','solovky']){
+  const key=TRACKED[location],loc=history.locations[location]??{};
+  const r=frame?.devices?.[key],last=frame?.lastKnown?.[key];
+  const at=Date.parse(r?.updatedAt);
+  const fresh=r&&!r.estimated&&!r.retained&&at<=now&&now-at<5*MIN;
+  const sample=fresh&&finite(r.socPercent)?r:last;
+  const stamp=Date.parse(sample?.updatedAt);
+  let since=loc.emptySince,periods=loc.emptyPeriods??[];
+  const charging=fresh&&(location==='home'?
+   !r.poPowerStuck&&r.operation==='charging'&&inferSupply(key,r)==='1':
+   validPowerPair(r)&&r.inputW-r.outputW>2);
+  const rise=fresh&&finite(r.socPercent)&&r.socPercent>(location==='home'?1:0);
+  if(finite(since)){
+   if((charging||rise)&&at>since){
+    periods=[...periods,[since,Math.floor(at/MIN)*MIN]].filter(([,b])=>b>now-KEEP);
+    since=null;
+   }else continue;
+  }else{
+   const discharged=sample?.socPercent===0;
+   const minute=Math.floor(stamp/MIN);
+   const before=loc.days?.[dateKey(finite(stamp)?stamp:now)]?.slice(Math.max(0,minute%1440-20),minute%1440);
+   const outage=sample?.discharging||/[25][02-5]*$/.test(before??'')||
+    (stamp>=incident28&&stamp<confirmedUntil);
+   const lost=location==='home'&&sample?.socPercent===1&&!fresh&&now-stamp>=5*MIN&&outage;
+   if(charging||!(discharged||lost)||!finite(stamp)||stamp>now||now-stamp>DAY||
+      stamp<=(periods.at(-1)?.[1]??0)||(!fresh&&!Object.keys(frame?.devices??{}).length))continue;
+   since=minute*MIN;
+  }
+  changes[location]={...loc,emptySince:since,emptyPeriods:periods};
+ }
+ return Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
+}
+
+function correctedMinutes(days,loc,location,now){
+ const end=Math.floor(now/MIN)*MIN;
+ if(location==='dacha'){
+  return end>gen28&&now<gen28+KEEP?fill(days,gen28,Math.min(end,gen28+60*MIN),'3',true):days;
+ }
+ if(location!=='home'&&location!=='solovky')return days;
+ for(const [from,to] of [...(loc.emptyPeriods??[]),[loc.emptySince,end]]){
+  if(finite(from)&&to>now-KEEP)days=fill(days,Math.max(from,end-KEEP),Math.min(to,end),'2');
+ }
+ if(end>incident28&&now<confirmedUntil+KEEP){
+  const key=dateKey(incident28),row=days[key]??zero;
+  const a=incident28/MIN%1440,b=Math.min(end,confirmedUntil)/MIN%1440;
+  days={...days,[key]:row.slice(0,a)+row.slice(a,b).replace(/[014]/g,'5')+row.slice(b)};
+ }
+ return days;
+}
+
+// One private baseline per station. Keep samples out of the public minute archive.
+export function dischargeWindows(history,frame,now){
+ const windows={...history.dischargeWindows};
+ for(const [key,r] of Object.entries(frame?.devices??{})){
+  const location=key.split(':')[0],prev=windows[key],at=Date.parse(r.updatedAt);
+  if(location==='dacha'&&finite(history.generatorSince)){delete windows[key];continue;}
+  if(!finite(at)||at>now||now-at>5*MIN||r.estimated||r.retained||!finite(r.socPercent)||
+     r.socPercent<0||r.socPercent>100||at<=(prev?.at??0))continue;
+  const main=frame.devices[TRACKED[location]];
+  const supply=main&&inferSupply(TRACKED[location],main);
+  const charging=r.operation==='charging'&&!r.poPowerStuck;
+  if(charging||supply==='1'||(prev&&r.socPercent>prev.last+1)){
+   delete windows[key];continue;
+  }
+  const draining=r.operation==='discharging'||(validPowerPair(r)&&r.outputW-r.inputW>2);
+  if(!prev||at-prev.at>15*MIN){
+   if(supply==='2'||draining)windows[key]={start:at,initial:r.socPercent,last:r.socPercent,at};
+   else delete windows[key];
+  }else windows[key]={...prev,at,last:r.socPercent};
+ }
+ if(finite(history.generatorSince))for(const k in windows)if(k.startsWith('dacha:'))delete windows[k];
+ return {...history,dischargeWindows:windows};
+}
+export function meanDischarge(history,now){
+ const averages={};
+ for(const [key,w] of Object.entries(history.dischargeWindows??{})){
+  const hours=(w.at-w.start)/3600000;
+  if(hours>6&&now-w.at<=5*MIN&&w.initial>=w.last)
+   averages[key]=(w.initial-w.last)/hours;
+ }
+ return averages;
+}
+
 export function publicActual(prior,now,days=3){
  const p=prior??emptyActual(),first=dateKey(now-(days-1)*DAY),locations={};
  for(const location of Object.keys(TRACKED)){
   const loc=p.locations[location]??{};
-  let values=loc.days??{};
+  let values=correctedMinutes(loc.days??{},loc,location,now);
   if(location==='dacha'&&finite(p.generatorSince)){
    values=fill(values,Math.max(Math.floor(p.generatorSince/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(now/MIN)*MIN,'3',true);
   }
-  locations[location]={days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
+  locations[location]={...(finite(loc.emptySince)?{emptySince:loc.emptySince}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  if(days>3&&p.locations.home?.withdrawn){
   locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));
  }
  const result={version:1,generatorSince:p.generatorSince??null,locations};
+ if(days<=3){
+  const averages=meanDischarge(p,now);
+  if(Object.keys(averages).length)result.dischargeRates=averages;
+ }
  if(days>3){
   const trace=p.locations.dacha?.dp3Trace;
   result.dp3ContactGaps24h=dp3ContactGaps(trace,locations.dacha,now);

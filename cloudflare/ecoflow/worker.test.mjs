@@ -1873,3 +1873,36 @@ test('frozen Home full SOC cannot show ongoing charge or restore a stale directi
   assert.ok(result.length===5&&result.every((x,i)=>x.frozen&&x.state===(mode==='0'&&i<2?'unknown':state)));
  }
 });
+
+test('Dec 28 owner correction, depletion through silence and fresh recharge',async()=>{
+ const {trackEmptyStations}=await import('./actual.mjs');
+ const now=Date.parse('2026-12-28T16:34Z'),day='2026-12-28';
+ const frame={devices:{'dacha:dp3':{}},lastKnown:{
+  'home:po':{socPercent:1,updatedAt:day+'T14:25Z'},
+  'solovky:d2':{socPercent:0,updatedAt:day+'T13:19Z'}}};
+ const p=emptyActual();
+ p.locations.solovky={days:{[day]:'1'.repeat(1440)}};
+ const active=trackEmptyStations(p,frame,now);
+ const out=publicActual(active,now).locations;
+ for(const k of ['home','solovky']){
+  assert.match(out[k].days[day].slice(270,994),/^[25]+$/);
+  assert.ok(out[k].emptySince);
+ }
+ assert.equal(out.dacha.days[day].slice(812,874),'0'+'3'.repeat(60)+'0');
+ assert.equal(p.locations.solovky.days[day][270],'1');
+ const charge={updatedAt:new Date(now).toISOString(),inputW:200,outputW:0,operation:'charging',socPercent:0};
+ const next=trackEmptyStations(active,{devices:{'home:po':{...charge,gridW:200},'solovky:d2':charge}},now);
+ for(const k of ['home','solovky'])assert.equal(next.locations[k].emptySince,null);
+ assert.equal(trackEmptyStations(next,frame,now+60000),next);
+});
+test('average uses elapsed sample time and resets on generator',async()=>{
+ const {dischargeWindows,meanDischarge}=await import('./actual.mjs');
+ const key='dacha:dp3',step=600000;
+ let p=emptyActual();
+ for(let i=0;i<=42;i++){
+  p=dischargeWindows(p,{devices:{[key]:{operation:'discharging',socPercent:100-i,updatedAt:new Date(i*step).toISOString()}}},i*step);
+  if(i===36)assert.deepEqual(meanDischarge(p,i*step),{});
+ }
+ assert.equal(meanDischarge(p,42*step)[key],6);
+ assert.deepEqual(meanDischarge(dischargeWindows({...p,generatorSince:42*step},{},42*step),42*step),{});
+});
