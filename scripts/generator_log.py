@@ -16,7 +16,7 @@ def command(raw, now):
         start, end = (datetime.fromisoformat(data[k]) for k in ('from', 'to'))
         if not now - timedelta(days=7) <= start < end <= now:
             raise ValueError('invalid period')
-    elif action not in ('start', 'stop'):
+    elif action not in ('start', 'stop', 'check'):
         raise ValueError('unknown accounting action')
     age = (now - datetime.fromisoformat(data.pop('issuedAt'))).total_seconds()
     if not 0 <= age <= 300 or set(data) != keys - {'issuedAt'}:
@@ -31,10 +31,17 @@ def main():
         raise SystemExit('Configure ACTUAL_ADMIN_TOKEN in Actions secrets')
     gateway = HTTPSConnection('nashe-svitlo-ecoflow.ssolovko.workers.dev', timeout=15)
     try:
-        gateway.request('POST', '/actual-generator', json.dumps(data), {
+        gateway.request('POST', '/actual-generator', json.dumps({} if data['action'] == 'check' else data), {
             'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
             'Origin': 'https://epicman1997.github.io'})
         response = gateway.getresponse()
+        if data['action'] == 'check':
+            # An empty object cannot change the log. Only the authenticated
+            # handler returns this exact validation error after both auth checks.
+            if response.status == 400 and json.load(response) == {'error': 'invalid_period_or_action'}:
+                print('Generator credentials verified without modifying history')
+                return
+            raise SystemExit(f'Credential check failed: HTTP {response.status}')
         if response.status != 200:
             raise SystemExit(f'Accounting failed: HTTP {response.status}')
         result = json.load(response)
