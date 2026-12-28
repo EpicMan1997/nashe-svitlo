@@ -675,6 +675,30 @@ function powerOceanRunTrend(seq,origin,last,now,blocked,holding){
 export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set()){
  return analyzePowerOcean(samples,now,trend,holding).readings;
 }
+// Partial vectors can freeze on their own. Check those runs first so a long
+// partial tail keeps its own evidence after the last complete vector expires.
+function powerOceanFrozenRuns(power){
+ const runs=new Array(power.length).fill(null);
+ for(const complete of [false,true]){
+  for(let a=0;a<power.length;){
+   const watts=power[a].slice(1,5);
+   if(watts.every(finite)!==complete){a++;continue;}
+   let last=power[a][0],count=1,b=a+1;
+   for(;b<power.length&&power[b][0]-last<=15*MIN;b++){
+    const row=power[b];
+    // A matching subset neither proves a change nor advances the repeat clock.
+    if(watts.every((w,i)=>row[i+1]===w)){
+     last=row[0];count++;
+    }else if(!complete||watts.some((w,i)=>row[i+1]!==null&&row[i+1]!==w))break;
+   }
+   // Share the run marker and solar exclusion without copying missing watts.
+   if(count>=3&&last-power[a][0]>=PO_FREEZE)
+    runs.fill({solarActive:finite(power[a][3])&&power[a][3]>10},a,b);
+   a=b;
+  }
+ }
+ return runs;
+}
 function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
  const timeline=powerOceanTimeline(samples,now);
  trend??=powerOceanTrends(timeline,now,HOME_CONFIRM_FROM,holding);
@@ -682,17 +706,17 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
  const {points,runAt,runs}=timeline;
  const soc=runs.flatMap(run=>run.soc).filter(([,v])=>v!==null);
  const power=rows.filter(r=>r.slice(1,5).some(finite));
- const signature=r=>JSON.stringify(r.slice(1,5));
- const result=[];
+ const frozenRuns=powerOceanFrozenRuns(power);
+ const result=[],solarVeto=new Set();
  // An identical power vector can stay frozen across a contact gap.
  // Only SOC evidence resets at that boundary.
  let socStart=0;
  for(let a=0;a<power.length;){
-  let b=a+1;const sig=signature(power[a]);
-  while(b<power.length&&signature(power[b])===sig&&power[b][0]-power[b-1][0]<=15*MIN)b++;
-  const frozen=b-a>=3&&power[b-1][0]-power[a][0]>=PO_FREEZE;
+  const run=frozenRuns[a];
+  let b=a+1;
+  while(b<power.length&&frozenRuns[b]===run)b++;
   let direction=null,evidenceAt=null,anchor=null,previous=null,pending=null,fullSince=null,events=[];
-  if(frozen){
+  if(run){
    while(socStart<soc.length&&soc[socStart][0]<power[a][0]-PO_SOC_GAP)socStart++;
    for(let j=socStart;j<soc.length;j++){
     const [t,v]=soc[j];
@@ -729,18 +753,24 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
   for(let i=a;i<b;i++){
    const [at,gridW,homeW,solarW,batteryW]=power[i];
    let flow=powerOceanFlow({gridW,homeW,solarW,batteryW});
-   let reason='power',stuck=frozen&&at>=PO_EVIDENCE_START;
+   let reason='power',stuck=run!==null&&at>=PO_EVIDENCE_START;
    if(stuck){
     while(eventIndex<events.length&&events[eventIndex].at<=at+30000)event=events[eventIndex++];
     // This installation has no active PV; do not infer mains from SOC
     // while measured solar power is significant.
     if(event&&runAt.get(at)===runAt.get(event.at)&&event.at>=power[a][0]-30000&&
-       at-event.at<=PO_SOC_GAP&&(!finite(solarW)||solarW<=10)){
+       at-event.at<=PO_SOC_GAP&&!run.solarActive){
      flow={state:event.state,watts:null,inferred:true};reason=event.reason;
     }else{flow={state:'unknown',watts:null,inferred:true};reason='power-stuck';}
    }
    if(stuck&&at>=HOME_CONFIRM_FROM){
-    const mode=finite(solarW)&&solarW>10?'0':trend.get(Math.floor(at/MIN)*MIN)??'0';
+    // Replay also consults the trend between observations. Keep its solar
+    // exclusion through matching partial packets, never across a power gap.
+    if(run.solarActive&&solarW===null){
+     const from=i>a&&at-power[i-1][0]<=GAP?power[i-1][0]:at;
+     for(let t=Math.floor(from/MIN)*MIN;t<=at;t+=MIN)solarVeto.add(t);
+    }
+    const mode=run.solarActive?'0':trend.get(Math.floor(at/MIN)*MIN)??'0';
     if(mode==='1'&&holding.has(Math.floor(at/MIN)*MIN)){
      result.push({at,state:'holding',mode,frozen:true,reason:'soc-recharged',watts:null});
      continue;
@@ -760,7 +790,7 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
   }
   a=b;
  }
- return {readings:result,trend};
+ return {readings:result,trend,solarVeto};
 }
 export function recoverHomeDec11Bot(prior,now){
  const p=prior??emptyActual(),start=PO_EVIDENCE_START;
@@ -852,8 +882,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const {trend,readings}=analyzePowerOcean(samples,now);
- const direct=new Set(),solar=new Set(),powerModes=new Map();
+ const {trend,readings,solarVeto}=analyzePowerOcean(samples,now);
+ const direct=new Set(),powerModes=new Map();
  // A late import can split a previously interpolated outage. Withdraw only
  // the intervening minutes, even when PV prevents the SOC pass from running.
  const clearInterruptedOutage=(at,neighbor)=>{
@@ -867,7 +897,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   }
  };
  for(const r of samples??[])if(finite(r[3])&&r[3]>10)
-  for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solar.add(t);
+  for(let t=Math.floor(r[0]/MIN)*MIN-GAP;t<=Math.floor(r[0]/MIN)*MIN+GAP;t+=MIN)solarVeto.add(t);
  for(const [i,sample] of readings.entries()){
   const {at}=sample;
   let mode=sample.mode;
@@ -906,7 +936,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   }
   last={at,mode,frozen:sample.frozen};
  }
- for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solar.has(t)){
+ for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solarVeto.has(t)){
   // A separate SOC clock can land one minute outside the power series.
   // At either end of a contact run it cannot establish a switch on its own.
   const adjacent=!trend.has(t-MIN)?powerModes.get(t+MIN):
