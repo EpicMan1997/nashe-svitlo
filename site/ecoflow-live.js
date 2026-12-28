@@ -608,9 +608,12 @@
       const prior=actualHistory?.locations?.[key];
       const days=recent(prior?.days,raw.locations[key]?.days,/^[012345]{1440}$/);
       const coverage=recent(prior?.coverage,raw.locations[key]?.coverage,/^[01]{1440}$/);
-      locations[key]={days,lastAt:number(raw.locations[key]?.lastAt,0,Date.now()+60000),coverageAt:number(raw.locations[key]?.coverageAt,0,Date.now()+60000),coverage};
+      locations[key]={days,...(Number.isFinite(raw.locations[key]?.emptySince)?{emptySince:raw.locations[key].emptySince}:{}),lastAt:number(raw.locations[key]?.lastAt,0,Date.now()+60000),coverageAt:number(raw.locations[key]?.coverageAt,0,Date.now()+60000),coverage};
     }
     const next={version:1,locations,generatorSince:Object.hasOwn(raw,'generatorSince')?number(raw.generatorSince,0,Date.now()+60000):actualHistory?.generatorSince??null};
+    for(const [k,v] of Object.entries(raw.dischargeRates??{})){
+      if(KNOWN.has(k)&&Number.isFinite(v)&&v>=0&&v<=100)(next.dischargeRates??={})[k]=v;
+    }
     const sig=JSON.stringify(next);
     if(sig===actualSignature)return;
     actualSignature=sig;actualHistory=next;

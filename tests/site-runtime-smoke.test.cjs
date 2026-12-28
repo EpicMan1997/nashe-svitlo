@@ -1191,3 +1191,18 @@ test('Home frozen full charge never shows charging while graph follows measured 
  Object.assign(r,{poPowerStuck:false,supplyMode:'2',gridW:1,solarW:0,outputW:170,batteryW:-169,operation:'discharging'});
  assert.equal(m.window.NasheSvitloHomeGraphFlow().state,'discharging');
 });
+
+test('empty paired system and silent Ocean keep red cards until charging',()=>{
+ const readings={'solovky:d2':{socPercent:0,inputW:0,outputW:0,operation:'holding'}};
+ const m=mount({summary:()=>({status:'live',mqttEnabled:true}),reading:k=>readings[k]??null,
+  actual:()=>({locations:{home:{emptySince:1},solovky:{emptySince:1}},dischargeRates:{'solovky:d2':5}}),
+  statusFor:k=>readings[k]?'live':'waiting',subscribe(){},start(){}});
+ const card=id=>{m.events['svitlo:location-change']({detail:{id}});return m.get('eco-devices').innerHTML;};
+ for(const id of ['home','solovky']){
+  assert.match(card(id),/Повна розрядка/);
+  assert.match(card(id),/flow-discharging/);
+ }
+ assert.match(card('solovky'),/Середня розрядка.*102 W/);
+ readings['solovky:d2']={socPercent:0,inputW:400,outputW:0,operation:'charging'};
+ assert.doesNotMatch(card('solovky'),/Повна розрядка/);
+});

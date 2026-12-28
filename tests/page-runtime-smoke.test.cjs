@@ -1635,3 +1635,13 @@ test('Dacha shows a deficit against an explicit preliminary 24 h plan only after
  assert.equal(r.node('preliminaryComparison').hidden,true);
  assert.equal(r.node('factNote').textContent,'');
 });
+
+test('generator history merges duplicate archive and live periods across midnight',()=>{
+ const code=source.slice(source.indexOf('function generatorPeriods('),source.indexOf('function renderGeneratorLog('));
+ const periods=vm.runInNewContext(code+';generatorPeriods',{actualKyivMidnight:iso=>Date.parse(iso+'T00:00+02:00')});
+ const day='2026-12-28',start=Date.parse(day+'T21:30Z');
+ const log=periods({locations:{dacha:{days:{[day]:'0'.repeat(1290)+'3'.repeat(60)}}}},
+  {[day]:{actual:{segments:[[1410,1440,'3']]}}},start+3600000);
+ assert.equal(log.length,1);
+ assert.equal(log[0][1]-log[0][0],3600000);
+});

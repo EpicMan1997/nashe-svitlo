@@ -255,8 +255,13 @@ function dp3AtDischargeLimit(r){
       key, { ...place, devices: monitoredDevices(key,place.devices).map(device => {
         const value = live?.reading(key + ':' + device.id);
         const flow = operationFromReading(key + ':' + device.id, value);
-        const grace=!value&&device.type!=='battery'?live?.graceReading?.(key+':'+device.id)??null:null;
-        const empty=device.type==='battery'||grace?null:depletionEvidence(key+':'+device.id,value,flow);
+        const station=key+':'+device.id;
+        const tracked=station==='solovky:d2'||station==='home:po';
+        const actual=live?.actual?.();
+        const latched=tracked&&Number.isFinite(actual?.locations?.[key]?.emptySince);
+        const flat=tracked&&flow.state!=='charging'&&(latched||value?.socPercent===0);
+        const grace=!flat&&!value&&device.type!=='battery'?live?.graceReading?.(key+':'+device.id)??null:null;
+        const empty=flat?{soc:value?.socPercent??live?.lastKnownFor?.(station)?.soc??(key==='home'?1:0)}:device.type==='battery'||grace?null:depletionEvidence(key+':'+device.id,value,flow);
         return {
           ...device,
           graceReading:grace,
@@ -267,6 +272,8 @@ function dp3AtDischargeLimit(r){
           lastPowerOceanSoc:key==='home'&&device.id==='po'&&value&&!Number.isFinite(value.socPercent)?live?.cachedPowerOcean?.()??null:null,
           cachedPowerOcean: key==='home'&&device.id==='po'&&!value&&!empty&&!grace?live?.cachedPowerOcean?.()??null:null,
           depleted: Boolean(empty),
+          measuredEmpty:flat&&value?.socPercent===0,
+          averageRate:actual?.dischargeRates?.[station],
           lastDepletedSoc: empty?.soc ?? null,
           pct: empty ? 0 : value?.socPercent ?? (device.type === 'system' &&
             Array.isArray(value?.moduleSocPercent) && value.moduleSocPercent.length === device.batteryCount ?
@@ -281,9 +288,9 @@ function dp3AtDischargeLimit(r){
           inferredOperation: flow.inferred,
           maintenance: flow.maintenance===true,
           restingAtLimit: flow.restingAtLimit===true,
-          lowLoad: flow.lowLoad===true,
+          lowLoad: !empty&&flow.lowLoad===true,
           houseTrickle: flow.houseTrickle===true,
-          zeroFlow: flow.zeroFlow===true,
+          zeroFlow: !empty&&flow.zeroFlow===true,
           estimated: Boolean(empty)||value?.estimated === true,
           availability: live?.availabilityFor?.(key + ':' + device.id) || 'unavailable',
           // Unknown module SOC is never invented from a primary BMS value.
@@ -478,7 +485,7 @@ function dp3AtDischargeLimit(r){
       ? device.operation : 'unknown';
     const { label, sign } = device.depleted ? {label:'Повна розрядка',sign:'↓'} : (device.lowLoad||device.houseTrickle)
       ? {label:'Низьке навантаження',sign:'~'} : operationMeta[status];
-    const explanation=device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Статус «Підтримує заряд» тут означає відсутність виміряного потоку, а не підтвердження наявності мережі чи фактичного підтримання SOC.':device.houseTrickle?'Невелике фактичне розряджання до '+HOUSE_TRICKLE_W+' W за балансом входу й виходу. Це може бути заряджання телефона або інше мале навантаження; саме по собі не підтверджує відключення мережі. Вати й заряд показано без змін. Прогноз автономності будинку не розраховується за таким навантаженням.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.restingAtLimit?'Ймовірна підтримка заряду: 0 W на вході й виході, заряд поблизу 80% або 100%, без істотного падіння за доступними вимірами. Це не підтверджує наявність зовнішньої мережі чи фактичний ліміт станції.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation&&status==='discharging'?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
+    const explanation=device.measuredEmpty?'Заряд вичерпано. Очікуємо заряджання.':device.depleted?'Ймовірна повна розрядка (0% є оцінкою, не показником API) · останній заряд '+pctLabel(device.lastDepletedSoc)+' · очікуємо зв’язок':device.zeroFlow?'EcoFlow повідомляє 0 W на вході та виході. Статус «Підтримує заряд» тут означає відсутність виміряного потоку, а не підтвердження наявності мережі чи фактичного підтримання SOC.':device.houseTrickle?'Невелике фактичне розряджання до '+HOUSE_TRICKLE_W+' W за балансом входу й виходу. Це може бути заряджання телефона або інше мале навантаження; саме по собі не підтверджує відключення мережі. Вати й заряд показано без змін. Прогноз автономності будинку не розраховується за таким навантаженням.':device.lowLoad?'EcoFlow повідомляє 0 W зовнішньої потужності. Можливе мале навантаження або власне споживання станції; показані вати не змінюються.':device.restingAtLimit?'Ймовірна підтримка заряду: 0 W на вході й виході, заряд поблизу 80% або 100%, без істотного падіння за доступними вимірами. Це не підтверджує наявність зовнішньої мережі чи фактичний ліміт станції.':device.maintenance?'Підтримка ліміту 80% (профіль сайту): штатний цикл 77–80%; фактичні показники не змінено':device.inferredOperation&&status==='discharging'?'Розряджання визначено за доступними показниками, не прямим вимірюванням батареї':'';
     const moving=!device.depleted&&!device.lowLoad&&(status==='charging'||status==='discharging');
     return '<span class="eco-operation eco-operation-' + status + (moving?' eco-flow-motion':'') + '">' +
       '<span class="eco-operation-icon" aria-hidden="true">' + sign + '</span>' +
@@ -1022,7 +1029,11 @@ function dp3AtDischargeLimit(r){
         const old=d.graceReading;
         const display=old?{...d,graceDisplay:true,pct:old.socPercent,inputW:old.inputW,outputW:old.outputW,
           operation:d.id==='po'?powerOceanFlow(old).state:'unknown',runtimeMinutes:null,chargeMinutes:null,batteryW:null,solarW:null}:d;
-        const markup=addon?systemView(display,addon):d.type==='system'?powerOceanView(display):deviceView(display);
+        let markup=addon?systemView(display,addon):d.type==='system'?powerOceanView(display):deviceView(display);
+        if(Number.isFinite(d.averageRate)){
+          const mean=Math.round(d.averageRate*(d.capacityWh+(addon?.capacityWh||0))/100);
+          markup=markup.replace('</article>','<div class="eco-average">Середня розрядка <strong>≈ '+mean+' W</strong></div></article>');
+        }
         const wasWide=old&&Number.isFinite(old.outputW)&&Number.isFinite(old.inputW)&&old.outputW-old.inputW>2;
         active.push({id:d.id,markup,secondary:isDachaSecondary(d),wide:Boolean(addon)||d.type==='system'||markup.includes('eco-autonomy-runtime')||Boolean(wasWide)});
       }

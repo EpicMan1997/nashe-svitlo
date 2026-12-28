@@ -3,6 +3,14 @@
 (() => {
   'use strict';
   const english = {
+      "Історія генератора": "Generator history",
+      "Середня розрядка": "Average discharge",
+      "Витрата, л/год": "Fuel use, L/h",
+      "Ціна, ₴/л": "Price, ₴/L",
+      "Архів ще не завантажено": "Archive not loaded yet",
+      "Оцінка пального для навантаження 3–4 кВт. Умовні значення можна змінити.": "Fuel estimate at 3–4 kW. Edit the example values below.",
+      "Заряд вичерпано. Очікуємо заряджання.": "Battery empty. Waiting for charging.",
+
       "Наше Світло": "Nashe Svitlo",
       "Збіг": "Match",
       "Дані є за": "Data covers",

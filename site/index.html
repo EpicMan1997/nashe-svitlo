@@ -50,7 +50,7 @@ if(document.visibilityState!=='hidden' && typeof AbortController==='function'){
  },{once:true});
 })();
 </script>
-<script src="./ecoflow-live.js?v=231" defer></script><script src="./ecoflow.js?v=231" defer></script>
+<script src="./ecoflow-live.js?v=232" defer></script><script src="./ecoflow.js?v=232" defer></script>
 <style>
 html{background:#0f172a}
 #launch{color:#f8fafc;position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0f172a;z-index:9999;font:750 21px system-ui}
@@ -546,7 +546,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .actual-block{margin:8px 0 16px;padding:12px;border:1px solid #354861;background:#172438;border-radius:12px;min-width:0}
 .actual-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.actual-head span{font-size:11px;color:#a8bad2}
 .actual-bar{height:13px;background:#475569;position:relative;border-radius:4px;margin-top:14px;overflow:visible}
-.actual-segment{position:absolute;height:100%;top:0}.actual-1{background:#22c55e}.actual-2{background:#ef4444}.actual-3{background:#f59e0b}.actual-0{background:#475569}
+.actual-segment{position:absolute;height:100%;top:0}.actual-1{background:#22c55e}.actual-2{background:#ef4444}.actual-3{background:#facc15}.actual-0{background:#475569}
 .actual-mark{position:absolute;width:3px;height:21px;top:-4px;z-index:2;border-radius:2px}
 .actual-axis,.actual-legend{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#c3d0e1;margin:5px 0}.actual-legend{justify-content:flex-start;gap:6px 12px}.actual-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
 .actual-block p{margin:7px 0 0;font-size:11px}.actual-season{margin-top:22px}.actual-season>p{line-height:1.5}.actual-history{margin-top:10px}.actual-table{overflow:auto}.actual-table table{width:100%;font-size:11px;border-collapse:collapse;white-space:nowrap}.actual-table th,.actual-table td{padding:6px 4px;text-align:left;border-bottom:1px solid #354861}
@@ -640,7 +640,7 @@ h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #languageToggle{grid-column:3;grid-row:1;justify-self:end;flex:none;min-width:44px;min-height:40px;border:1px solid #40546f;border-radius:12px;background:#19283d;color:#c4ddff;font:700 14px system-ui;cursor:pointer}
 #languageToggle:hover,#languageToggle:focus-visible{background:#29466a;color:white}
 html[lang=en] .fact-prefix:empty{display:none}
-</style><link rel="stylesheet" href="./ecoflow.css?v=231">
+</style><link rel="stylesheet" href="./ecoflow.css?v=232">
 <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite"><span class="pull-refresh-icon" aria-hidden="true"></span><span id="pullRefreshText">Потягни вниз для оновлення</span></div><main><header><div class="location-shell"><h1><img class="head-icon" src="./favicon.svg" alt="" aria-hidden="true"><button class="location-button" id="locationButton" type="button" aria-controls="locationMenu" aria-expanded="false"><span id="locationLabel">Дача</span></button></h1><div class="location-menu" id="locationMenu" hidden><button type="button" data-location="dacha">Дача <small class="location-group-hint" hidden></small></button><button type="button" data-location="home">Дім <small class="location-group-hint" hidden></small></button><button type="button" data-location="solovky">Соловко <small class="location-group-hint" hidden></small></button><button type="button" data-location="naumenky">Науменко <small class="location-group-hint" hidden></small></button></div></div><button type="button" id="languageToggle" aria-label="Switch to English" lang="en">EN</button><div class="clock-view">
   <div class="site-clock" id="clock" aria-label="Час у Києві"><time id="kyivTime">--:--:--</time><span id="kyivDate"></span></div>
 </div></header>
@@ -746,6 +746,14 @@ html[lang=en] .fact-prefix:empty{display:none}
             <div class="actual-generator-actions"><button type="button" id="actualGenConfirm">Підтвердити</button><button type="button" id="actualGenCancel">Скасувати</button></div>
           </div>
           <p id="actualGeneratorResult" class="muted" role="status"></p>
+          <details id="generatorRecords"><summary>Історія генератора</summary>
+            <div id="generatorLog"></div>
+            <p class="muted">Оцінка пального для навантаження 3–4 кВт. Умовні значення можна змінити.</p>
+            <div class="actual-gen-dates">
+              <label>Витрата, л/год <input id="generatorFuel" type="number" min="0.1" max="20" step="0.1" value="1.8"></label>
+              <label>Ціна, ₴/л <input id="generatorPrice" type="number" min="1" max="1000" step="0.01" value="60"></label>
+            </div>
+          </details>
         </div>
         <div class="eco-generator-facts">
           <div><strong>5 <small>кВт</small></strong><span>Номінал · макс. 5,5 кВт</span></div>
@@ -774,7 +782,7 @@ html[lang=en] .fact-prefix:empty{display:none}
 .daily-history-row>strong{font-size:11px;color:#b9c9dd}
 .daily-history-bar{position:relative;height:26px;border-radius:6px;overflow:hidden;background:#344155}
 .daily-history-bar i{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;font-size:11px;font-weight:750;color:white;white-space:nowrap}
-.daily-history-bar .h1{background:#16a34a}.daily-history-bar .h2{background:#dc2626}.daily-history-bar .h3{background:#b77916}
+.daily-history-bar .h1{background:#16a34a}.daily-history-bar .h2{background:#dc2626}.daily-history-bar .h3{background:#facc15}
 .daily-history-axis{margin-left:44px;display:flex;justify-content:space-between;font-size:11px;color:#b9c9dd}
 .daily-history-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .daily-history-metrics div{padding:9px;border-radius:8px;background:#223852;font-size:11px;color:#b9c9dd}

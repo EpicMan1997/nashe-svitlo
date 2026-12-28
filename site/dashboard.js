@@ -1405,6 +1405,7 @@ function showToday(delta=0,partial=false){
 }
 function renderActualSchedule(n=now()){
  const host=$('actualScheduleHost'),info=$('actualInfoDetail'),layer=$('actualGraphLayer'),boundaryLayer=$('actualBoundaryLayer'),live=window.NasheSvitloEcoFlowLive?.actual?.();
+ renderGeneratorLog();
  const gen=$('actualGeneratorStatus');
  const toggle=$('actualGenToggle'),running=live?.generatorSince!=null;
  if(gen){gen.textContent=live?(running?'Генератор працює з '+actualTimeFormat.format(new Date(live.generatorSince))+' · облік мережі призупинено':'Генератор вимкнений · облік мережі активний'):'Очікуємо дані моніторингу';gen.classList.toggle('generator-running',running);}
@@ -1482,7 +1483,7 @@ function renderActualSchedule(n=now()){
  }
  const visual=binaryFact?rendered:actualVisualGeometry(rendered);
  actualWallState={location:locationId,iso:n.iso,visual,wall,liveTail,gaps};
- const colors={'1':'var(--green)','2':'var(--red)','3':'#f59e0b'};
+ const colors={'1':'var(--green)','2':'var(--red)','3':'#facc15'};
  // One hard-stop gradient eliminates subpixel seams between positioned elements.
  const stops=visual.map(r=>(colors[r.mode]??'transparent')+' '+pct(r.visualA)+'%, '+(colors[r.mode]??'transparent')+' '+pct(r.visualB)+'%').join(', ');
  const segments=visual.filter(r=>colors[r.mode]).map(r=>timelineSegment(r.mode,r.a,r.b,r.gaps,true,r.visualA,r.visualB)).join('');
@@ -1832,6 +1833,60 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&seasonHelpTrigger)closeSeasonHelp(true)});
 window.addEventListener('scroll',()=>{if(seasonHelpTrigger)closeSeasonHelp()},true);
 window.addEventListener('resize',()=>{if(seasonHelpTrigger)closeSeasonHelp()});
+function generatorPeriods(live,archive,until){
+ const ranges=[];
+ for(const [iso,row] of Object.entries(archive??{})){
+  const midnight=actualKyivMidnight(iso);
+  for(const [a,b,mode] of row.actual?.segments??[])if(mode==='3')ranges.push([midnight+a*60000,midnight+b*60000]);
+ }
+ for(const [iso,line] of Object.entries(live?.locations?.dacha?.days??{})){
+  const base=Date.parse(iso+'T00:00Z');
+  for(const m of line.matchAll(/3+/g))ranges.push([base+m.index*60000,base+(m.index+m[0].length)*60000]);
+ }
+ if(Number.isFinite(live?.generatorSince))ranges.push([Math.floor(live.generatorSince/60000)*60000,until]);
+ const merged=[];
+ for(const [start,end] of ranges.sort((x,y)=>x[0]-y[0])){
+  const last=merged.at(-1),stop=Math.min(end,until);
+  if(!(stop>start))continue;
+  if(last&&start<=last[1])last[1]=Math.max(last[1],stop);
+  else merged.push([start,stop]);
+ }
+ return merged.reverse();
+}
+function renderGeneratorLog(){
+ const target=$('generatorLog');
+ if(!target||!$('generatorRecords')?.open)return;
+ const live=window.NasheSvitloEcoFlowLive?.actual?.();
+ const periods=generatorPeriods(live,seasonResponse?.history?.dacha,Math.floor(Date.now()/60000)*60000);
+ const rate=Number($('generatorFuel').value),price=Number($('generatorPrice').value);
+ const cost=m=>rate>0&&price>0&&rate<=20&&price<=1000?' · ≈ '+Math.round(m*rate*price/60)+' ₴':'';
+ const duration=m=>Math.floor(m/60)+' год '+m%60+' хв';
+ const date=new Intl.DateTimeFormat('uk-UA',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'Europe/Kyiv'});
+ const total=periods.reduce((sum,[a,b])=>sum+(b-a)/60000,0);
+ target.innerHTML=(seasonResponse?'':'<p>Архів ще не завантажено</p>')+
+  '<strong>'+duration(total)+cost(total)+'</strong>'+periods.map(([a,b])=>{
+   const m=(b-a)/60000;
+   const end=live?.generatorSince>=a&&live.generatorSince<=b?'Працює':
+    (date.format(b)===date.format(a)?'':date.format(b)+' ')+actualTimeFormat.format(b);
+   return '<p>'+date.format(a)+' · '+actualTimeFormat.format(a)+'–'+end+'<br><b>'+duration(m)+cost(m)+'</b></p>';
+  }).join('');
+}
+$('generatorRecords')?.addEventListener('toggle',async()=>{
+ if(!$('generatorRecords').open)return;
+ renderGeneratorLog();
+ await refreshSeasonStats();
+ renderGeneratorLog();
+});
+for(const id of ['generatorFuel','generatorPrice']){
+ const field=$(id);
+ if(!field)continue;
+ try{const stored=localStorage.getItem(id);if(stored)field.value=stored;}catch{}
+ field.addEventListener('input',()=>{
+  if(field.validity?.valid)try{localStorage.setItem(id,field.value);}catch{}
+  renderGeneratorLog();
+ });
+}
+
 let seasonLoading=false;
 let seasonTag=null;
 async function refreshSeasonStats(){

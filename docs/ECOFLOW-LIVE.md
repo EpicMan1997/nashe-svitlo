@@ -469,3 +469,11 @@ The audit found fresh input/output totals in only one of four cycles while SOC w
 When packets share a power timestamp, the first valid SOC and its own timestamp stay together, including implicit timestamps and zero charge. Missing power fields can still be supplemented. Existing stored samples are not rewritten. Frozen power analysis advances through sorted SOC observations while retaining the same 45-minute lookback and 30-second alignment tolerance.
 
 ACTUAL_HISTORY_QUALITY uses the last snapshot with history. It reports completed Kyiv minutes for yesterday and today, with separate automatic, confirmed, generator-excluded and unknown bins. Missing or malformed UTC blocks count as unknown. This measures coverage, not correctness of inferred supply. No extra device requests. RIVER2_CYCLE_PATHS shows the set of observed origins per cycle including expiry, without implying temporal order. Retained readings are not new packets. Rollback uses the preceding active gateway version and a source revert. No schema migration.
+
+### 28.12.26 · v49 / 1.6.0
+
+На Соловко нульовий заряд DELTA 2 та нульова потужність не доводять повернення мережі. Для Дому зникнення PowerOcean після розряду до 1% за наявності інших станцій дає оцінку повної розрядки. Облік триває до нових даних про заряджання або зростання заряду. Вихідні хвилини та час зв’язку залишаються окремими. Власник підтвердив відключення обох локацій 06:30–18:23 за Києвом, далі працює оцінка. На Дачі період 15:33–16:33 віднесено до генератора за підтвердженням власника і межами телеметрії.
+
+Журнал об’єднує хвилини з архіву й оперативного графіка без повторів. Приклад витрати та ціни можна змінити на пристрої, усі суми переобчислюються за поточними параметрами. Це лише пальне.
+
+Середня потужність у ватах дорівнює падінню частки заряду, помноженому на номінальну ємність у Вт·год і поділеному на години спостереження. Потрібно понад шість годин вимірів. Перерва понад 15 хвилин розпочинає нове вікно. Минулі значення заряду не відновлюються з плану.

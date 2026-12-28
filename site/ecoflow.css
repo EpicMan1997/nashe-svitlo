@@ -2698,7 +2698,11 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .graph-with-actual .marker i{height:77px}
 .graph-with-actual .inspector i{height:81px}
 .timeline-on,.timeline-generator{position:absolute;top:0;height:100%;background:var(--green)}
-.timeline-generator{background:#f59e0b}
+.timeline-generator{background:#facc15;color:#162033}
+.eco-average{display:flex;justify-content:space-between;gap:8px;padding-top:9px;margin-top:10px;border-top:1px solid #ffffff26;font-size:13px;color:#dbeafe}
+#generatorLog{margin-top:12px;font-variant-numeric:tabular-nums}
+#generatorLog>strong{color:#facc15}
+#generatorLog p{padding:8px 0;border-bottom:1px solid #ffffff26;line-height:1.6}
 
 /* v137: separate factual event labels and a meaningful time horizon. */
 .graph-with-actual>.bar.actual-integrated{background:linear-gradient(to right,#475569 0%,#475569 var(--actual-now,0%),#253449 var(--actual-now,0%),#253449 100%)}
