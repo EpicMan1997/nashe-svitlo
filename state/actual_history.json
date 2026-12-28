@@ -5996,19 +5996,19 @@
         "generator": 0,
         "off": 382,
         "off_starts": 0,
-        "on": 1008,
+        "on": 567,
         "on_starts": 0,
         "plan": {
-          "covered": 1390,
-          "covered_off": 1030,
-          "matched": 742,
+          "covered": 949,
+          "covered_off": 829,
+          "matched": 502,
           "total": 1080
         },
         "recovered": 0,
         "segments": [
           [
             0,
-            561,
+            120,
             "1"
           ],
           [
@@ -6027,7 +6027,7 @@
             "2"
           ]
         ],
-        "unknown": 50
+        "unknown": 491
       }
     },
     "solovky": {
