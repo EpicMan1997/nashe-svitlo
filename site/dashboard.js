@@ -1403,6 +1403,18 @@ function showToday(delta=0,partial=false){
  }
  return text;
 }
+// Close visual seams only. Do not change measured runs, comparisons or generator time.
+function factColors(runs,elapsed){
+ return runs.map((r,i)=>{
+  if(r.mode!=='0'||r.visualB>elapsed)return r;
+  const left=runs[i-1],right=runs[i+1];
+  if(!left||!right||left.visualB!==r.visualA||right.visualA!==r.visualB)return r;
+  const adjacent=[left.mode,right.mode];
+  // Never extend a generator session. On an ambiguous switch prefer an outage.
+  const mode=adjacent.includes('2')||!adjacent.includes('1')?'2':'1';
+  return {...r,mode,gaps:r.b-r.a};
+ });
+}
 function renderActualSchedule(n=now()){
  const host=$('actualScheduleHost'),info=$('actualInfoDetail'),layer=$('actualGraphLayer'),boundaryLayer=$('actualBoundaryLayer'),live=window.NasheSvitloEcoFlowLive?.actual?.();
  renderGeneratorLog();
@@ -1482,10 +1494,11 @@ function renderActualSchedule(n=now()){
   r.gaps=0;for(let m=r.a;m<r.b;m++)if(wall[m]==='0')r.gaps++;
  }
  const visual=binaryFact?rendered:actualVisualGeometry(rendered);
- actualWallState={location:locationId,iso:n.iso,visual,wall,liveTail,gaps};
+ const painted=factColors(visual,minuteNow);
+ actualWallState={location:locationId,iso:n.iso,visual:painted,wall,liveTail,gaps};
  const colors={'1':'var(--green)','2':'var(--red)','3':'#facc15'};
  // One hard-stop gradient eliminates subpixel seams between positioned elements.
- const stops=visual.map(r=>(colors[r.mode]??'transparent')+' '+pct(r.visualA)+'%, '+(colors[r.mode]??'transparent')+' '+pct(r.visualB)+'%').join(', ');
+ const stops=painted.map(r=>(colors[r.mode]??'transparent')+' '+pct(r.visualA)+'%, '+(colors[r.mode]??'transparent')+' '+pct(r.visualB)+'%').join(', ');
  const segments=visual.filter(r=>colors[r.mode]).map(r=>timelineSegment(r.mode,r.a,r.b,r.gaps,true,r.visualA,r.visualB)).join('');
  if(layer)layer.style.setProperty('--actual-colors','linear-gradient(to right, '+stops+')');
  patchFactLayer(layer,segments);
@@ -1582,6 +1595,8 @@ $('actualGenExclude')?.addEventListener('click',()=>{
  if(!from||!to||Date.parse(from)>=Date.parse(to)){$('actualGeneratorResult').textContent='Вкажіть коректний початок і кінець.';return;}
  requestActualGenerator({action:'exclude',from,to},'Підтвердити виключення періоду');
 });
+// Autofill or Enter must not change the log without an explicit confirmation.
+$('actualGenAuth')?.addEventListener('submit',event=>event.preventDefault());
 $('actualGenConfirm')?.addEventListener('click',actualGenerator);
 $('actualGenCancel')?.addEventListener('click',clearActualGenerator);
 // Keep the confirmation open when switching to a password manager, but never retain a typed key in a hidden page.

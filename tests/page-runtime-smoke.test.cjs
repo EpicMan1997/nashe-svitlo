@@ -1645,3 +1645,25 @@ test('generator history merges duplicate archive and live periods across midnigh
  assert.equal(log.length,1);
  assert.equal(log[0][1]-log[0][0],3600000);
 });
+
+test('generator transitions paint to both edges without extending runtime or changing source evidence',()=>{
+ const fn=vm.runInNewContext(source.slice(source.indexOf('function factColors('),source.indexOf('function renderActualSchedule('))+';factColors');
+ const edges=[0,809,813,873,876,930,1440];
+ const runs=[...'203020'].map((mode,i)=>({mode,a:edges[i],b:edges[i+1],visualA:edges[i],visualB:edges[i+1]}));
+ const paint=fn(runs,930);
+ assert.equal(paint.map(r=>r.mode).join(''),'223220');
+ assert.equal(runs.map(r=>r.mode).join(''),'203020');
+ assert.equal(paint[2].b-paint[2].a,60);
+ runs[0].mode='1';
+ assert.equal(fn(runs,930)[1].mode,'1');
+ assert.equal(fn(runs,810)[1].mode,'0');
+});
+test('password manager field is scoped to generator and native submit cannot post the secret',()=>{
+ const form=html.match(/<form id="actualGenAuth"[\s\S]*?<\/form>/)[0];
+ assert.match(form,/autocomplete="username" value="generator"/);
+ assert.match(form,/id="actualAdminKey" type="password" autocomplete="current-password"/);
+ assert.doesNotMatch(form,/<input[^>]*type="password"[^>]* name=/);
+ const r=runDashboard();let blocked=false;
+ r.node('actualGenAuth').events.submit({preventDefault(){blocked=true;}});
+ assert.equal(blocked,true);
+});
