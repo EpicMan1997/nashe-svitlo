@@ -2097,14 +2097,14 @@
       "2026-12-28": {
         "day_minutes": 1440,
         "generator": 61,
-        "off": 876,
+        "off": 878,
         "off_starts": 4,
         "on": 438,
         "on_starts": 2,
         "plan": {
-          "covered": 1314,
-          "covered_off": 1213,
-          "matched": 887,
+          "covered": 1316,
+          "covered_off": 1215,
+          "matched": 889,
           "total": 1320
         },
         "recovered": 0,
@@ -2186,11 +2186,11 @@
           ],
           [
             1425,
-            1438,
+            1440,
             "2"
           ]
         ],
-        "unknown": 65
+        "unknown": 63
       }
     },
     "home": {
