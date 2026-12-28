@@ -923,9 +923,15 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
   powerModes.set(minute,independent?mode:null);
   if(at<writeFrom)continue;
   if(mode===null){last=null;continue;}
-  // At least one observed sample per bin. Never fill a future minute.
+  // Keep a corroborated import through agreeing repeats within its minute.
+  // Interpolation still uses each sample's own decision and exact clock.
+  const importing=sample.mode==='1';
+  const minuteMode=importing&&last?.minuteMode==='1'&&last.at>=minute?'1':mode;
   if(minute+MIN<=now){
-   put(minute,minute+MIN,mode);completedAt=Math.max(completedAt,at);
+   const next=readings[i+1];
+   const moreImports=importing&&next?.mode==='1'&&next.at<minute+MIN;
+   if(!moreImports)put(minute,minute+MIN,minuteMode);
+   completedAt=Math.max(completedAt,at);
    // Protect the direct observation even when corroboration withheld its mode.
    if(independent)direct.add(minute);
   }
@@ -934,7 +940,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    if(!last.frozen&&!sample.frozen&&mode!=='0')
     for(let t=Math.ceil(last.at/MIN)*MIN;t<minute;t+=MIN)direct.add(t);
   }
-  last={at,mode,frozen:sample.frozen};
+  last={at,mode,minuteMode,frozen:sample.frozen};
  }
  for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)&&!solarVeto.has(t)){
   // A separate SOC clock can land one minute outside the power series.
