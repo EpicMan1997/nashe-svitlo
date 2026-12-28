@@ -1667,3 +1667,18 @@ test('password manager field is scoped to generator and native submit cannot pos
  r.node('actualGenAuth').events.submit({preventDefault(){blocked=true;}});
  assert.equal(blocked,true);
 });
+
+test('timeline pointer shows only time, with no native tooltip over generator',()=>{
+ const snippet=source.slice(source.indexOf('function roundActualTime('),source.indexOf('function activeLocation('));
+ const segment=vm.runInNewContext('function pct(x){return x*100/1440}\n'+snippet+';timelineSegment');
+ for(const mode of ['1','2','3']){
+  const html=segment(mode,933,993,0,true);
+  assert.doesNotMatch(html,/ title=/);
+  assert.match(html,/role="img" aria-label="/);
+ }
+ const label={},inspect={style:{}};
+ vm.runInNewContext(source.slice(source.indexOf('const p=Math.max(0,Math.min(1,(e.clientX-box.left)'),source.indexOf(' label.style.transform=p<')),{
+  e:{clientX:960},box:{left:0,width:1440},label,inspect,out:[]
+ });
+ assert.equal(label.textContent,'16:00');
+});

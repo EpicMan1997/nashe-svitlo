@@ -6,7 +6,7 @@ function timelineSegment(mode,a,b,gaps=0,actual=false,visualA=a,visualB=b){
  const cls=mode==='2'?'off':mode==='1'?'timeline-on':'timeline-generator';
  const description=actual&&shown===0?'Менше 15 хв':outageDurationText(shown);
  const title=mode==='2'?'Відключення: '+description:mode==='1'?'Зі світлом: '+description:'Генератор: '+description;
- return '<i class="'+cls+'" style="left:'+pct(visualA)+'%;width:'+pct(visualB-visualA)+'%" title="'+esc(title+(gaps?' · Частину інтервалу оцінено':''))+'">'+(mode==='2'&&shown>=60?'<span class="outage-duration" aria-label="Відключення '+esc(description)+'"><span class="duration-full">'+esc(description)+'</span><span class="duration-short">'+esc(outageDurationCompact(shown))+'</span></span>':'')+'</i>';
+ return '<i class="'+cls+'" style="left:'+pct(visualA)+'%;width:'+pct(visualB-visualA)+'%" role="img" aria-label="'+esc(title+(gaps?' · Частину інтервалу оцінено':''))+'">'+(mode==='2'&&shown>=60?'<span class="outage-duration" aria-label="Відключення '+esc(description)+'"><span class="duration-full">'+esc(description)+'</span><span class="duration-short">'+esc(outageDurationCompact(shown))+'</span></span>':'')+'</i>';
 }function outageDurationText(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+' год'+(remainder?' '+remainder+' хв':'')}function outageDurationCompact(minutes){const hours=Math.floor(minutes/60),remainder=minutes%60;return hours+':'+String(remainder).padStart(2,'0')}function esc(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}function safeExternalUrl(value,fallback){
  try{const u=new URL(value);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href}catch{}
  return fallback;
@@ -156,12 +156,8 @@ if(known||emptyPlan)html+='<div class="metric-summary"><div class="metric-primar
  if(!box.width||e.target.closest?.('.actual-info-control')||e.clientX<box.left||e.clientX>box.right||graph.querySelector('.actual-help[aria-expanded="true"]')){
   inspect.hidden=true;return;
  }
- const p=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),m=Math.min(1425,Math.floor(p*96)*15),hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0'),isOff=out.some(a=>m>=minute(a[0])&&m<minute(a[1]));inspect.style.left=(p*100)+'%';inspect.hidden=false;const planLabel=!known?'невідомо':isOff?'без світла':'зі світлом';
- const n=now(),sample=Math.max(m,Math.min(m+7,n.h*60+n.m-1)),fact=actualWallState?.location===locationId&&actualWallState?.iso===n.iso?actualWallState.visual.find(r=>r.visualA<=sample&&sample<r.visualB)?.mode:null;
- const inferred=fact?actualWallState.gaps.find(g=>g.mode===fact&&sample>=g.a&&sample<g.b):null;
- const estimate=inferred||actualWallState?.wall[sample]==='0'||(actualWallState?.liveTail&&sample>=actualWallState.liveTail.start&&sample<actualWallState.liveTail.end);
- const factLabel=fact==='1'||fact==='2'?(estimate?'≈':'')+(fact==='1'?'зі світлом':'без світла'):fact==='3'?'генератор':'…';
- label.textContent=hh+':'+mm+' · '+(graph.classList.contains('graph-with-actual')?'План '+(known?(isOff?'−':'+'):'?')+' · Факт '+factLabel:planLabel);
+ const p=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),m=Math.min(1425,Math.floor(p*96)*15),hh=String(Math.floor(m/60)).padStart(2,'0'),mm=String(m%60).padStart(2,'0'),isOff=out.some(a=>m>=minute(a[0])&&m<minute(a[1]));inspect.style.left=(p*100)+'%';inspect.hidden=false;
+ label.textContent=hh+':'+mm;
  label.style.transform=p<0.17?'translateX(0)':p>0.83?'translateX(-100%)':'translateX(-50%)';label.style.left=p<0.17||p>0.83?'0':'50%';inspect.classList.toggle('during-outage',known&&isOff)};graph.addEventListener('pointerenter',show);graph.addEventListener('pointermove',show);graph.addEventListener('pointerdown',show);graph.addEventListener('pointerleave',()=>{inspect.hidden=true});graph.addEventListener('pointerup',e=>{if(e.pointerType==='touch'||e.pointerType==='pen')inspect.hidden=true});graph.addEventListener('pointercancel',()=>{inspect.hidden=true});graph.addEventListener('touchend',()=>{inspect.hidden=true},{passive:true});graph.addEventListener('touchcancel',()=>{inspect.hidden=true},{passive:true});}
 // One listener for releases outside the graph, even after repeated location changes.
 document.addEventListener('pointerup',e=>{
@@ -967,7 +963,6 @@ function actualRuns(days,iso,wallMinute){
  }
  return {start,count,runs,totals,elapsed};
 }
-let actualWallState=null;
 // A fresh dashboard creates new elements. Keep the source markup per element,
 // since lane placement adds inline styles that change serialized innerHTML.
 const factMarkup=new WeakMap();
@@ -1422,13 +1417,13 @@ function renderActualSchedule(n=now()){
  const toggle=$('actualGenToggle'),running=live?.generatorSince!=null;
  if(gen){gen.textContent=live?(running?'Генератор працює з '+actualTimeFormat.format(new Date(live.generatorSince))+' · облік мережі призупинено':'Генератор вимкнений · облік мережі активний'):'Очікуємо дані моніторингу';gen.classList.toggle('generator-running',running);}
  if(toggle){toggle.disabled=!live||actualGeneratorBusy;toggle.textContent=live?(running?'Позначити вимкнення':'Позначити запуск'):'Очікуємо дані…';toggle.classList.toggle('generator-running',running);}
- if(!host||tab!=='today'||!actualNames[locationId]){actualWallState=null;return;}
+ if(!host||tab!=='today'||!actualNames[locationId]){return;}
  if(layer)layer.style.setProperty('--actual-now',pct(n.h*60+n.m)+'%');
  if(layer){
   if(!live)layer.dataset.waiting='true';
   else delete layer.dataset.waiting;
  }
- if(!live){updateObservationHint('');showPlanMatch(0,0,0,true);showToday();actualWallState=null;if(layer){patchFactLayer(layer,'');layer.style.removeProperty('--actual-colors');}if(patchFactLayer(boundaryLayer,''))updateBoundaryLanes(n);if(info){info.textContent='Очікуємо серверні дані.';delete info.dataset.helpRows;}return;}
+ if(!live){updateObservationHint('');showPlanMatch(0,0,0,true);showToday();if(layer){patchFactLayer(layer,'');layer.style.removeProperty('--actual-colors');}if(patchFactLayer(boundaryLayer,''))updateBoundaryLanes(n);if(info){info.textContent='Очікуємо серверні дані.';delete info.dataset.helpRows;}return;}
  let days=ownerFullChargeDays(live.locations?.[locationId]?.days,locationId,n.iso,n,live.generatorSince);
  if(locationId==='home'&&n.iso==='2026-12-07'){
   const key='2026-12-07',raw=days?.[key]??'0'.repeat(1440);
@@ -1495,7 +1490,6 @@ function renderActualSchedule(n=now()){
  }
  const visual=binaryFact?rendered:actualVisualGeometry(rendered);
  const painted=factColors(visual,minuteNow);
- actualWallState={location:locationId,iso:n.iso,visual:painted,wall,liveTail,gaps};
  const colors={'1':'var(--green)','2':'var(--red)','3':'#facc15'};
  // One hard-stop gradient eliminates subpixel seams between positioned elements.
  const stops=painted.map(r=>(colors[r.mode]??'transparent')+' '+pct(r.visualA)+'%, '+(colors[r.mode]??'transparent')+' '+pct(r.visualB)+'%').join(', ');
