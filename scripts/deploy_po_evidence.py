@@ -45,7 +45,7 @@ def version_id(value):
     except (ValueError, TypeError, AttributeError):
         raise RuntimeError("invalid_version_identifier") from None
 
-def active_version():
+def active_deployment():
     deployments=api('/deployments').get('deployments', [])
     if not deployments:
         raise RuntimeError("missing_active_deployment")
@@ -53,7 +53,10 @@ def active_version():
     # Never silently replace a deliberately configured gradual deployment.
     if len(versions)!=1 or versions[0].get('percentage')!=100:
         raise RuntimeError("unexpected_split_deployment")
-    return version_id(versions[0].get('version_id'))
+    return version_id(versions[0].get('version_id')), deployments[0].get('id')
+
+def active_version():
+    return active_deployment()[0]
 
 def latest_version():
     versions=api('/versions').get('items', [])
@@ -96,6 +99,33 @@ def await_uploaded_content(original_latest, updated, attempts=12):
             time.sleep(3)
     raise RuntimeError('uploaded_content_not_verified')
 
+def activate_checked(candidate, previous, target, updated, settings, cron):
+    """Retry only an unchanged deployment, never a rollback or another release."""
+    if active_deployment() != previous or latest_version() != candidate:
+        raise RuntimeError('concurrent_deploy')
+    activate(candidate)
+    unchanged = True
+    for attempt in range(18):
+        time.sleep(5)
+        after = health()
+        current = active_deployment()
+        print('GATEWAY_HEALTH_CHECK '+json.dumps({'attempt':attempt+1, **after,
+              'candidate_active':current[0] == candidate}), flush=True)
+        if current[0] == candidate:
+            unchanged = False
+            if after['healthy'] and after['version'] == target and after.get('devices'):
+                return after
+        elif current != previous or not unchanged:
+            raise RuntimeError('concurrent_deploy')
+        elif attempt == 11 and previous[1] and after['healthy']:
+            if (fingerprint(executable(download()[1])) != fingerprint(updated)
+                    or bindings() != settings or schedules() != cron
+                    or latest_version() != candidate or active_deployment() != previous):
+                raise RuntimeError('concurrent_deploy')
+            print('GATEWAY_RETRY unchanged_deployment=true', flush=True)
+            activate(candidate)
+    raise RuntimeError('health_verification_failed')
+
 def main(verify_only=False):
     actual_source=Path('cloudflare/ecoflow/actual.mjs').read_text()
     version=re.search(r'SUPPLY_INFERENCE_VERSION=(\d+);',actual_source)
@@ -120,7 +150,7 @@ def main(verify_only=False):
     original_latest=latest_version()
     updated={name:('application/javascript+module',source)}
     same_content=fingerprint(original)==fingerprint(updated)
-    if same_content and before['version']==target and original_active==original_latest:
+    if same_content and before.get('devices') and before['version']==target and original_active==original_latest:
         print('GATEWAY_ALREADY_ACTIVE version='+str(target))
         return
     if fingerprint(executable(download()[1]))!=fingerprint(original) or active_version()!=original_active or latest_version()!=original_latest:
@@ -134,18 +164,11 @@ def main(verify_only=False):
             raise RuntimeError('content_not_verified')
         if bindings()!=before_bindings:raise RuntimeError('binding_changed')
         if schedules()!=before_schedules:raise RuntimeError('cron_changed')
-        if active_version() not in (original_active,candidate):
+        previous = active_deployment()
+        if previous[0] not in (original_active,candidate):
             raise RuntimeError('concurrent_deploy')
         print('GATEWAY_CONTENT_AND_SETTINGS_VERIFIED',flush=True)
-        # A content upload may leave the existing Durable Object on the old
-        # revision. Promote only our fingerprint-verified candidate.
-        activate(candidate)
-        for attempt in range(12):
-            time.sleep(5)
-            after=health()
-            print('GATEWAY_HEALTH_CHECK '+json.dumps({'attempt':attempt+1,**after}),flush=True)
-            if after['healthy'] and after['version']==target and active_version()==candidate:break
-        else:raise RuntimeError('health_verification_failed')
+        after = activate_checked(candidate, previous, target, updated, before_bindings, before_schedules)
         if bindings()!=before_bindings or schedules()!=before_schedules:
             raise RuntimeError('settings_changed_after_activation')
         print('GATEWAY_ACTIVE '+json.dumps(after)+' bindings_preserved=true cron_preserved=true')

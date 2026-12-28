@@ -69,5 +69,55 @@ class GatewayDeploymentTests(unittest.TestCase):
             api.assert_not_called()
 
 
+class ActivationTests(unittest.TestCase):
+    def setUp(self):
+        self.old = (FIRST, "initial")
+        self.new = (SECOND, "next")
+        self.content = {"worker.mjs": ("application/javascript+module", b"tested")}
+        self.status = {"healthy": True, "version": 48, "devices": 8}
+        for name, value in (("active_deployment", self.old), ("latest_version", SECOND),
+                            ("bindings", ["binding"]), ("schedules", ["cron"]),
+                            ("download", ("worker.mjs", self.content)), ("health", self.status),
+                            ("activate", None)):
+            mock = patch.object(deploy, name, return_value=value)
+            setattr(self, name, mock.start())
+            self.addCleanup(mock.stop)
+        sleep = patch.object(deploy.time, "sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def check_activation(self):
+        return deploy.activate_checked(SECOND, self.old, 48, self.content, ["binding"], ["cron"])
+
+    def test_same_schema_requires_active_candidate(self):
+        self.active_deployment.side_effect = [self.old]*14 + [self.new]
+        self.assertEqual(self.check_activation(), self.status)
+        self.assertEqual(self.activate.call_count, 2)
+
+    def test_retry_is_bounded(self):
+        with self.assertRaisesRegex(RuntimeError, "health_verification_failed"):
+            self.check_activation()
+        self.assertEqual(self.activate.call_count, 2)
+
+    def test_rollback_to_same_version_is_preserved(self):
+        self.active_deployment.side_effect = [self.old, (FIRST, "rollback")]
+        with self.assertRaisesRegex(RuntimeError, "concurrent_deploy"):
+            self.check_activation()
+        self.assertEqual(self.activate.call_count, 1)
+
+    def test_newer_upload_blocks_retry(self):
+        self.latest_version.side_effect = [SECOND, FIRST]
+        with self.assertRaisesRegex(RuntimeError, "concurrent_deploy"):
+            self.check_activation()
+        self.assertEqual(self.activate.call_count, 1)
+
+    def test_empty_gateway_cannot_pass(self):
+        self.active_deployment.side_effect = [self.old] + [self.new]*18
+        self.status["devices"] = 0
+        with self.assertRaisesRegex(RuntimeError, "health_verification_failed"):
+            self.check_activation()
+        self.assertEqual(self.activate.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
