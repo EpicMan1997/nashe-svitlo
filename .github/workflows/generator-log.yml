@@ -1,0 +1,23 @@
+name: Record generator use
+on:
+  push:
+    branches: [main]
+    paths: ['operations/generator.json']
+permissions:
+  contents: read
+concurrency:
+  group: generator-log
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Apply a recent accounting instruction once
+        if: github.run_attempt == 1
+        env:
+          ACTUAL_ADMIN_TOKEN: ${{ secrets.ACTUAL_ADMIN_TOKEN }}
+        run: python3 -I scripts/generator_log.py
