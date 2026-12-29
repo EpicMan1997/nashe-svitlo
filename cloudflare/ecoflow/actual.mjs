@@ -1006,65 +1006,122 @@ const gen28=Date.parse('2026-12-28T13:33Z');
 // Home reserve is a stop threshold, not proof of grid failure.
 // Check the preceding outage across UTC midnight and reject a later return.
 const HOME_RESERVE=10;
-function recentHomeOutage(days,stamp,now){
- if(!finite(stamp)||stamp>now||now-stamp>DAY)return false;
+function homeSupplyAroundSoc(days,stamp,now){
+ const minute=Math.floor(stamp/MIN)*MIN;
  let off=false;
- for(let t=stamp-20*MIN;t<=now;t+=MIN){
-  const mode=days?.[dateKey(t)]?.[Math.floor(t/MIN)%1440];
+ for(let t=minute-20*MIN;t<=now;t+=MIN){
+  const mode=days?.[dateKey(t)]?.[t/MIN%1440];
   if(mode==='1'||mode==='4'){
-   if(t>=stamp)return false;
+   if(t>=minute)return 'supplied';
    off=false;
-  }else if(t<stamp&&(mode==='2'||mode==='5'))off=true;
+  }else if(t<minute&&(mode==='2'||mode==='5'))off=true;
  }
- return off;
+ return off?'outage':'unknown';
 }
-export function trackEmptyStations(history,frame,now){
+// Only a device observation advances the discharge clock. The cache and raw
+// history can veto a delayed or conflicting SOC, never refresh its timestamp.
+export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
+ const read=(r,ttl)=>{
+  const at=powerOceanSocAt(r);
+  if(!finite(at)||at>now||now-at>ttl||r.estimated||r.retained||r.source==='official-api'||
+     conflictingCharge(r)||!finite(r.socPercent)||r.socPercent<0||r.socPercent>100)return null;
+  return {at,socPercent:r.socPercent,discharging:r.discharging};
+ };
+ const device=frame?.devices?.[TRACKED.home];
+ const direct=read(device,GAP),independent=read(separate,GAP);
+ const live=independent&&(!direct||independent.at>direct.at)?independent:direct;
+ const last=read(frame?.lastKnown?.[TRACKED.home],DAY);
+ const sample=live??last;
+ if(!sample)return null;
+ const {at,socPercent}=sample;
+ const supersedes=(t,value)=>t>at||t===at&&value!==socPercent;
+ for(const r of [direct,independent,last,read(frame?.cachedPowerOcean,DAY)]){
+  if(r&&supersedes(r.at,r.socPercent))return null;
+ }
+ // The same SOC may recur on several power packets, even across UTC midnight.
+ for(const row of rows){
+  if(!Array.isArray(row)||row.length<6||row.length>7||!finite(row[0])||row[0]>now||row[0]<at-MIN)continue;
+  const t=storedPowerOceanSocAt(row,now);
+  if(t!==null&&supersedes(t,row[5]))return null;
+ }
+ const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=30000;
+ return {...sample,live:Boolean(live),paired};
+}
+// A late recovery can shorten an outage already projected at Kyiv midnight.
+// Explicitly withdraw only completed minutes with no underlying observation.
+function withdrawEmptyTail(loc,end,now){
+ const stop=Math.floor(now/MIN)*MIN;
+ if(end>=stop)return loc;
+ const days={...loc.days},withdrawn={...loc.withdrawn};
+ for(let t=Math.floor(end/MIN)*MIN;t<stop;t+=MIN){
+  const day=dateKey(t),i=t/MIN%1440;
+  // A withdrawal requires a matching UTC block, even if the entire
+  // projected interval on that day has just been retracted.
+  days[day]??=zero;
+  if(days[day][i]!=='0')continue;
+  const mask=withdrawn[day]??zero;
+  withdrawn[day]=mask.slice(0,i)+'1'+mask.slice(i+1);
+ }
+ return {...loc,days,withdrawn};
+}
+export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now)){
  const changes={};
  for(const location of ['home','solovky']){
-  const key=TRACKED[location],loc=history.locations[location]??{};
+  const key=TRACKED[location];
+  let loc=history.locations[location]??{};
   const r=frame?.devices?.[key],last=frame?.lastKnown?.[key];
-  const at=Date.parse(r?.updatedAt);
-  const fresh=r&&!r.estimated&&!r.retained&&at<=now&&now-at<5*MIN;
-  const sample=fresh&&finite(r.socPercent)?r:last;
-  const home=location==='home';
-  const stamp=home?powerOceanSocAt(sample):Date.parse(sample?.updatedAt);
+  const home=location==='home',at=Date.parse(r?.updatedAt);
+  const fresh=r&&!r.estimated&&!r.retained&&at<=now&&
+   (home?r.source!=='official-api'&&!r.socOnly&&now-at<=GAP:now-at<5*MIN);
+  const live=home?homeSoc?.live:fresh&&finite(r.socPercent);
+  const sample=home?homeSoc:live?r:last;
+  const stamp=home?sample?.at:Date.parse(sample?.updatedAt);
   const grid=home&&fresh&&inferSupply(key,r)==='1';
   const direction=home&&fresh&&!r.poPowerStuck?powerOceanFlow(r).state:null;
   let reserve=home&&loc.atReserve===true;
   let since=loc.emptySince,periods=loc.emptyPeriods??[];
   const charging=!home&&fresh&&validPowerPair(r)&&r.inputW-r.outputW>2;
-  const rise=fresh&&finite(r.socPercent)&&r.socPercent>(reserve?HOME_RESERVE:home?1:0)&&
-   (!home||stamp>=(since??0)&&stamp<=now&&now-stamp<5*MIN&&!conflictingCharge(r));
-  const resumed=reserve&&fresh&&(direction==='discharging'||r.operation==='discharging'||
-   (finite(r.socPercent)&&r.socPercent<HOME_RESERVE&&r.socPercent>0));
   if(finite(since)){
-   if((charging||grid||rise||resumed)&&at>since){
-    periods=[...periods,[since,Math.floor(at/MIN)*MIN]].filter(([,b])=>b>now-KEEP);
+   const resumed=reserve&&fresh&&(direction==='discharging'||r.operation==='discharging');
+   const rise=live&&sample.socPercent>(reserve?HOME_RESERVE:home?1:0);
+   const below=reserve&&live&&sample.socPercent>0&&sample.socPercent<HOME_RESERVE;
+   // Order observations at full precision, even within a single UTC minute.
+   const end=Math.min((charging||grid||resumed)&&at>since?at:Infinity,
+                      (rise||below)&&stamp>since?stamp:Infinity);
+   if(finite(end)){
+    if(home)loc=withdrawEmptyTail(loc,end,now);
+    periods=[...periods,[since,home?end:Math.floor(end/MIN)*MIN]].filter(([,b])=>b>now-KEEP);
     since=null;
     reserve=false;
-   }else if(reserve&&fresh&&r.socPercent===0){
+   }else if(reserve&&live&&stamp>since&&sample.socPercent===0){
     reserve=false;
    }else continue;
   }else{
-   const discharged=sample?.socPercent===0;
+   if(grid||charging||!sample||!finite(stamp)||stamp>now||now-stamp>DAY||
+      stamp<=(periods.at(-1)?.[1]??0)||(!live&&!Object.keys(frame?.devices??{}).length))continue;
+   const discharged=sample.socPercent===0&&(!home||now-stamp<=GAP);
    const minute=Math.floor(stamp/MIN);
-   const before=loc.days?.[dateKey(finite(stamp)?stamp:now)]?.slice(Math.max(0,minute%1440-20),minute%1440);
-   const outage=sample?.discharging||/[25][02-5]*$/.test(before??'')||
-    (stamp>=incident28&&stamp<confirmedUntil);
-   const lost=location==='home'&&sample?.socPercent===1&&!fresh&&now-stamp>=5*MIN&&outage;
-   if(home&&sample?.socPercent===HOME_RESERVE&&!sample.estimated&&!sample.retained&&
-      !conflictingCharge(sample)&&recentHomeOutage(loc.days,stamp,now)){
-    const stopped=fresh&&sample===r&&now-stamp<5*MIN&&direction==='holding'&&r.operation==='holding'&&
+   const lost=home&&sample.socPercent===1&&!fresh&&now-stamp>=5*MIN;
+   const threshold=home&&sample.socPercent===HOME_RESERVE;
+   if(!discharged&&!lost&&!threshold)continue;
+   const supply=home&&homeSupplyAroundSoc(loc.days,stamp,now);
+   if(supply==='supplied')continue;
+   if(lost&&!sample.discharging&&!(stamp>=incident28&&stamp<confirmedUntil)){
+    const before=loc.days?.[dateKey(stamp)]?.slice(Math.max(0,minute%1440-20),minute%1440);
+    if(!/[25][02-5]*$/.test(before??''))continue;
+   }
+   if(threshold){
+    if(supply!=='outage')continue;
+    const stopped=fresh&&sample.paired&&direction==='holding'&&r.operation==='holding'&&
      finite(r.gridW)&&Math.abs(r.gridW)<=10&&(!finite(r.solarW)||r.solarW<=10);
     const silent=!fresh&&now-stamp>=5*MIN&&now-stamp<=15*MIN&&Object.entries(frame?.devices??{}).some(([id,peer])=>{
      const age=now-Date.parse(peer?.updatedAt);
      return id!==key&&!peer?.estimated&&!peer?.retained&&age>=0&&age<5*MIN;
     });
     reserve=stopped||silent;
+    if(!reserve)continue;
    }
-   if(grid||charging||!(discharged||lost||reserve)||!finite(stamp)||stamp>now||now-stamp>DAY||
-      stamp<=(periods.at(-1)?.[1]??0)||(!fresh&&!Object.keys(frame?.devices??{}).length))continue;
-   since=minute*MIN;
+   since=home?stamp:minute*MIN;
   }
   changes[location]={...loc,emptySince:since,emptyPeriods:periods,...(home?{atReserve:reserve}:{})};
  }
@@ -1096,19 +1153,19 @@ function correctedMinutes(days,loc,location,now){
 // One private baseline per station. Keep samples out of the public minute archive.
 function exhaustedWindow(history,key,w){
  const empty=depletionMinute(history,key);
- return finite(empty)&&w.at>=empty&&w.at<empty+MIN&&
+ return finite(empty)&&w.at>=empty&&Math.floor(w.at/MIN)===Math.floor(empty/MIN)&&
   (w.last<=1||key===TRACKED.home&&history.locations.home.atReserve&&w.last===HOME_RESERVE);
 }
 function depletionMinute(history,key){
  const location=key.split(':')[0];
  return TRACKED[location]===key?history.locations?.[location]?.emptySince:null;
 }
-export function dischargeWindows(history,frame,now){
+export function dischargeWindows(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now)){
  const windows={...history.dischargeWindows};
  const modes={};
  for(const [location,key] of Object.entries(TRACKED)){
   const main=frame?.devices?.[key],stamp=Date.parse(main?.updatedAt);
-  if(!finite(stamp)||stamp>now||now-stamp>5*MIN)continue;
+  if(!finite(stamp)||stamp>now||now-stamp>(key===TRACKED.home?GAP:5*MIN))continue;
   modes[location]=inferSupply(key,main,history.locations?.[location],stamp,now);
   // A returning grid ends this outage even for stations missing from this frame.
   if(modes[location]==='1'){
@@ -1117,23 +1174,31 @@ export function dischargeWindows(history,frame,now){
    }
   }
  }
- for(const [key,r] of Object.entries(frame?.devices??{})){
-  const location=key.split(':')[0],prev=windows[key],at=Date.parse(r.updatedAt);
+ const readings=Object.entries(frame?.devices??{});
+ if(homeSoc?.live&&!frame?.devices?.[TRACKED.home])readings.push([TRACKED.home,homeSoc]);
+ for(const [key,r] of readings){
+  const location=key.split(':')[0],prev=windows[key],home=key===TRACKED.home;
+  if(home&&!homeSoc?.live)continue;
+  const powerAt=Date.parse(r.updatedAt);
+  const at=home?homeSoc.at:powerAt,soc=home?homeSoc.socPercent:r.socPercent;
   if(location==='dacha'&&finite(history.generatorSince)){delete windows[key];continue;}
-  if(!finite(at)||at>now||now-at>5*MIN||r.estimated||r.retained||!finite(r.socPercent)||
-     r.socPercent<0||r.socPercent>100||at<=(prev?.at??0))continue;
+  if(!finite(at)||at>now||now-at>5*MIN||r.estimated||r.retained||!finite(soc)||
+     soc<0||soc>100||at<=(prev?.at??0))continue;
+  // A new charge observation cannot make an old grid return current.
+  const currentPower=!home||!r.socOnly&&r.source!=='official-api'&&
+   powerAt<=now&&now-powerAt<=GAP&&powerAt>=(prev?.at??0);
   const supply=modes[location];
   const charging=r.operation==='charging'&&!r.poPowerStuck;
-  if(charging||supply==='1'||(prev&&r.socPercent>prev.last+1)){
+  if((currentPower&&(charging||supply==='1'))||(prev&&soc>prev.last+1)){
    delete windows[key];continue;
   }
   // Stop the elapsed-time clock at the last real sample, including repeated zeroes.
   if(prev&&exhaustedWindow(history,key,prev))continue;
   const draining=r.operation==='discharging'||(validPowerPair(r)&&r.outputW-r.inputW>2);
   if(!prev||at-prev.at>15*MIN){
-   if(supply==='2'||draining)windows[key]={start:at,initial:r.socPercent,last:r.socPercent,at};
+   if(currentPower&&(!home||homeSoc.paired)&&(supply==='2'||draining))windows[key]={start:at,initial:soc,last:soc,at};
    else delete windows[key];
-  }else windows[key]={...prev,at,last:r.socPercent};
+  }else windows[key]={...prev,at,last:soc};
  }
  if(finite(history.generatorSince))for(const k in windows)if(k.startsWith('dacha:'))delete windows[k];
  return {...history,dischargeWindows:windows};
@@ -1144,7 +1209,8 @@ export function meanDischarge(history,now){
   const hours=(w.at-w.start)/3600000;
   const exhausted=exhaustedWindow(history,key,w);
   if(key.startsWith('dacha:')&&finite(history.generatorSince))continue;
-  if(hours>6&&w.at<=now&&(now-w.at<=5*MIN||exhausted)&&w.initial>=w.last)
+  const ttl=key===TRACKED.home?GAP:5*MIN;
+  if(hours>6&&w.at<=now&&(now-w.at<=ttl||exhausted)&&w.initial>=w.last)
    averages[key]=(w.initial-w.last)/hours;
  }
  return averages;
@@ -1158,7 +1224,7 @@ export function publicActual(prior,now,days=3){
   if(location==='dacha'&&finite(p.generatorSince)){
    values=fill(values,Math.max(Math.floor(p.generatorSince/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(now/MIN)*MIN,'3',true);
   }
-  locations[location]={...(days<=3&&location==='home'&&loc.atReserve&&finite(loc.emptySince)?{atReserve:true}:{}),...(finite(loc.emptySince)?{emptySince:loc.emptySince}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
+  locations[location]={...(days<=3&&location==='home'&&loc.atReserve&&finite(loc.emptySince)?{atReserve:true}:{}),...(finite(loc.emptySince)?{emptySince:Math.floor(loc.emptySince/MIN)*MIN}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  if(days>3&&p.locations.home?.withdrawn){
   locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));

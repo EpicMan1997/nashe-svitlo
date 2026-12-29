@@ -135,7 +135,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   for(const key of STATIONS){
    const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
    const socAt=key==='home:po'?powerOceanSocAt(r):at;
-   if(key==='home:po'&&(!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
+   if(key==='home:po'&&(r?.retained===true||!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
    if(!r?.estimated&&!conflictingCharge(r)&&validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
     frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),discharging:r.discharging};
   }
