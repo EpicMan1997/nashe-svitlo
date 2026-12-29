@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=51;
+export const SUPPLY_INFERENCE_VERSION=52;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -1003,6 +1003,21 @@ const incident28=Date.parse('2026-12-28T04:30Z');
 const confirmedUntil=Date.parse('2026-12-28T16:23Z');
 const gen28=Date.parse('2026-12-28T13:33Z');
 
+// Home reserve is a stop threshold, not proof of grid failure.
+// Check the preceding outage across UTC midnight and reject a later return.
+const HOME_RESERVE=10;
+function recentHomeOutage(days,stamp,now){
+ if(!finite(stamp)||stamp>now||now-stamp>DAY)return false;
+ let off=false;
+ for(let t=stamp-20*MIN;t<=now;t+=MIN){
+  const mode=days?.[dateKey(t)]?.[Math.floor(t/MIN)%1440];
+  if(mode==='1'||mode==='4'){
+   if(t>=stamp)return false;
+   off=false;
+  }else if(t<stamp&&(mode==='2'||mode==='5'))off=true;
+ }
+ return off;
+}
 export function trackEmptyStations(history,frame,now){
  const changes={};
  for(const location of ['home','solovky']){
@@ -1011,16 +1026,24 @@ export function trackEmptyStations(history,frame,now){
   const at=Date.parse(r?.updatedAt);
   const fresh=r&&!r.estimated&&!r.retained&&at<=now&&now-at<5*MIN;
   const sample=fresh&&finite(r.socPercent)?r:last;
-  const stamp=Date.parse(sample?.updatedAt);
+  const home=location==='home';
+  const stamp=home?powerOceanSocAt(sample):Date.parse(sample?.updatedAt);
+  const grid=home&&fresh&&inferSupply(key,r)==='1';
+  const direction=home&&fresh&&!r.poPowerStuck?powerOceanFlow(r).state:null;
+  let reserve=home&&loc.atReserve===true;
   let since=loc.emptySince,periods=loc.emptyPeriods??[];
-  const charging=fresh&&(location==='home'?
-   !r.poPowerStuck&&r.operation==='charging'&&inferSupply(key,r)==='1':
-   validPowerPair(r)&&r.inputW-r.outputW>2);
-  const rise=fresh&&finite(r.socPercent)&&r.socPercent>(location==='home'?1:0);
+  const charging=!home&&fresh&&validPowerPair(r)&&r.inputW-r.outputW>2;
+  const rise=fresh&&finite(r.socPercent)&&r.socPercent>(reserve?HOME_RESERVE:home?1:0)&&
+   (!home||stamp>=(since??0)&&stamp<=now&&now-stamp<5*MIN&&!conflictingCharge(r));
+  const resumed=reserve&&fresh&&(direction==='discharging'||r.operation==='discharging'||
+   (finite(r.socPercent)&&r.socPercent<HOME_RESERVE&&r.socPercent>0));
   if(finite(since)){
-   if((charging||rise)&&at>since){
+   if((charging||grid||rise||resumed)&&at>since){
     periods=[...periods,[since,Math.floor(at/MIN)*MIN]].filter(([,b])=>b>now-KEEP);
     since=null;
+    reserve=false;
+   }else if(reserve&&fresh&&r.socPercent===0){
+    reserve=false;
    }else continue;
   }else{
    const discharged=sample?.socPercent===0;
@@ -1029,11 +1052,21 @@ export function trackEmptyStations(history,frame,now){
    const outage=sample?.discharging||/[25][02-5]*$/.test(before??'')||
     (stamp>=incident28&&stamp<confirmedUntil);
    const lost=location==='home'&&sample?.socPercent===1&&!fresh&&now-stamp>=5*MIN&&outage;
-   if(charging||!(discharged||lost)||!finite(stamp)||stamp>now||now-stamp>DAY||
+   if(home&&sample?.socPercent===HOME_RESERVE&&!sample.estimated&&!sample.retained&&
+      !conflictingCharge(sample)&&recentHomeOutage(loc.days,stamp,now)){
+    const stopped=fresh&&sample===r&&now-stamp<5*MIN&&direction==='holding'&&r.operation==='holding'&&
+     finite(r.gridW)&&Math.abs(r.gridW)<=10&&(!finite(r.solarW)||r.solarW<=10);
+    const silent=!fresh&&now-stamp>=5*MIN&&now-stamp<=15*MIN&&Object.entries(frame?.devices??{}).some(([id,peer])=>{
+     const age=now-Date.parse(peer?.updatedAt);
+     return id!==key&&!peer?.estimated&&!peer?.retained&&age>=0&&age<5*MIN;
+    });
+    reserve=stopped||silent;
+   }
+   if(grid||charging||!(discharged||lost||reserve)||!finite(stamp)||stamp>now||now-stamp>DAY||
       stamp<=(periods.at(-1)?.[1]??0)||(!fresh&&!Object.keys(frame?.devices??{}).length))continue;
    since=minute*MIN;
   }
-  changes[location]={...loc,emptySince:since,emptyPeriods:periods};
+  changes[location]={...loc,emptySince:since,emptyPeriods:periods,...(home?{atReserve:reserve}:{})};
  }
  return Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
 }
@@ -1061,6 +1094,11 @@ function correctedMinutes(days,loc,location,now){
 }
 
 // One private baseline per station. Keep samples out of the public minute archive.
+function exhaustedWindow(history,key,w){
+ const empty=depletionMinute(history,key);
+ return finite(empty)&&w.at>=empty&&w.at<empty+MIN&&
+  (w.last<=1||key===TRACKED.home&&history.locations.home.atReserve&&w.last===HOME_RESERVE);
+}
 function depletionMinute(history,key){
  const location=key.split(':')[0];
  return TRACKED[location]===key?history.locations?.[location]?.emptySince:null;
@@ -1090,8 +1128,7 @@ export function dischargeWindows(history,frame,now){
    delete windows[key];continue;
   }
   // Stop the elapsed-time clock at the last real sample, including repeated zeroes.
-  const empty=depletionMinute(history,key);
-  if(prev&&finite(empty)&&prev.at>=empty&&prev.last<=1)continue;
+  if(prev&&exhaustedWindow(history,key,prev))continue;
   const draining=r.operation==='discharging'||(validPowerPair(r)&&r.outputW-r.inputW>2);
   if(!prev||at-prev.at>15*MIN){
    if(supply==='2'||draining)windows[key]={start:at,initial:r.socPercent,last:r.socPercent,at};
@@ -1105,8 +1142,7 @@ export function meanDischarge(history,now){
  const averages={};
  for(const [key,w] of Object.entries(history.dischargeWindows??{})){
   const hours=(w.at-w.start)/3600000;
-  const empty=depletionMinute(history,key);
-  const exhausted=finite(empty)&&w.at>=empty&&w.at<empty+MIN&&w.last<=1;
+  const exhausted=exhaustedWindow(history,key,w);
   if(key.startsWith('dacha:')&&finite(history.generatorSince))continue;
   if(hours>6&&w.at<=now&&(now-w.at<=5*MIN||exhausted)&&w.initial>=w.last)
    averages[key]=(w.initial-w.last)/hours;
@@ -1122,7 +1158,7 @@ export function publicActual(prior,now,days=3){
   if(location==='dacha'&&finite(p.generatorSince)){
    values=fill(values,Math.max(Math.floor(p.generatorSince/MIN)*MIN,Math.floor((now-KEEP)/MIN)*MIN),Math.ceil(now/MIN)*MIN,'3',true);
   }
-  locations[location]={...(finite(loc.emptySince)?{emptySince:loc.emptySince}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
+  locations[location]={...(days<=3&&location==='home'&&loc.atReserve&&finite(loc.emptySince)?{atReserve:true}:{}),...(finite(loc.emptySince)?{emptySince:loc.emptySince}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  if(days>3&&p.locations.home?.withdrawn){
   locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));

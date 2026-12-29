@@ -189,3 +189,9 @@ Only the contact mask and the latest contact timestamp are added to the public h
 збіг годинників зі звітом колектора (`window_version:1`).
 `delivery` розрізняє неповний пакет, MQTT, резервне джерело та
 недоступність. Заряд, вати і серійні номери у рядку відсутні.
+
+## Home reserve (gateway v52, dashboard 1.7.3)
+
+PowerOcean runtime uses the nominal energy above the configured 10% reserve, with the existing efficiency factor. A reading of 10% alone does not establish an outage. After an outage within the preceding 20 minutes, the gateway checks for idle battery flow with negligible grid and solar power. Alternatively, it can infer a stop from a last observation at 10% if PowerOcean goes silent for 5 to 15 minutes while another device is reporting. A later grid observation prevents that inference.
+
+The live card shows the last percentage. The outage projection is separate from raw observations and does not renew their timestamps. Grid return, a rise above reserve or further discharge ends the reserve state. The 0% and 1% depletion rules still apply if the battery continues discharging. The reserve is a site setting for Home only.

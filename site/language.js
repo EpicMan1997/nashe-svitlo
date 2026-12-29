@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const english = {
+      "Досягнуто резерву 10%. Очікуємо відновлення живлення.": "10% reserve reached. Waiting for power to return.",
       "Останній запуск": "Last run",
       "Поточний запуск": "Current run",
       "Працює": "Running",

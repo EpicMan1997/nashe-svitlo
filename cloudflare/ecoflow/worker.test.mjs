@@ -1935,3 +1935,34 @@ test('completed discharge averages freeze at depletion only and clear on return'
   if(location==='solovky')assert.equal(back.dischargeWindows['solovky:r2'],undefined);
  }
 });
+
+test('Home reserve requires outage evidence and a stop, then releases on grid or further discharge',async()=>{
+ const {trackEmptyStations}=await import('./actual.mjs');
+ const t=Date.parse('2026-12-29T00:00Z'),minute=60000,key='home:po';
+ const p=emptyActual();
+ p.locations.home={days:{'2026-12-28':'0'.repeat(1438)+'22'}};
+ const sample=(a,extra={})=>({devices:{[key]:{updatedAt:new Date(a).toISOString(),socPercent:10,
+  operation:'holding',batteryW:0,gridW:0,solarW:0,...extra}}});
+ assert.equal(trackEmptyStations(emptyActual(),sample(t),t).locations.home,undefined);
+ for(const extra of [{batteryW:-100},{gridW:70},{poPowerStuck:true},{socPercent:11},{operation:'discharging'},{solarW:200},{socUpdatedAt:new Date(t-600000).toISOString()}])
+  assert.equal(trackEmptyStations(p,sample(t,extra),t),p);
+ const stopped=trackEmptyStations(p,sample(t),t);
+ assert.equal(stopped.locations.home.emptySince,t);
+ assert.equal(trackEmptyStations(stopped,sample(t+minute),t+minute),stopped);
+ const report=publicActual(stopped,t+6*minute).locations.home;
+ assert.equal(report.atReserve,true);
+ assert.equal(report.days['2026-12-29'].slice(0,7),'2222220');
+ assert.equal(publicActual(stopped,t+6*minute,9).locations.home.atReserve,undefined);
+ for(const extra of [{gridW:400},{socPercent:11},{socPercent:9,batteryW:-100},{batteryW:-70}]){
+  const next=trackEmptyStations(stopped,sample(t+6*minute,extra),t+6*minute);
+  assert.equal(next.locations.home.emptySince,null);
+  assert.equal(next.locations.home.atReserve,false);
+  assert.deepEqual(next.locations.home.emptyPeriods,[[t,t+6*minute]]);
+ }
+ const silent={devices:{},lastKnown:{[key]:{socPercent:10,updatedAt:new Date(t).toISOString(),discharging:true}}};
+ assert.equal(trackEmptyStations(p,silent,t+6*minute),p);
+ silent.devices['dacha:dp3']={updatedAt:new Date(t+6*minute).toISOString()};
+ assert.equal(trackEmptyStations(p,silent,t+6*minute).locations.home.atReserve,true);
+ p.locations.home.days['2026-12-29']='001'+'0'.repeat(1437);
+ assert.equal(trackEmptyStations(p,silent,t+6*minute),p);
+});

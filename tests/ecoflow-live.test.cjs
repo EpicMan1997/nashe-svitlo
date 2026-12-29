@@ -839,3 +839,17 @@ test('restored tab replaces a suspended poll, ignores its late response and coal
  assert.equal(f.api.actual().locations.dacha.days[day][0],'2');
  assert.equal(f.timerCount(),1);
 });
+
+test('worker carries a reserve flag only for an active Home depletion interval',async()=>{
+ const f=fixture(),url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ const state={atReserve:true,emptySince:f.now()-60000};
+ f.setSnapshotResponder(async u=>u===url?{ok:true,json:async()=>({version:1,mode:'worker-poll',emittedAt:new Date(f.now()).toISOString(),
+  devices:{},actual:{version:1,locations:{home:state,solovky:state}}})}:{ok:false});
+ await f.api.start();
+ assert.equal(f.api.actual().locations.home.atReserve,true);
+ assert.equal(f.api.actual().locations.solovky.atReserve,undefined);
+ delete state.emptySince;
+ await f.poll();
+ assert.equal(f.api.actual().locations.home.atReserve,undefined);
+});

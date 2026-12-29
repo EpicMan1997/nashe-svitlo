@@ -1206,3 +1206,23 @@ test('empty paired system and silent Ocean keep red cards until charging',()=>{
  readings['solovky:d2']={socPercent:0,inputW:400,outputW:0,operation:'charging'};
  assert.doesNotMatch(card('solovky'),/Повна розрядка/);
 });
+
+test('Home reserve preserves last SOC, charges normally and estimates time to the reserve',()=>{
+ let reading=null;
+ const actual={locations:{home:{emptySince:1,atReserve:true}}};
+ const m=mount({summary:()=>({status:'live',mqttEnabled:true}),reading:k=>k==='home:po'?reading:null,
+  actual:()=>actual,statusFor:()=>reading?'live':'waiting',subscribe(){},start(){}});
+ const card=()=>{m.events['svitlo:location-change']({detail:{id:'home'}});return m.get('eco-devices').innerHTML;};
+ assert.match(card(),/Повна розрядка/);
+ assert.match(card(),/data-eco-soc="10"/);
+ assert.doesNotMatch(card(),/eco-autonomy-runtime/);
+ reading={socPercent:10,gridW:0,batteryW:0,solarW:0,operation:'holding',supplyMode:'0'};
+ assert.match(card(),/Досягнуто резерву 10%/);
+ reading={...reading,batteryW:-100,operation:'discharging',supplyMode:'2',socPercent:9};
+ assert.doesNotMatch(card(),/Повна розрядка|eco-autonomy-runtime/);
+ reading={...reading,socPercent:10,gridW:400,batteryW:200,operation:'charging',supplyMode:'1'};
+ assert.doesNotMatch(card(),/Повна розрядка/);
+ actual.locations.home={};
+ reading={socPercent:20,batteryW:-425,gridW:0,outputW:425,solarW:0,operation:'discharging'};
+ assert.match(card(),/home:po:runtime:[^"]*" data-eco-number="60"/);
+});
