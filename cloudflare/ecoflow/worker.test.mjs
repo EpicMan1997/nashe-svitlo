@@ -1906,3 +1906,15 @@ test('average uses elapsed sample time and resets on generator',async()=>{
  assert.equal(meanDischarge(p,42*step)[key],6);
  assert.deepEqual(meanDischarge(dischargeWindows({...p,generatorSince:42*step},{},42*step),42*step),{});
 });
+
+test('withdraw only the Dec 28 Dacha test minute without editing raw observations',()=>{
+ const day='2026-12-28',now=Date.parse('2026-12-29T08:10Z');
+ const p=emptyActual(),line='0'.repeat(1137)+'333'+'0'.repeat(300);
+ p.locations.dacha={days:{[day]:line}};
+ const out=publicActual(p,now).locations.dacha.days[day];
+ assert.equal(out.slice(1137,1140),'303');
+ assert.equal(out.slice(813,873),'3'.repeat(60));
+ assert.equal(p.locations.dacha.days[day],line);
+ p.locations.dacha.days[day]=line.replace('333','323');
+ assert.equal(publicActual(p,now).locations.dacha.days[day].slice(1137,1140),'323');
+});

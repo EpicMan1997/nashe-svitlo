@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=49;
+export const SUPPLY_INFERENCE_VERSION=50;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -1041,6 +1041,11 @@ export function trackEmptyStations(history,frame,now){
 function correctedMinutes(days,loc,location,now){
  const end=Math.floor(now/MIN)*MIN;
  if(location==='dacha'){
+  // Owner withdrew the 20:58 Kyiv test. No independent grid reading for this minute.
+  const day='2026-12-28',row=days[day],testMinute=18*60+58;
+  if(row?.[testMinute]==='3'){
+   days={...days,[day]:row.slice(0,testMinute)+'0'+row.slice(testMinute+1)};
+  }
   return end>gen28&&now<gen28+KEEP?fill(days,gen28,Math.min(end,gen28+60*MIN),'3',true):days;
  }
  if(location!=='home'&&location!=='solovky')return days;
