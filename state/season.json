@@ -625,6 +625,34 @@
         ],
         "status": "normal",
         "total_minutes": 1320
+      },
+      "2026-12-29": {
+        "longest_interval": [
+          "08:00",
+          "17:00"
+        ],
+        "longest_minutes": 540,
+        "outages": [
+          [
+            "00:00",
+            "06:30"
+          ],
+          [
+            "08:00",
+            "17:00"
+          ],
+          [
+            "18:00",
+            "24:00"
+          ]
+        ],
+        "sources": [
+          "GPV",
+          "Карта світла",
+          "Київщина.info"
+        ],
+        "status": "normal",
+        "total_minutes": 1290
       }
     },
     "home": {
@@ -1278,6 +1306,28 @@
           [
             "16:00",
             "23:00"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1170
+      },
+      "2026-12-29": {
+        "longest_interval": [
+          "03:00",
+          "16:00"
+        ],
+        "longest_minutes": 780,
+        "outages": [
+          [
+            "03:00",
+            "16:00"
+          ],
+          [
+            "17:30",
+            "24:00"
           ]
         ],
         "sources": [
@@ -1946,6 +1996,28 @@
         ],
         "status": "preliminary",
         "total_minutes": 1110
+      },
+      "2026-12-29": {
+        "longest_interval": [
+          "07:00",
+          "22:30"
+        ],
+        "longest_minutes": 930,
+        "outages": [
+          [
+            "00:00",
+            "05:00"
+          ],
+          [
+            "07:00",
+            "22:30"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1230
       }
     },
     "solovky": {
@@ -2600,6 +2672,28 @@
           [
             "16:00",
             "23:00"
+          ]
+        ],
+        "sources": [
+          "Карта світла"
+        ],
+        "status": "preliminary",
+        "total_minutes": 1170
+      },
+      "2026-12-29": {
+        "longest_interval": [
+          "03:00",
+          "16:00"
+        ],
+        "longest_minutes": 780,
+        "outages": [
+          [
+            "03:00",
+            "16:00"
+          ],
+          [
+            "17:30",
+            "24:00"
           ]
         ],
         "sources": [
@@ -5528,6 +5622,28 @@
               ]
             ],
             "total_minutes": 1320
+          },
+          "2026-12-29": {
+            "longest_interval": [
+              "08:00",
+              "17:00"
+            ],
+            "longest_minutes": 540,
+            "outages": [
+              [
+                "00:00",
+                "06:30"
+              ],
+              [
+                "08:00",
+                "17:00"
+              ],
+              [
+                "18:00",
+                "24:00"
+              ]
+            ],
+            "total_minutes": 1290
           }
         },
         "home": {
