@@ -1684,15 +1684,21 @@ test('timeline pointer shows only time, with no native tooltip over generator',(
 });
 
 test('generator summary keeps last completed run beside active one and reprices on input',()=>{
- const code=source.slice(source.indexOf('function generatorPeriods('),source.indexOf("$('eco-select-generator')?.addEventListener"));
+ const code=source.slice(source.indexOf('function generatorPeriods('),source.indexOf("$('generatorRecords')?.addEventListener"));
  const day='2026-12-29',start=Date.parse(day+'T07:59Z');
  const live={generatorSince:start+7000,locations:{dacha:{days:{[day]:'0'.repeat(479)+'3'.repeat(97)}}}};
  const fields={generatorRecent:{},generatorLog:{},generatorRecords:{open:false},generatorFuel:{value:'1.8'},generatorPrice:{value:'60'}};
- const render=vm.runInNewContext(code+';renderGeneratorLog',{window:{NasheSvitloEcoFlowLive:{actual:()=>live}},$:id=>fields[id],
+ let onClick;
+ const render=vm.runInNewContext(code+';renderGeneratorLog',{document:{addEventListener:(name,fn)=>{if(name==='click')onClick=fn}},window:{NasheSvitloEcoFlowLive:{actual:()=>live}},$:id=>fields[id],
   Date:class extends Date{static now(){return start+96*60000}},actualKyivMidnight:iso=>Date.parse(iso+'T00:00+02:00'),
   actualTimeFormat:new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Kyiv'}),
   seasonResponse:{history:{dacha:{'2026-12-28':{actual:{segments:[[933,993,'3']]}}}}}});
- render();
+ const event={target:{closest:q=>q==='#eco-select-generator'}};
+ fields['eco-tab-generator']={hidden:true};
+ onClick(event);
+ assert.equal(fields.generatorRecent.innerHTML,undefined);
+ fields['eco-tab-generator'].hidden=false;
+ onClick(event);
  assert.match(fields.generatorRecent.innerHTML,/Поточний запуск.*09:59.*1 год 36 хв · ≈ 2,88 л · ≈ 173 ₴.*Останній запуск.*15:33–16:33.*1 год · ≈ 1,8 л · ≈ 108 ₴/);
  live.generatorSince=null;fields.generatorRecords.open=true;fields.generatorPrice.value='50';render();
  assert.match(fields.generatorRecent.innerHTML,/Останній запуск.*09:59–11:35.*144 ₴/);

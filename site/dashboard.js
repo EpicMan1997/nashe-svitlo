@@ -1890,11 +1890,12 @@ function renderGeneratorLog(){
   (periods.length?'<strong>Разом за історію · '+summary(total)+'</strong>':'')+
   periods.map(([a,b])=>'<p>'+interval([a,b])+'<br><b>'+summary((b-a)/60000)+'</b></p>').join('');
 }
-$('eco-select-generator')?.addEventListener('click',()=>queueMicrotask(()=>{
- if($('eco-tab-generator')?.hidden)return;
+// The deferred EcoFlow script changes visibility on the button itself.
+document.addEventListener('click',event=>{
+ if(!event.target.closest?.('#eco-select-generator')||$('eco-tab-generator')?.hidden)return;
  renderGeneratorLog();
  if(!seasonResponse)refreshSeasonStats().then(renderGeneratorLog);
-}));
+});
 $('generatorRecords')?.addEventListener('toggle',async()=>{
  if(!$('generatorRecords').open)return;
  renderGeneratorLog();

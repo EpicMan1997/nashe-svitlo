@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=50;
+export const SUPPLY_INFERENCE_VERSION=51;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -1061,19 +1061,37 @@ function correctedMinutes(days,loc,location,now){
 }
 
 // One private baseline per station. Keep samples out of the public minute archive.
+function depletionMinute(history,key){
+ const location=key.split(':')[0];
+ return TRACKED[location]===key?history.locations?.[location]?.emptySince:null;
+}
 export function dischargeWindows(history,frame,now){
  const windows={...history.dischargeWindows};
+ const modes={};
+ for(const [location,key] of Object.entries(TRACKED)){
+  const main=frame?.devices?.[key],stamp=Date.parse(main?.updatedAt);
+  if(!finite(stamp)||stamp>now||now-stamp>5*MIN)continue;
+  modes[location]=inferSupply(key,main,history.locations?.[location],stamp,now);
+  // A returning grid ends this outage even for stations missing from this frame.
+  if(modes[location]==='1'){
+   for(const id of Object.keys(windows)){
+    if(id.startsWith(location+':')&&windows[id].at<=stamp)delete windows[id];
+   }
+  }
+ }
  for(const [key,r] of Object.entries(frame?.devices??{})){
   const location=key.split(':')[0],prev=windows[key],at=Date.parse(r.updatedAt);
   if(location==='dacha'&&finite(history.generatorSince)){delete windows[key];continue;}
   if(!finite(at)||at>now||now-at>5*MIN||r.estimated||r.retained||!finite(r.socPercent)||
      r.socPercent<0||r.socPercent>100||at<=(prev?.at??0))continue;
-  const main=frame.devices[TRACKED[location]];
-  const supply=main&&inferSupply(TRACKED[location],main);
+  const supply=modes[location];
   const charging=r.operation==='charging'&&!r.poPowerStuck;
   if(charging||supply==='1'||(prev&&r.socPercent>prev.last+1)){
    delete windows[key];continue;
   }
+  // Stop the elapsed-time clock at the last real sample, including repeated zeroes.
+  const empty=depletionMinute(history,key);
+  if(prev&&finite(empty)&&prev.at>=empty&&prev.last<=1)continue;
   const draining=r.operation==='discharging'||(validPowerPair(r)&&r.outputW-r.inputW>2);
   if(!prev||at-prev.at>15*MIN){
    if(supply==='2'||draining)windows[key]={start:at,initial:r.socPercent,last:r.socPercent,at};
@@ -1087,7 +1105,10 @@ export function meanDischarge(history,now){
  const averages={};
  for(const [key,w] of Object.entries(history.dischargeWindows??{})){
   const hours=(w.at-w.start)/3600000;
-  if(hours>6&&now-w.at<=5*MIN&&w.initial>=w.last)
+  const empty=depletionMinute(history,key);
+  const exhausted=finite(empty)&&w.at>=empty&&w.at<empty+MIN&&w.last<=1;
+  if(key.startsWith('dacha:')&&finite(history.generatorSince))continue;
+  if(hours>6&&w.at<=now&&(now-w.at<=5*MIN||exhausted)&&w.initial>=w.last)
    averages[key]=(w.initial-w.last)/hours;
  }
  return averages;

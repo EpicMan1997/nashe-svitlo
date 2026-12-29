@@ -1918,3 +1918,20 @@ test('withdraw only the Dec 28 Dacha test minute without editing raw observation
  p.locations.dacha.days[day]=line.replace('333','323');
  assert.equal(publicActual(p,now).locations.dacha.days[day].slice(1137,1140),'323');
 });
+
+test('completed discharge averages freeze at depletion only and clear on return',async()=>{
+ const {dischargeWindows,meanDischarge}=await import('./actual.mjs');
+ const at=8*3600000,now=at+3600000;
+ for(const [key,last] of [['home:po',1],['solovky:d2',0]]){
+  const location=key.split(':')[0],w={start:0,initial:80+last,last,at};
+  const p={...emptyActual(),dischargeWindows:{[key]:w,'solovky:r2':w}};
+  assert.deepEqual(meanDischarge(p,now),{});
+  p.locations[location]={emptySince:at};
+  assert.deepEqual(meanDischarge(p,now),{[key]:10});
+  const repeat=dischargeWindows(p,{devices:{[key]:{updatedAt:new Date(now).toISOString(),socPercent:last}}},now);
+  assert.equal(meanDischarge(repeat,now)[key],10);
+  const back=dischargeWindows(repeat,{devices:{[key]:{updatedAt:new Date(now+1).toISOString(),socPercent:last,inputW:100,outputW:0,gridW:100,operation:'charging'}}},now+1);
+  assert.equal(back.dischargeWindows[key],undefined);
+  if(location==='solovky')assert.equal(back.dischargeWindows['solovky:r2'],undefined);
+ }
+});
