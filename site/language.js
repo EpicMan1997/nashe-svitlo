@@ -3,6 +3,10 @@
 (() => {
   'use strict';
   const english = {
+      "Останній запуск": "Last run",
+      "Поточний запуск": "Current run",
+      "Працює": "Running",
+      "Разом за історію": "History total",
       "Історія генератора": "Generator history",
       "Середня розрядка": "Average discharge",
       "Витрата, л/год": "Fuel use, L/h",

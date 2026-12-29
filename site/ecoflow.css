@@ -2700,6 +2700,10 @@ main>nav.tabs{margin-top:12px;margin-bottom:12px}
 .timeline-on,.timeline-generator{position:absolute;top:0;height:100%;background:var(--green)}
 .timeline-generator{background:#facc15;color:#162033}
 .eco-average{display:flex;justify-content:space-between;gap:8px;padding-top:9px;margin-top:10px;border-top:1px solid #ffffff26;font-size:13px;color:#dbeafe}
+#generatorRecent{margin-top:12px;font-variant-numeric:tabular-nums}
+#generatorRecent>div{padding:10px 12px;background:#101d30;border-radius:10px;margin-top:6px;line-height:1.55}
+#generatorRecent span{display:block;color:#bfcee0;font-size:13px}
+#generatorRecent strong{color:#facc15;display:block;font-size:16px}
 #generatorLog{margin-top:12px;font-variant-numeric:tabular-nums}
 #generatorLog>strong{color:#facc15}
 #generatorLog p{padding:8px 0;border-bottom:1px solid #ffffff26;line-height:1.6}

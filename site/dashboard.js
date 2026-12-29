@@ -1862,24 +1862,39 @@ function generatorPeriods(live,archive,until){
  }
  return merged.reverse();
 }
+function generatorEstimate(minutes,rate,price){
+ if(!(rate>=0.1&&rate<=20))return '';
+ const litres=minutes*rate/60;
+ const fuel=litres.toLocaleString('uk-UA',{maximumFractionDigits:2});
+ return ' · ≈ '+fuel+' л'+(price>=1&&price<=1000?' · ≈ '+Math.round(litres*price)+' ₴':'');
+}
 function renderGeneratorLog(){
- const target=$('generatorLog');
- if(!target||!$('generatorRecords')?.open)return;
+ const target=$('generatorLog'),recent=$('generatorRecent');
+ if(!target||!recent||$('eco-tab-generator')?.hidden)return;
  const live=window.NasheSvitloEcoFlowLive?.actual?.();
- const periods=generatorPeriods(live,seasonResponse?.history?.dacha,Math.floor(Date.now()/60000)*60000);
- const rate=Number($('generatorFuel').value),price=Number($('generatorPrice').value);
- const cost=m=>rate>0&&price>0&&rate<=20&&price<=1000?' · ≈ '+Math.round(m*rate*price/60)+' ₴':'';
- const duration=m=>Math.floor(m/60)+' год '+m%60+' хв';
+ const until=Math.floor(Date.now()/60000)*60000;
+ const periods=generatorPeriods(live,seasonResponse?.history?.dacha,until);
+ const rate=Number($('generatorFuel')?.value),price=Number($('generatorPrice')?.value);
  const date=new Intl.DateTimeFormat('uk-UA',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'Europe/Kyiv'});
+ const summary=m=>[m>=60?Math.floor(m/60)+' год':'',m%60||!m?m%60+' хв':''].filter(Boolean).join(' ')+generatorEstimate(m,rate,price);
+ const active=([a,b])=>Number.isFinite(live?.generatorSince)&&live.generatorSince>=a&&live.generatorSince<b&&b===until;
+ const interval=([a,b])=>date.format(a)+' · '+actualTimeFormat.format(a)+'–'+(active([a,b])?'Працює':
+  (date.format(b)===date.format(a)?'':date.format(b)+' ')+actualTimeFormat.format(b));
+ const card=([a,b])=>'<div><b>'+(active([a,b])?'Поточний запуск':'Останній запуск')+'</b><span>'+interval([a,b])+'</span><strong>'+summary((b-a)/60000)+'</strong></div>';
+ const html=periods.slice(0,periods.length&&active(periods[0])?2:1).map(card).join('');
+ recent.hidden=!html;
+ if(recent.innerHTML!==html)recent.innerHTML=html;
+ if(!$('generatorRecords')?.open)return;
  const total=periods.reduce((sum,[a,b])=>sum+(b-a)/60000,0);
  target.innerHTML=(seasonResponse?'':'<p>Архів ще не завантажено</p>')+
-  '<strong>'+duration(total)+cost(total)+'</strong>'+periods.map(([a,b])=>{
-   const m=(b-a)/60000;
-   const end=live?.generatorSince>=a&&live.generatorSince<=b?'Працює':
-    (date.format(b)===date.format(a)?'':date.format(b)+' ')+actualTimeFormat.format(b);
-   return '<p>'+date.format(a)+' · '+actualTimeFormat.format(a)+'–'+end+'<br><b>'+duration(m)+cost(m)+'</b></p>';
-  }).join('');
+  (periods.length?'<strong>Разом за історію · '+summary(total)+'</strong>':'')+
+  periods.map(([a,b])=>'<p>'+interval([a,b])+'<br><b>'+summary((b-a)/60000)+'</b></p>').join('');
 }
+$('eco-select-generator')?.addEventListener('click',()=>queueMicrotask(()=>{
+ if($('eco-tab-generator')?.hidden)return;
+ renderGeneratorLog();
+ if(!seasonResponse)refreshSeasonStats().then(renderGeneratorLog);
+}));
 $('generatorRecords')?.addEventListener('toggle',async()=>{
  if(!$('generatorRecords').open)return;
  renderGeneratorLog();
