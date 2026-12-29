@@ -101,6 +101,11 @@ def powerocean_mode(row, now):
     reason = row.get("poEvidenceReason")
     if reason in ("power-stuck", "history-unavailable", "no-matching-sample"):
         return reason
+    # A flat power stream can still have a usable SOC trend. Only count
+    # unresolved decisions here, after the known-supply guard above.
+    if (row.get("poPowerStuck") is True and
+            reason in ("soc-window-unknown", "soc-unconfirmed", "soc-window", "soc-trend")):
+        return "power-stuck"
     return "other-unknown"
 
 

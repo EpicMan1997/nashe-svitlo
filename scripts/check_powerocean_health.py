@@ -33,7 +33,9 @@ def powerocean_watts(row, now):
     balance=all(numeric(row.get(k)) and 0<=row[k]<=30000 for k in ("inputW","outputW","solarW"))
     if not (direct or balance):
         return "missing"
-    if powerocean_mode(row, now) == "power-stuck":
+    mode = powerocean_mode(row, now)
+    if mode == "power-stuck" or (mode == "known" and row.get("poPowerStuck") is True
+                                 and row.get("poEvidenceReason") in ("soc-window", "soc-trend", "soc-recharged", "soc-full")):
         return "frozen"
     if row.get("operation") not in ("charging","holding","discharging"):
         return "missing"
@@ -153,7 +155,7 @@ def main():
             print('::error::Fresh PowerOcean collector data has not reached the public gateway.')
             return 1
         if status == "power_stuck":
-            print("::warning::PowerOcean power reached the gateway but is frozen. Supply remains unknown.")
+            print("::warning::PowerOcean power is frozen. See the separate supply decision in CYCLE_DIAGNOSTICS.")
         elif status!='ok': print('::warning::PowerOcean sample delayed; do not infer supply from missing readings.')
         return 0
     except Exception:

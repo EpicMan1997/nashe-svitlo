@@ -28,3 +28,25 @@ class PowerOceanHealthTests(unittest.TestCase):
                        dict(batteryW=None), dict(batteryW=True), dict(source="official-api"),
                        dict(poEvidenceReason="history-unavailable")):
             self.assertEqual(powerocean_watts(dict(row, **change), now), "missing")
+
+    def test_frozen_stream_and_supply_decision_are_independent_per_cycle(self):
+        from check_powerocean_health import record_paths, cycle_diagnostics
+        now = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+        paths = {}
+        for i, (mode, reason) in enumerate([('0','soc-window-unknown'),('2','soc-window'),
+                                            ('0','history-unavailable'),('1','soc-recharged')]):
+            t = now + timedelta(minutes=i)
+            row = dict(source='private-mqtt', updatedAt=t.isoformat(), batteryW=-407,
+                       supplyMode=mode, poPowerStuck=True, poEvidenceReason=reason,
+                       operation='unknown' if mode=='0' else 'holding')
+            frame = {'devices':{'home:po':row},'mqttCollectionAt':t.isoformat()}
+            for _ in range(2):
+                record_paths(paths, frame, {}, t)
+            if reason != 'history-unavailable':
+                self.assertEqual(powerocean_watts(row,t),'frozen')
+        result = cycle_diagnostics(paths)
+        self.assertEqual(result['cycles'],4)
+        self.assertEqual(result['po_modes'],{'known':2,'history-unavailable':1,'power-stuck':1})
+        self.assertEqual(result['po_stuck_pct_of_unknown'],50)
+        self.assertEqual(result['po_unknown_by_soc']['power-stuck/missing'],1)
+        self.assertNotIn('407',str(result))
