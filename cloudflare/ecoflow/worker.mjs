@@ -1,4 +1,4 @@
-import {dischargeWindows,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
+import {dischargeWindows,powerOceanDischargeSoc,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 import {signedHeaders,requestApi,normalize,MIN_MS,MAX_MS,hmac,ApiError,validNumber,emptyFrame,collect} from './provider.mjs';
 import {independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
 import {telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,TELEGRAM_KEY,TELEGRAM_STATION,telegramEnabled} from './notifications.mjs';
@@ -61,9 +61,13 @@ export class TelemetryGate {
       let next=updateActual(old,otherReadings,now);
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
-      const candidates=[readings['home:po'],s.privateFrame?.devices?.['home:po'],
-        s.privateFrame?.lastKnown?.['home:po']?{...s.privateFrame.lastKnown['home:po'],socOnly:true}:null,s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,...['devices','lastKnown'].map(k=>independentPowerOceanSoc(s.privateFrame?.[k]?.['home:po'],now,900000))]
+      const home=s.privateFrame?.devices?.[TRACKED.home],last=s.privateFrame?.lastKnown?.[TRACKED.home];
+      const separate=independentPowerOceanSoc(home,now,900000);
+      const candidates=[readings[TRACKED.home],home,last?{...last,socOnly:true}:null,
+        s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,
+        separate,independentPowerOceanSoc(last,now,900000)]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
+      let homeSoc=null;
       try{
         let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==20;
         const dayKeys=new Set([new Date(now).toISOString().slice(0,10),new Date(now-86400000).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
@@ -101,6 +105,7 @@ export class TelemetryGate {
         const contactRows=old.locations?.home?.coverageAt==null?samples:
           samples.filter(row=>row[0]>=now-23*60000);
         next=trackPowerOceanContact(next,contactRows,now);
+        homeSoc=powerOceanDischargeSoc(s.frame,now,separate,samples);
         const po=s.frame?.devices?.['home:po'];
         if(po){
           const at=Date.parse(po.updatedAt),recent=classifyPowerOceanSamples(samples.filter(r=>r[0]>=now-3*3600000),now);
@@ -123,8 +128,8 @@ export class TelemetryGate {
       next=recoverHomeDec23Bot(recoverHomeDec11Bot(recoverHomeDec8Bot(next,now),now),now);
       next=recoverHomeDec24Bot(next,now);
       next=recoverDachaDec8Limit(next,now);
-      next=trackEmptyStations(next,s.frame,now);
-      next=dischargeWindows(next,s.frame,now);
+      next=trackEmptyStations(next,s.frame,now,homeSoc);
+      next=dischargeWindows(next,s.frame,now,homeSoc);
       if(next!==old)await this.saveHistory(next);
     });
   }
