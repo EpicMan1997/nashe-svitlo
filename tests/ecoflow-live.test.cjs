@@ -816,3 +816,26 @@ test('router requests a backup before expiry or on missing power, uses a newer c
   if(!partial){f.advance(16000);assert.equal(f.api.statusFor(key),'published');}
  }
 });
+
+test('restored tab replaces a suspended poll, ignores its late response and coalesces wake events',async()=>{
+ const f=fixture(),events={},url='https://nashe-svitlo-ecoflow.ssolovko.workers.dev/snapshot';
+ f.host.addEventListener=(name,fn)=>{events[name]=fn};
+ f.configure({enabled:true,mode:'worker',snapshotUrl:url,fallbackUrl:'./ecoflow-snapshot.json',streamUrl:''});
+ let count=0,release;
+ const reply=mode=>({ok:true,json:async()=>({version:1,mode:'worker-poll',emittedAt:new Date(f.now()).toISOString(),devices:{},
+  actual:{version:1,locations:{dacha:{days:{[new Date(f.now()).toISOString().slice(0,10)]:mode.repeat(1440)}}}}})});
+ f.setSnapshotResponder(async u=>u!==url?{ok:false}:++count===2?new Promise(resolve=>{release=resolve}):reply(count===1?'0':'2'));
+ await f.api.start();
+ const pending=f.poll();
+ f.advance(7200000);
+ events.pageshow({persisted:true});
+ events.focus();
+ f.documentEvents.visibilitychange();
+ await new Promise(setImmediate);
+ assert.equal(count,3);
+ const day=new Date(f.now()).toISOString().slice(0,10);
+ assert.equal(f.api.actual().locations.dacha.days[day][0],'2');
+ release(reply('1'));await pending;
+ assert.equal(f.api.actual().locations.dacha.days[day][0],'2');
+ assert.equal(f.timerCount(),1);
+});

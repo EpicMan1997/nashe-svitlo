@@ -44,19 +44,19 @@ function effectiveEmergency(key){
  return original;
 }
 async function reloadEmergency(){
- if(emergencyFetching||document.visibilityState==='hidden')return;
- emergencyFetching=true;
+ if(document.visibilityState==='hidden'||(emergencyFetching&&Date.now()-emergencyFetching.at<30000))return;
+ const request=emergencyFetching={at:Date.now()};
  try{
   const response=await fetch('https://raw.githubusercontent.com/EpicMan1997/nashe-svitlo/emergency-feed/emergency.json?t='+Date.now(),{cache:'no-store'});
   if(!response.ok)return;
   const next=await response.json();
-  if(next?.version!==1||!next.locations||!Number.isFinite(Date.parse(next.checked_at)))return;
+  if(request!==emergencyFetching||next?.version!==1||!next.locations||!Number.isFinite(Date.parse(next.checked_at)))return;
   if(emergencyFeed&&Date.parse(next.checked_at)<Date.parse(emergencyFeed.checked_at))return;
   const before=JSON.stringify(effectiveEmergency(locationId));emergencyFeed=next;
   if(before!==JSON.stringify(effectiveEmergency(locationId))){paint();events();window.dispatchEvent(new CustomEvent('svitlo:outage-update'));}
   else updateLocationHeader();
  }catch(e){/* keep last known evidence, never clear on fetch failure */}
- finally{emergencyFetching=false;}
+ finally{if(request===emergencyFetching)emergencyFetching=false;}
 }
 window.NasheSvitloOutageContext=function(key,n=now(),charging=false){
  const loc=data?.locations?.[key]||(key==='dacha'?{days:data?.days||{}}:null);
@@ -744,8 +744,8 @@ function tick(){
  if(date.textContent!==n.display)date.textContent=n.display;
  updateRefreshRing();const s=currentStatus(selected(n).entry);if(n.iso!==dayShown||s!==modeShown){dayShown=n.iso;paint(n);events()}const minuteKey=n.iso+':'+n.h+':'+n.m;if(minuteKey!==lastMovedMinute){lastMovedMinute=minuteKey;move(n);renderActualSchedule(n)}updateCurrentPower(n);if(n.s===0)window.dispatchEvent(new CustomEvent('svitlo:outage-update'))}let scheduleTag=null;
 async function reload(){
- if(document.visibilityState==='hidden'||scheduleFetchInProgress)return;
- scheduleFetchInProgress=true;
+ if(document.visibilityState==='hidden'||(scheduleFetchInProgress&&Date.now()-scheduleFetchInProgress.at<12000))return;
+ const request=scheduleFetchInProgress={at:Date.now()};
  let initial=window.initialSchedule;
  delete window.initialSchedule;
  if(initial&&Date.now()-initial.started>=12000){
@@ -759,6 +759,7 @@ async function reload(){
   // Keep validators in this page only. Reloads always get a complete response.
   const headers=data&&scheduleTag?{'If-None-Match':scheduleTag}:{};
   const r=(initial&&await initial.response)||await fetch('./data.json?t='+Date.now(),{cache:'no-store',headers,signal:controller?.signal});
+  if(request!==scheduleFetchInProgress)return;
   if(r.status===304&&scheduleTag&&data){
    updateRefreshRing();
    updateCurrentPower(now());
@@ -766,6 +767,7 @@ async function reload(){
   }
   if(!r.ok)throw Error(r.status);
   const j=await r.json();
+  if(request!==scheduleFetchInProgress)return;
   if(!j.days||!Array.isArray(j.logs))throw Error('payload');
   const fingerprint=JSON.stringify({...j,updated_at:null});
   scheduleTag=r.headers?.get?.('ETag')||null;
@@ -783,11 +785,13 @@ async function reload(){
   window.dispatchEvent(new CustomEvent('svitlo:outage-update'));
   if(tab==='tomorrow'&&tomorrowFingerprint()){markTomorrowSeen();updateTomorrowTab()}
  }catch(e){
+  if(request!==scheduleFetchInProgress)return;
   scheduleTag=null;
   if(!data)paint();
   console.warn(e);
  }finally{
   if(controller)clearTimeout(timeout);
+  if(request!==scheduleFetchInProgress)return;
   scheduleFetchInProgress=false;
   window.svitloOpening?.update(data&&actualNames[locationId]&&tab==='today'?'plan':'skip');
  }
@@ -1983,7 +1987,13 @@ $('locationButton').onclick=()=>{const menu=$('locationMenu');menu.hidden=!menu.
   options[e.key==='Home'?0:e.key==='End'?options.length-1:(index+(e.key==='ArrowDown'?1:options.length-1))%options.length]?.focus();
  }
 });const restored=remembered('dubechnya-selected-location');if(['dacha','home','solovky','naumenky'].includes(restored))locationId=restored;document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='tomorrow')markTomorrowSeen();paint();events()});dayShown=now().iso;if(remembered('nashe-svitlo-active-view')==='statistics'){switchSiteView('statistics');window.svitloOpening?.update('skip')}tick();reload();installPullToRefresh();installDailyCounterTooltip();installMetricInfoTooltip();setInterval(tick,1000);setInterval(reload,15000);reloadEmergency();setInterval(reloadEmergency,60000);window.addEventListener('resize',()=>{updateBoundaryLanes(now())});
+let lastDashboardWake=-Infinity;
+window.addEventListener('focus',()=>{
+ if(document.visibilityState==='visible'&&Date.now()-lastDashboardWake>15000)refreshDashboard();
+});
 function refreshDashboard(){
+ lastDashboardWake=Date.now();
+ lastMovedMinute=null;
  tick();
  reload();
  reloadEmergency();

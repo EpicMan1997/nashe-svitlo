@@ -1706,3 +1706,17 @@ test('generator summary keeps last completed run beside active one and reprices 
  assert.match(fields.generatorLog.innerHTML,/234 ₴/);
  fields.generatorFuel.value='';render();assert.doesNotMatch(fields.generatorRecent.innerHTML,/₴|NaN/);
 });
+
+test('focus after a suspended tab replaces stalled schedule and emergency requests',async()=>{
+ const r=runDashboard(null,'2026-12-29T12:34:56Z');
+ await new Promise(setImmediate);
+ const calls=[];
+ r.context.fetch=url=>{calls.push(String(url));return new Promise(()=>{});};
+ r.document.visibilityState='visible';
+ r.windowEvents.focus();
+ r.context.Date.now=()=>Date.parse('2026-12-29T15:34:56Z');
+ r.windowEvents.focus();
+ r.windowEvents.pageshow({persisted:true});
+ for(const name of ['data.json','emergency.json'])
+  assert.equal(calls.filter(url=>url.includes(name)).length,2);
+});

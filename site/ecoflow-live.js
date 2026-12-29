@@ -448,11 +448,14 @@
     }finally{if(timer!==undefined)clearTimeout(timer);}
   }
   let routerBackupCheckedAt=null;
-  async function getWorkerSnapshot() {
+  async function getWorkerSnapshot(id) {
     let primaryOk=false, fallbackOk=false;
     try{
-      primaryOk=acceptWorkerFrame(await boundedJson(snapshotUrl,25000),'worker');
+      const frame=await boundedJson(snapshotUrl,25000);
+      if(id!==checkId)return false;
+      primaryOk=acceptWorkerFrame(frame,'worker');
     }catch(_){}
+    if(id!==checkId)return false;
     lastError=primaryOk?null:'worker-unavailable';
     // The check indicator can finish later. Do not block the first real
     // readings on its animation or a slow backup for an unrelated station.
@@ -470,9 +473,10 @@
       try{
         routerBackupCheckedAt=Date.now();
         const backup=await boundedJson(fallbackUrl+'?t='+Math.floor(Date.now()/20000),10000,true);
+        if(id!==checkId)return false;
         fallbackOk=acceptWorkerFrame(backup.frame,'fallback');
         fallbackCache=fallbackOk&&backup.tag?backup:null;
-      }catch(_){fallbackCache=null;}
+      }catch(_){if(id!==checkId)return false;fallbackCache=null;}
     }
     refreshStatus();
     return primaryOk||fallbackOk;
@@ -488,17 +492,20 @@
     snapshotInFlight=(async()=>{
       let ok=false;
       try {
-        if(mode==='worker')ok=await getWorkerSnapshot();
+        if(mode==='worker')ok=await getWorkerSnapshot(id);
         else {
           const cacheBust=mode==='published'?('?t='+Math.floor(Date.now()/20000)):'';
           const frame=await boundedJson(snapshotUrl+cacheBust,15000);
+          if(id!==checkId)return;
           const accepted=acceptFrame(frame);
           const duplicate=mode==='published'&&JSON.stringify(frame)===acceptedPublishedFrame;
           ok=Boolean((accepted||duplicate)&&frame.connection!=='unavailable'&&Object.keys(frame.devices||{}).some(key=>KNOWN.has(key)&&normaliseReading(frame.devices[key],Date.parse(frame.emittedAt))?.socPercent!=null));
         }
-      }catch(_){lastError='snapshot-unavailable';ok=false;}
+      }catch(_){if(id!==checkId)return;lastError='snapshot-unavailable';ok=false;}
+      if(id!==checkId)return;
       const remaining=MIN_CHECK_MS-(Date.now()-checkStartedMs);
       if(remaining>0&&!hidden())await new Promise(resolve=>setTimeout(resolve,remaining));
+      if(id!==checkId)return;
       checkFinishedMs=Date.now();checkResult=ok?'ok':'failed';resultUntilMs=checkFinishedMs+RESULT_MS;
       pollActive=false;snapshotInFlight=null;
       const changed=pendingNotify;pendingNotify=false;
@@ -574,16 +581,30 @@
       streamUrl = mode === 'stream' ? new URL(config.streamUrl, host.location.href).href : null;
       status = 'connecting';
       notify();
+      // Install before the first poll: iOS can suspend even during startup.
+      let lastWake=-Infinity;
+      function wake(){
+        if(hidden()||Date.now()-lastWake<1000)return;
+        lastWake=Date.now();
+        refreshStatus();
+        // A suspended timer cannot enforce the HTTP timeout. Supersede the
+        // old check and fence late responses with the new check ID.
+        if(snapshotInFlight&&Date.now()-checkStartedMs>35000)snapshotInFlight=null;
+        return getSnapshot();
+      }
+      host.document?.addEventListener?.('visibilitychange',()=>{
+        if(hidden()){cancelPoll();notifyPoll();lastWake=-Infinity;}
+        else return wake();
+      });
+      host.addEventListener?.('pageshow',event=>{if(event.persisted)return wake();});
+      host.addEventListener?.('focus',()=>{if(Date.now()-checkStartedMs>15000)return wake();});
+      host.addEventListener?.('online',wake);
       await getSnapshot();
       if (mode === 'stream') connectStream();
       setInterval(()=>{
         refreshStatus();
         if(!hidden()&&!snapshotInFlight&&(pollTimer===null||(Number.isFinite(nextCheckMs)&&Date.now()>nextCheckMs+5000)))getSnapshot();
       }, RECONNECT_CHECK_MS);
-      host.document?.addEventListener?.('visibilitychange', () => {
-        if(hidden()){cancelPoll();notifyPoll();}
-        else {refreshStatus();getSnapshot();}
-      });
       if(!snapshotInFlight&&pollTimer===null&&!hidden())schedulePoll();
     } catch (error) {
       cancelPoll();enabled = false; status = 'error'; lastError = 'configuration-error'; notify();
