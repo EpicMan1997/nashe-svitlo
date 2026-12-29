@@ -523,6 +523,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
 export const PO_EVIDENCE_VERSION=1;
 const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SOC_GAP=15*MIN;
 const activeSolar=watts=>finite(watts)&&watts>10&&watts<=30000;
+const hasPowerOceanWatts=row=>row.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000);
 function storedPowerOceanSocAt(row,now){
  const at=row.length===7?row[6]:row[0];
  if(!finite(row[5])||row[5]<0||row[5]>100||!finite(at)||at>now)return null;
@@ -536,7 +537,7 @@ function powerOceanTimeline(samples,now){
  for(const r of samples??[]){
   if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
   if(activeSolar(r[3]))blocked.add(Math.floor(r[0]/MIN)*MIN);
-  if(r.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))contactSet.add(r[0]);
+  if(hasPowerOceanWatts(r))contactSet.add(r[0]);
   const t=storedPowerOceanSocAt(r,now),v=r[5];
   if(t===null)continue;
   contactSet.add(t);
@@ -851,7 +852,7 @@ export function trackPowerOceanContact(prior,samples,now){
   if(!Array.isArray(row)||row.length<6||row.length>7)continue;
   const at=row[0];
   if(!finite(at)||at>now||at<now-KEEP)continue;
-  if(row.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000))times.add(at);
+  if(hasPowerOceanWatts(row))times.add(at);
   const socAt=storedPowerOceanSocAt(row,now);
   if(socAt!==null&&socAt>=now-KEEP)times.add(socAt);
  }
@@ -1018,8 +1019,8 @@ function homeSupplyAroundSoc(days,stamp,now){
  }
  return off?'outage':'unknown';
 }
-// Only a device observation advances the discharge clock. The cache and raw
-// history can veto a delayed or conflicting SOC, never refresh its timestamp.
+// Only a device observation advances the discharge clock. Keep the latest
+// power clock for checking a stop without advancing the SOC timestamp.
 export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
  const read=(r,ttl)=>{
   const at=powerOceanSocAt(r);
@@ -1039,13 +1040,23 @@ export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
   if(r&&supersedes(r.at,r.socPercent))return null;
  }
  // The same SOC may recur on several power packets, even across UTC midnight.
+ let latestPower=null;
  for(const row of rows){
   if(!Array.isArray(row)||row.length<6||row.length>7||!finite(row[0])||row[0]>now||row[0]<at-MIN)continue;
   const t=storedPowerOceanSocAt(row,now);
   if(t!==null&&supersedes(t,row[5]))return null;
+  if((!latestPower||row[0]>latestPower.at)&&hasPowerOceanWatts(row))
+   latestPower={at:row[0],socAt:t};
  }
  const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=30000;
- return {...sample,live:Boolean(live),paired};
+ return {...sample,live:Boolean(live),paired,latestPower};
+}
+// A later independent measurement rules out silence at the threshold, even
+// after its live TTL. For a paired reading wait five minutes from both clocks.
+function silentAfterHomeSoc({at,latestPower},coverageAt,now){
+ const last=Math.max(at,coverageAt??at,latestPower?.at??at);
+ if(now-last<5*MIN)return false;
+ return last===at||last===latestPower?.at&&latestPower.socAt===at&&last-at<=30000;
 }
 // A late recovery can shorten an outage already projected at Kyiv midnight.
 // Explicitly withdraw only completed minutes with no underlying observation.
@@ -1101,7 +1112,8 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
       stamp<=(periods.at(-1)?.[1]??0)||(!live&&!Object.keys(frame?.devices??{}).length))continue;
    const discharged=sample.socPercent===0&&(!home||now-stamp<=GAP);
    const minute=Math.floor(stamp/MIN);
-   const lost=home&&sample.socPercent===1&&!fresh&&now-stamp>=5*MIN;
+   const quiet=home&&!fresh&&silentAfterHomeSoc(sample,loc.coverageAt,now);
+   const lost=quiet&&sample.socPercent===1;
    const threshold=home&&sample.socPercent===HOME_RESERVE;
    if(!discharged&&!lost&&!threshold)continue;
    const supply=home&&homeSupplyAroundSoc(loc.days,stamp,now);
@@ -1112,9 +1124,10 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
    }
    if(threshold){
     if(supply!=='outage')continue;
-    const stopped=fresh&&sample.paired&&direction==='holding'&&r.operation==='holding'&&
+    const stopped=fresh&&sample.paired&&(!sample.latestPower||sample.latestPower.at<=at)&&
+     direction==='holding'&&r.operation==='holding'&&
      finite(r.gridW)&&Math.abs(r.gridW)<=10&&(!finite(r.solarW)||r.solarW<=10);
-    const silent=!fresh&&now-stamp>=5*MIN&&now-stamp<=15*MIN&&Object.entries(frame?.devices??{}).some(([id,peer])=>{
+    const silent=quiet&&now-stamp<=15*MIN&&Object.entries(frame?.devices??{}).some(([id,peer])=>{
      const age=now-Date.parse(peer?.updatedAt);
      return id!==key&&!peer?.estimated&&!peer?.retained&&age>=0&&age<5*MIN;
     });
