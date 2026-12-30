@@ -1,4 +1,4 @@
-import {dischargeWindows,powerOceanDischargeSoc,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanSamples,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
+import {dischargeWindows,powerOceanDischargeSoc,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanDays,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 import {signedHeaders,requestApi,normalize,MIN_MS,MAX_MS,hmac,ApiError,validNumber,emptyFrame,collect} from './provider.mjs';
 import {independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
 import {telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,TELEGRAM_KEY,TELEGRAM_STATION,telegramEnabled} from './notifications.mjs';
@@ -77,10 +77,13 @@ export class TelemetryGate {
       try{
         let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==20;
         const dayKeys=new Set([new Date(now).toISOString().slice(0,10),new Date(now-86400000).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
+        const batches=[];
         for(const day of dayKeys){
           const key='po-raw-v1:'+day,existing=await this.state.storage.get(key)??[];
           const incoming=candidates.filter(r=>new Date(r.updatedAt).toISOString().slice(0,10)===day);
-          const merged=incoming.length?mergePowerOceanSamples(existing,incoming,now):existing;
+          batches.push({day,key,existing,incoming:incoming.length?incoming:null});
+        }
+        for(const {day,key,existing,merged} of mergePowerOceanDays(batches,now)){
           if(merged!==existing&&JSON.stringify(existing)!==JSON.stringify(merged)){
             await this.state.storage.put(key,merged);
             if(!existing.length&&merged.length&&typeof this.state.storage.delete==='function')

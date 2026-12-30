@@ -465,13 +465,58 @@ export function conflictingCharge(r){
    finite(sample.socPercent)&&sample.socPercent>=0&&sample.socPercent<=100&&finite(r.socPercent)&&
    Date.parse(sample.updatedAt)===Date.parse(r.socUpdatedAt??r.updatedAt)&&sample.socPercent!==r.socPercent);
 }
+const powerOceanRow=row=>Array.isArray(row)&&row.length>=6&&row.length<=7&&finite(row[0]);
 // Keep all distinct, timestamped power observations, including late partial
 // samples. A newer SOC-only entry must never discard an older power entry.
 // Never use a cache timestamp as a new measurement time.
 export function mergePowerOceanSamples(existing,candidates,now){
+ return mergePowerOceanDays([{existing,incoming:candidates??[]}],now)[0].merged;
+}
+// A power row can carry a copy of SOC measured at a different instant.
+// Wait for both UTC days to be merged and compacted before displacing it.
+export function mergePowerOceanDays(batches,now){
+ const pending=new Map();
+ const days=batches.map(batch=>({...batch,merged:batch.incoming
+  ?mergePowerOceanDay(batch.existing,batch.incoming,now,pending):batch.existing}));
+ if(!pending.size)return days;
+ const originals=new Map(),copies=new Map();
+ for(const {merged,existing} of days)for(const [i,row] of merged.entries()){
+  if(!powerOceanRow(row))continue;
+  const stamp=storedPowerOceanSocAt(row,now),at=row[0];
+  if(stamp===at)originals.set(at,row[5]);
+  else if(stamp!==null&&merged!==existing&&pending.get(at))copies.set(at,{merged,i,stamp});
+ }
+ // Restoring one original can verify another copy in this same snapshot.
+ // Each pass must resolve a copy. Cycles without an original stay untouched.
+ let remaining;
+ do{
+  remaining=copies.size;
+  for(const [at,{merged,i,stamp}] of copies){
+   const row=merged[i],charge=pending.get(at);
+   if(originals.get(stamp)!==row[5])continue;
+   merged[i]=[...row.slice(0,5),...charge.slice(5)];
+   originals.set(at,charge[5]);
+   copies.delete(at);
+  }
+ }while(copies.size&&copies.size<remaining);
+ return days;
+}
+function mergePowerOceanDay(existing,candidates,now,pending){
  const rows=new Map();
- for(const row of existing??[])if(Array.isArray(row)&&row.length>=6&&row.length<=7&&Number.isFinite(row[0]))rows.set(row[0],row);
+ for(const row of existing??[])if(powerOceanRow(row))rows.set(row[0],row);
  const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
+ const add=row=>{
+  const at=row[0],prev=rows.get(at);
+  if(!prev){rows.set(at,row);return;}
+  if(prev.length===7&&prev[6]!==at&&storedPowerOceanSocAt(row,now)===at){
+   // Conflicting measurements at the same instant cannot replace a copy.
+   if(!pending.has(at))pending.set(at,row);
+   else if(pending.get(at)?.[5]!==row[5])pending.set(at,null);
+  }
+  // Supplement missing watts without separating the chosen SOC and its clock.
+  const charge=prev[5]!=null?prev:row;
+  rows.set(at,[...prev.slice(0,5).map((v,i)=>v??row[i]),...charge.slice(5)]);
+ };
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
   if(!powerOceanMqttSource(r)||!Number.isFinite(at)||at>now||now-at>900000||r.estimated===true||r.retained===true)continue;
@@ -481,25 +526,14 @@ export function mergePowerOceanSamples(existing,candidates,now){
   // A charge-only packet has no second observation at its envelope time.
   // The gateway routes cross-day independent samples to their own UTC day.
   const separate=r.socOnly===true||Math.abs(socAt-at)>30000;
-  if(validSoc&&separate&&dateKey(socAt)===dateKey(at)){
-   const own=rows.get(socAt)??[socAt,null,null,null,null,null];
-   if(own[5]==null)rows.set(socAt,[...own.slice(0,5),r.socPercent]);
-  }
+  if(validSoc&&separate&&dateKey(socAt)===dateKey(at))
+   add([socAt,null,null,null,null,r.socPercent]);
   if(r.socOnly===true)continue;
   const soc=validSoc&&!separate?r.socPercent:null;
   const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
   if(!row.slice(1,5).some(finite))continue;
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);
-  const prev=rows.get(at);
-  // Equal timestamp: supplement absent fields; keep SOC and its clock together.
-  if(prev){
-   const merged=prev.slice(0,6).map((v,i)=>v??row[i]);
-   // Six fields imply SOC was sampled at the power timestamp.
-   const observation=prev[5]!=null?prev:row;
-   if(observation.length===7)merged.push(observation[6]);
-   rows.set(at,merged);
-  }
-  else rows.set(at,row);
+  add(row);
  }
  const sorted=[...rows.values()].sort((a,b)=>a[0]-b[0]);
  if(sorted.length<=1440)return sorted;
