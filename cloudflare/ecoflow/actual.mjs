@@ -874,7 +874,7 @@ export function trackPowerOceanContact(prior,samples,now){
  return {...prior,locations:{...prior.locations,home:{...loc,coverageAt,coverage}}};
 }
 
-export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
+export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=null){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};
  let last=null,changed=false,completedAt=loc.rawReplayAt??0;
  const put=(start,end,mode)=>{
@@ -945,6 +945,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity){
    const moreImports=importing&&next?.mode==='1'&&next.at<minute+MIN;
    if(!moreImports&&!keepDirect)put(minute,minute+MIN,minuteMode);
    completedAt=Math.max(completedAt,at);
+   // Keep the exact clock for depletion tracking, separate from minute bins.
+   if(independent&&mode==='1')imports?.push(at);
    // Protect the direct observation even when corroboration withheld its mode.
    if(independent)direct.add(minute);
   }
@@ -1075,7 +1077,40 @@ function withdrawEmptyTail(loc,end,now){
  }
  return {...loc,days,withdrawn};
 }
-export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now)){
+// A corroborated import can arrive after its live TTL, even after a later
+// recovery closed the period. Match ordered power clocks to the original
+// intervals and withdraw only the part that was actually projected.
+function trimHomeDepletion(history,imports,now){
+ const loc=history.locations.home,periods=loc.emptyPeriods??[];
+ let next=loc,i=0,lastReturn=null;
+ for(const at of imports){
+  while(i<periods.length&&periods[i][1]<=at)i++;
+  const open=i===periods.length;
+  const [from,to]=open?[loc.emptySince,now]:periods[i];
+  if(!finite(from))break;
+  // A later decision in this minute or a protected bin can veto the import.
+  if(at<=from||loc.days?.[dateKey(at)]?.[Math.floor(at/MIN)%1440]!=='1')continue;
+  if(next===loc)next={...loc,emptyPeriods:[...periods]};
+  next=withdrawEmptyTail(next,at,to);
+  next.emptyPeriods[i]=[from,at];
+  lastReturn=at;
+  if(open){
+   next.emptySince=null;
+   next.atReserve=false;
+   break;
+  }
+  i++;
+ }
+ if(next===loc)return history;
+ const result={...history,locations:{...history.locations,home:next}};
+ // A discharge average cannot span a grid return. Keep any newer baseline.
+ if(history.dischargeWindows?.[TRACKED.home]?.start<=lastReturn){
+  result.dischargeWindows={...history.dischargeWindows};
+  delete result.dischargeWindows[TRACKED.home];
+ }
+ return result;
+}
+export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now),imports=null){
  const changes={};
  for(const location of ['home','solovky']){
   const key=TRACKED[location];
@@ -1138,7 +1173,10 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
   }
   changes[location]={...loc,emptySince:since,emptyPeriods:periods,...(home?{atReserve:reserve}:{})};
  }
- return Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
+ // A live SOC rise may precede the first import. Replay may only shorten
+ // the resulting period, never move an earlier recovery forward.
+ const next=Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
+ return imports?.length?trimHomeDepletion(next,imports,now):next;
 }
 
 function correctedMinutes(days,loc,location,now){

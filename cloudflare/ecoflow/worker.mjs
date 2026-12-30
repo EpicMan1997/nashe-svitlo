@@ -67,7 +67,7 @@ export class TelemetryGate {
         s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,
         separate,independentPowerOceanSoc(last,now,900000)]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
-      let homeSoc=null;
+      let homeSoc=null,homeImports=null;
       try{
         let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==20;
         const dayKeys=new Set([new Date(now).toISOString().slice(0,10),new Date(now-86400000).toISOString().slice(0,10),...candidates.map(r=>new Date(r.updatedAt).toISOString().slice(0,10))]);
@@ -98,7 +98,10 @@ export class TelemetryGate {
             const context=await this.state.storage.get('po-raw-v1:'+new Date(start-86400000).toISOString().slice(0,10));
             for(const row of context??[])if(row[0]>=start-3600000&&row[0]<start)samples.push(row);
           }
-          next=replayPowerOcean(next,samples,now,start);
+          const priorHome=old.locations?.home;
+          const imports=Number.isFinite(priorHome?.emptySince)||priorHome?.emptyPeriods?.length?[]:null;
+          next=replayPowerOcean(next,samples,now,start,imports);
+          homeImports=imports;
         }
         // The first pass includes both loaded UTC days. Later passes cover
         // the 15 minute late-arrival window plus a full contact gap on each side.
@@ -128,7 +131,7 @@ export class TelemetryGate {
       next=recoverHomeDec23Bot(recoverHomeDec11Bot(recoverHomeDec8Bot(next,now),now),now);
       next=recoverHomeDec24Bot(next,now);
       next=recoverDachaDec8Limit(next,now);
-      next=trackEmptyStations(next,s.frame,now,homeSoc);
+      next=trackEmptyStations(next,s.frame,now,homeSoc,homeImports);
       next=dischargeWindows(next,s.frame,now,homeSoc);
       if(next!==old)await this.saveHistory(next);
     });
