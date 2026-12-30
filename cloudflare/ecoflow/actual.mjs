@@ -835,7 +835,8 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
   }
   a=b;
  }
- return {readings:result,trend,solarVeto,solarOnly,points};
+ // Each decision corresponds to the power row at the same index.
+ return {readings:result,power,trend,solarVeto,solarOnly,points};
 }
 export function recoverHomeDec11Bot(prior,now){
  const p=prior??emptyActual(),start=PO_EVIDENCE_START;
@@ -936,7 +937,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const {trend,readings,solarVeto,solarOnly,points}=analyzePowerOcean(samples,now);
+ const {trend,readings,power,solarVeto,solarOnly,points}=analyzePowerOcean(samples,now);
  const resumed=(loc.atReserve||loc.emptyPeriods?.length)?[]:null;
  const direct=new Set(),powerModes=new Map();
  // A late import can split a previously interpolated outage. Withdraw only
@@ -973,9 +974,13 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   // Keep context across the replay boundary. A withheld import stays '0'.
   // Frozen or inconclusive watts occupy a minute but cannot veto a trend.
   const independent=!sample.frozen&&sample.mode!=='0';
-  // A solar-only packet interrupts interpolation but cannot contradict
-  // a direct observation already made in this minute.
-  const keepDirect=solarOnly.has(at)&&direct.has(minute);
+  // An inconclusive subset of the same watts cannot retract the direct
+  // minute or remove its veto on a contrary SOC-only edge. It still breaks
+  // interpolation and cannot corroborate an import across minutes.
+  const sameMinute=last?.at>=minute;
+  const partialRepeat=sameMinute&&last.minutePower&&!sample.frozen&&sample.mode==='0'&&
+   power[i].slice(1,5).every((w,k)=>w===null||w===last.minutePower[k+1]);
+  const keepDirect=partialRepeat||(solarOnly.has(at)&&direct.has(minute));
   if(!keepDirect)powerModes.set(minute,independent?mode:null);
   if(at<writeFrom){
    // A direct pair can straddle UTC midnight. Retain the first clock for
@@ -987,7 +992,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   // Keep a corroborated import through agreeing repeats within its minute.
   // Interpolation still uses each sample's own decision and exact clock.
   const importing=sample.mode==='1';
-  const minuteMode=importing&&last?.minuteMode==='1'&&last.at>=minute?'1':mode;
+  const keepMinuteMode=partialRepeat||(importing&&sameMinute&&last.minuteMode==='1');
+  const minuteMode=keepMinuteMode?last.minuteMode:mode;
   if(minute+MIN<=now){
    const next=readings[i+1];
    const moreImports=importing&&next?.mode==='1'&&next.at<minute+MIN;
@@ -1008,7 +1014,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
    if(!last.frozen&&!sample.frozen&&mode!=='0')
     for(let t=start;t<minute;t+=MIN)direct.add(t);
   }
-  last={at,mode,minuteMode,frozen:sample.frozen};
+  last={at,mode,minuteMode,frozen:sample.frozen,
+   minutePower:partialRepeat?last.minutePower:independent?power[i]:null};
  }
  for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)){
   // The trend covers every minute in a contact run. A lone SOC minute
