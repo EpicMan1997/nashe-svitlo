@@ -452,14 +452,23 @@ export function recoverHomeDec7Points(prior,now){
  if(fixed===raw)return p;
  return {...p,locations:{...p.locations,home:{...loc,days:{...days,[key]:fixed}}}};
 }
-// Only legacy samples without a separate charge clock inherit updatedAt.
-export function powerOceanSocAt(r){
- const stamp=r?.socUpdatedAt===undefined?r?.updatedAt:r.socUpdatedAt;
- return typeof stamp==='string'?Date.parse(stamp):NaN;
-}
 // The private snapshot can omit the source. An explicit different source
 // must not acquire MQTT provenance during normalization or delayed replay.
 export const powerOceanMqttSource=r=>r!=null&&(r.source===undefined||r.source==='private-mqtt');
+const powerOceanTime=stamp=>typeof stamp==='string'?Date.parse(stamp):NaN;
+export function powerOceanObservationAt(sample){
+ if(!powerOceanMqttSource(sample)||sample.estimated===true||sample.retained===true||sample.socChoice?.conflict===true)return NaN;
+ const at=powerOceanTime(sample.updatedAt);
+ return sample.socUpdatedAt===undefined||powerOceanTime(sample.socUpdatedAt)===at?at:NaN;
+}
+export function powerOceanSocAt(r){
+ if(r?.socUpdatedAt!==undefined)return powerOceanTime(r.socUpdatedAt);
+ const at=powerOceanTime(r?.updatedAt),sample=r?.socObservation;
+ // A copied percentage is not a second observation at the packet time.
+ // Only legacy packets or a matching simultaneous observation can use it.
+ if(sample!=null&&(sample.socPercent!==r.socPercent||powerOceanObservationAt(sample)!==at))return NaN;
+ return at;
+}
 export function conflictingCharge(r){
  const sample=r?.socObservation;
  return r?.socChoice?.conflict===true||Boolean(sample&&sample.estimated!==true&&
