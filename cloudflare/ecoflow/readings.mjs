@@ -1,4 +1,4 @@
-import {powerOceanFlow,powerOceanSocAt,powerOceanMqttSource,conflictingCharge} from './actual.mjs';
+import {powerOceanFlow,powerOceanSocAt,powerOceanObservationAt,powerOceanMqttSource,conflictingCharge} from './actual.mjs';
 import {ApiError,validNumber,emptyFrame,OFFICIAL_AGE} from './provider.mjs';
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
@@ -13,9 +13,8 @@ export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
-  const at=typeof r?.updatedAt==='string'?Date.parse(r.updatedAt):NaN;
-  if(r?.socUpdatedAt!==undefined&&powerOceanSocAt(r)!==at)continue;
-  if(!powerOceanMqttSource(r)||r.estimated===true||r.retained===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
+  const at=powerOceanObservationAt(r);
+  if(!Number.isFinite(at)||at>now||now-at>maxAge||!validNumber(r.socPercent,'socPercent'))continue;
   valid.push({at,socPercent:r.socPercent});
  }
  valid.sort((a,b)=>b.at-a.at);
