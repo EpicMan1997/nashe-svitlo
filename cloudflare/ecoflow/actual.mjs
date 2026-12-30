@@ -9,14 +9,15 @@ const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const zero='0'.repeat(1440);
 const dateKey=t=>new Date(t).toISOString().slice(0,10);
+const signedWatts=v=>finite(v)&&Math.abs(v)<=30000?v:null;
+const unsignedWatts=(v,max=30000)=>finite(v)&&v>=0&&v<=max?v:null;
 export function powerOceanFlow(r){
- const valid=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000;
  const mode=w=>w>2?'charging':w< -2?'discharging':'holding';
  if(!r||r.estimated===true)return {state:'unknown',watts:null,inferred:false};
- const grid=valid(r.gridW)?r.gridW:valid(r.inputW)&&r.inputW>=0?r.inputW:null;
- const home=valid(r.homeW)&&r.homeW>=0?r.homeW:valid(r.outputW)&&r.outputW>=0?r.outputW:null;
- const solar=valid(r.solarW)&&r.solarW>=0?r.solarW:null;
- const battery=valid(r.batteryW)?r.batteryW:null;
+ const grid=signedWatts(r.gridW)??unsignedWatts(r.inputW);
+ const home=unsignedWatts(r.homeW)??unsignedWatts(r.outputW);
+ const solar=unsignedWatts(r.solarW);
+ const battery=signedWatts(r.batteryW);
  // Positive net grid import proves positive balance even without PV telemetry.
  // Negative balance needs known solar power.
  const net=grid!==null&&home!==null?(solar!==null?grid+solar-home:grid-home>=50?grid-home:null):null;
@@ -466,6 +467,15 @@ export function conflictingCharge(r){
    Date.parse(sample.updatedAt)===Date.parse(r.socUpdatedAt??r.updatedAt)&&sample.socPercent!==r.socPercent);
 }
 const powerOceanRow=row=>Array.isArray(row)&&row.length>=6&&row.length<=7&&finite(row[0]);
+// Apply the same field limits to incoming and previously stored watts.
+// Keep the raw row and its independent SOC untouched during replay.
+function powerOceanWattRow(row){
+ const grid=signedWatts(row[1]),home=unsignedWatts(row[2]);
+ const solar=unsignedWatts(row[3]),battery=signedWatts(row[4]);
+ if(grid===null&&home===null&&solar===null&&battery===null)return null;
+ if(grid===row[1]&&home===row[2]&&solar===row[3]&&battery===row[4])return row;
+ return [row[0],grid,home,solar,battery,...row.slice(5)];
+}
 // Keep all distinct, timestamped power observations, including late partial
 // samples. A newer SOC-only entry must never discard an older power entry.
 // Never use a cache timestamp as a new measurement time.
@@ -504,7 +514,6 @@ export function mergePowerOceanDays(batches,now){
 function mergePowerOceanDay(existing,candidates,now,pending){
  const rows=new Map();
  for(const row of existing??[])if(powerOceanRow(row))rows.set(row[0],row);
- const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
  const add=row=>{
   const at=row[0],prev=rows.get(at);
   if(!prev){rows.set(at,row);return;}
@@ -513,9 +522,12 @@ function mergePowerOceanDay(existing,candidates,now,pending){
    if(!pending.has(at))pending.set(at,row);
    else if(pending.get(at)?.[5]!==row[5])pending.set(at,null);
   }
-  // Supplement missing watts without separating the chosen SOC and its clock.
+  // Only a valid same-clock field can supersede an invalid stored value.
+  // Preserve every other original field, including the SOC and its clock.
+  const known=powerOceanWattRow(prev);
+  const watts=prev.slice(1,5).map((v,i)=>known?.[i+1]??row[i+1]??v);
   const charge=prev[5]!=null?prev:row;
-  rows.set(at,[...prev.slice(0,5).map((v,i)=>v??row[i]),...charge.slice(5)]);
+  rows.set(at,[at,...watts,...charge.slice(5)]);
  };
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
@@ -530,8 +542,10 @@ function mergePowerOceanDay(existing,candidates,now,pending){
    add([socAt,null,null,null,null,r.socPercent]);
   if(r.socOnly===true)continue;
   const soc=validSoc&&!separate?r.socPercent:null;
-  const row=[at,num(r.gridW??r.inputW),num(r.homeW??r.outputW),num(r.solarW),num(r.batteryW),soc];
-  if(!row.slice(1,5).some(finite))continue;
+  // Validate unsigned MQTT totals before their original field names are lost.
+  const row=powerOceanWattRow([at,r.gridW??unsignedWatts(r.inputW,20000),
+    r.homeW??unsignedWatts(r.outputW,20000),r.solarW,r.batteryW,soc]);
+  if(!row)continue;
   if(soc!==null&&r.socUpdatedAt)row.push(socAt);
   add(row);
  }
@@ -542,7 +556,7 @@ function mergePowerOceanDay(existing,candidates,now,pending){
  for(const row of sorted){
   const minute=Math.floor(row[0]/MIN),prev=primary.get(minute);
   if(storedPowerOceanSocAt(row,now)!==null)charges.set(minute,row);
-  if(prev&&prev.slice(1,5).some(finite)&&!row.slice(1,5).some(finite)){extra.push(row);continue;}
+  if(prev&&powerOceanWattRow(prev)&&!powerOceanWattRow(row)){extra.push(row);continue;}
   if(prev)extra.push(prev);
   primary.set(minute,row);
  }
@@ -560,7 +574,6 @@ function mergePowerOceanDay(existing,candidates,now,pending){
 export const PO_EVIDENCE_VERSION=1;
 const PO_EVIDENCE_START=Date.parse('2026-12-10T22:00:00Z'),PO_FREEZE=8*MIN,PO_SOC_GAP=15*MIN;
 const activeSolar=watts=>finite(watts)&&watts>10&&watts<=30000;
-const hasPowerOceanWatts=row=>row.slice(1,5).some(v=>finite(v)&&Math.abs(v)<=30000);
 function storedPowerOceanSocAt(row,now){
  const at=row.length===7?row[6]:row[0];
  if(!finite(row[5])||row[5]<0||row[5]>100||!finite(at)||at>now)return null;
@@ -574,7 +587,7 @@ function powerOceanTimeline(samples,now){
  for(const r of samples??[]){
   if(!Array.isArray(r)||r.length<6||r.length>7||!finite(r[0])||r[0]>now)continue;
   if(activeSolar(r[3]))blocked.add(Math.floor(r[0]/MIN)*MIN);
-  if(hasPowerOceanWatts(r))contactSet.add(r[0]);
+  if(powerOceanWattRow(r))contactSet.add(r[0]);
   const t=storedPowerOceanSocAt(r,now),v=r[5];
   if(t===null)continue;
   contactSet.add(t);
@@ -744,7 +757,7 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
  const rows=[...new Map((samples??[]).filter(r=>Array.isArray(r)&&r.length>=6&&r.length<=7&&finite(r[0])&&r[0]<=now).map(r=>[r[0],r])).values()].sort((a,b)=>a[0]-b[0]);
  const {points,runAt,runs}=timeline;
  const soc=runs.flatMap(run=>run.soc).filter(([,v])=>v!==null);
- const power=rows.filter(r=>r.slice(1,5).some(finite));
+ const power=rows.map(powerOceanWattRow).filter(Boolean);
  const frozenRuns=powerOceanFrozenRuns(power);
  const result=[],solarVeto=new Set(),solarOnly=new Set();
  // Use the power clock and the same solar exclusion for frozen readings
@@ -900,7 +913,7 @@ export function trackPowerOceanContact(prior,samples,now){
   if(!Array.isArray(row)||row.length<6||row.length>7)continue;
   const at=row[0];
   if(!finite(at)||at>now||at<now-KEEP)continue;
-  if(hasPowerOceanWatts(row))times.add(at);
+  if(powerOceanWattRow(row))times.add(at);
   const socAt=storedPowerOceanSocAt(row,now);
   if(socAt!==null&&socAt>=now-KEEP)times.add(socAt);
  }
@@ -1113,7 +1126,7 @@ export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
   if(!Array.isArray(row)||row.length<6||row.length>7||!finite(row[0])||row[0]>now||row[0]<at-MIN)continue;
   const t=storedPowerOceanSocAt(row,now);
   if(t!==null&&supersedes(t,row[5]))return null;
-  if((!latestPower||row[0]>latestPower.at)&&hasPowerOceanWatts(row))
+  if((!latestPower||row[0]>latestPower.at)&&powerOceanWattRow(row))
    latestPower={at:row[0],socAt:t};
  }
  const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=30000;
