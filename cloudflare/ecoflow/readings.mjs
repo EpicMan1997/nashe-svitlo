@@ -1,4 +1,4 @@
-import {powerOceanFlow,powerOceanSocAt,conflictingCharge} from './actual.mjs';
+import {powerOceanFlow,powerOceanSocAt,powerOceanMqttSource,conflictingCharge} from './actual.mjs';
 import {ApiError,validNumber,emptyFrame,OFFICIAL_AGE} from './provider.mjs';
 const PRIVATE_URL='https://nashe-svitlo-private.ssolovko.workers.dev/snapshot';
 const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solovky:d2','solovky:r2','naumenky:d2'];
@@ -8,14 +8,14 @@ const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&N
 // PowerOcean measures SOC and signed power asynchronously. Keep their clocks
 // independent; a separate SOC observation is never attached to current watts.
 export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
- if(!raw||raw.estimated===true||raw.retained===true||conflictingCharge(raw))return null;
+ if(!powerOceanMqttSource(raw)||raw.estimated===true||raw.retained===true||conflictingCharge(raw))return null;
  // Some collector revisions carry a separate clock directly on the sample.
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
   const at=typeof r?.updatedAt==='string'?Date.parse(r.updatedAt):NaN;
   if(r?.socUpdatedAt!==undefined&&powerOceanSocAt(r)!==at)continue;
-  if(!r||r.estimated===true||r.retained===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
+  if(!powerOceanMqttSource(r)||r.estimated===true||r.retained===true||!validNumber(r.socPercent,'socPercent')||!Number.isFinite(at)||at>now||now-at>maxAge)continue;
   valid.push({at,socPercent:r.socPercent});
  }
  valid.sort((a,b)=>b.at-a.at);
@@ -33,6 +33,7 @@ export function powerOceanComplete(reading,cached,now=Date.now()){
 }
 function safeReading(raw,source,now,key,maxAge=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.estimated===true)return null;
+ if(key==='home:po'&&(source!=='private-mqtt'||!powerOceanMqttSource(raw)))return null;
  const retained=raw.retained===true;
  if(raw.socOnly===true)raw={socPercent:raw.socPercent,updatedAt:raw.updatedAt,socUpdatedAt:raw.socUpdatedAt,socChoice:raw.socChoice,socObservation:raw.socObservation};
  const at=Date.parse(raw.updatedAt),age=maxAge??(source==='private-mqtt'?PRIVATE_AGE:OFFICIAL_AGE);
@@ -135,7 +136,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   for(const key of STATIONS){
    const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
    const socAt=key==='home:po'?powerOceanSocAt(r):at;
-   if(key==='home:po'&&(r?.retained===true||!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
+   if(key==='home:po'&&(!powerOceanMqttSource(r)||r.retained===true||!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
    if(!r?.estimated&&!conflictingCharge(r)&&validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
     frame.lastKnown[key]={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),discharging:r.discharging};
   }
