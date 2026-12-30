@@ -1107,7 +1107,12 @@ function actualDisplayRuns(wall,evidence={}){
   // A neutral or unstable supply state is not an offline sample.
   // Use red conservatively when neighboring observations disagree.
   const adjacent=[prev?.mode,next?.mode,tail?evidence.tailMode:null].filter(known);
-  const color=adjacent.includes('2')?'2':adjacent.includes('1')?'1':'2';
+  // Dacha: a later import cannot establish hours of midnight supply.
+  // Only use a previous grid minute as support across continuous contact.
+  const leading=r.a===0&&evidence.dachaStart!==undefined&&next?.mode==='1';
+  const unsupported=leading&&(evidence.dachaStart==='2'||(r.b>ACTUAL_POLL_GAP&&
+   (evidence.dachaStart!=='1'||!coverage.slice(0,r.b).every(v=>v==='1'))));
+  const color=unsupported||adjacent.includes('2')?'2':adjacent.includes('1')?'1':'2';
   const reasonAt=m=>{
    if(m>=pastUntil||generator)return null;
    if(coverage[m]==='1')return 'coverage';
@@ -1482,7 +1487,8 @@ function renderActualSchedule(n=now()){
  const liveFrom=count===1440&&tailMode&&sampleMinute>=Math.max(0,minuteNow-4)&&sampleMinute<=minuteNow?sampleMinute:minuteNow;
  const coverageMinute=Math.floor((live.locations?.[locationId]?.coverageAt-start)/60000);
  const onlineFrom=locationId==='dacha'&&!running&&count===1440?actualOnlineFrom(wall,coverage,minuteNow,[sampleMinute,coverageMinute]):null;
- const {display,gaps}=actualDisplayRuns(wall,{coverage,coverageFrom:locationId==='home'?0:coverageFrom,ownerUntil,legacyUntil,pastUntil:minuteNow,liveFrom,onlineFrom,bridgeSampling:locationId==='dacha'&&!running,tailMode:locationId==='home'||locationId==='dacha'&&running?null:tailMode});
+ const dachaStart=locationId==='dacha'&&!running?normalized(actualWindow(days,start-60000,1)):undefined;
+ const {display,gaps}=actualDisplayRuns(wall,{dachaStart,coverage,coverageFrom:locationId==='home'?0:coverageFrom,ownerUntil,legacyUntil,pastUntil:minuteNow,liveFrom,onlineFrom,bridgeSampling:locationId==='dacha'&&!running,tailMode:locationId==='home'||locationId==='dacha'&&running?null:tailMode});
  if(locationId==='home')gaps.length=0;
  const solovky=locationId==='solovky'?solovkyFactWall(wall,count===1440?flow:null,minuteNow,start):null;
  if(solovky){gaps.length=0;gaps.push(...solovky.gaps);}

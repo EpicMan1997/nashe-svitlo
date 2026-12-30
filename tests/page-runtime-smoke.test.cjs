@@ -1720,3 +1720,19 @@ test('focus after a suspended tab replaces stalled schedule and emergency reques
  for(const name of ['data.json','emergency.json'])
   assert.equal(calls.filter(url=>url.includes(name)).length,2);
 });
+
+test('Dacha does not project the first grid observation back over a long midnight gap',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function renderActualSchedule('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...('0'.repeat(263)+'1'.repeat(71))],coverage=wall.map(()=>'1');
+ const view=dachaStart=>apply(wall,{coverage,dachaStart}).display;
+ assert.equal(view('0')[0].mode,'2');
+ assert.equal(view('2')[1].a,263);
+ assert.equal(view('1')[0].mode,'1');
+ assert.equal(view(undefined)[0].mode,'1');
+ coverage[25]='0';
+ assert.equal(view('1')[0].mode,'2');
+ assert.equal(view('0')[1].mode,'0');
+ assert.equal(wall[0],'0');
+ assert.equal(apply([...'001'],{dachaStart:'0',coverage}).display[0].mode,'1');
+});

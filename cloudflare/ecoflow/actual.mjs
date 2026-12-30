@@ -3,7 +3,7 @@
 // Holding and charging both imply supply when measured input supports that inference.
 // A fresh full battery holding its charge is also an inferred supply state.
 // No historical inference from cached repeats or data gaps.
-export const SUPPLY_INFERENCE_VERSION=52;
+export const SUPPLY_INFERENCE_VERSION=53;
 export const TRACKED={dacha:'dacha:dp3',home:'home:po',solovky:'solovky:d2'};
 const MIN=60000,DAY=1440*MIN,CONFIRM=5*MIN,GAP=4*MIN,KEEP=8*DAY;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -1209,6 +1209,15 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
 function correctedMinutes(days,loc,location,now){
  const end=Math.floor(now/MIN)*MIN;
  if(location==='dacha'){
+  // Dacha bot times supplied by the owner. Only completed minutes through
+  // the screenshot. fill preserves generator and existing manual records.
+  const start=Date.parse('2026-12-29T22:00Z'),stop=Date.parse('2026-12-30T06:37Z');
+  if(end>start&&now<stop+KEEP){
+   const on=Date.parse('2026-12-30T01:22Z'),off=Date.parse('2026-12-30T04:57Z');
+   days=fill(days,start,Math.min(end,on),'5');
+   days=fill(days,on,Math.min(end,off),'4');
+   days=fill(days,off,Math.min(end,stop),'5');
+  }
   // Owner withdrew the 20:58 Kyiv test. No independent grid reading for this minute.
   const day='2026-12-28',row=days[day],testMinute=18*60+58;
   if(row?.[testMinute]==='3'){
