@@ -713,21 +713,22 @@ function powerOceanRunTrend(seq,origin,last,now,blocked,holding){
 export function classifyPowerOceanSamples(samples,now,trend=null,holding=new Set()){
  return analyzePowerOcean(samples,now,trend,holding).readings;
 }
-// Partial vectors can freeze on their own. Check those runs first so a long
-// partial tail keeps its own evidence after the last complete vector expires.
+// Check narrower sets of fields first. A matching subset can freeze on its
+// own even when the surrounding, more detailed readings never repeat enough.
 function powerOceanFrozenRuns(power){
  const runs=new Array(power.length).fill(null);
- for(const complete of [false,true]){
+ const sizes=power.map(row=>row.slice(1,5).filter(finite).length);
+ for(let size=1;size<=4;size++){
   for(let a=0;a<power.length;){
+   if(sizes[a]!==size){a++;continue;}
    const watts=power[a].slice(1,5);
-   if(watts.every(finite)!==complete){a++;continue;}
    let last=power[a][0],count=1,b=a+1;
    for(;b<power.length&&power[b][0]-last<=15*MIN;b++){
     const row=power[b];
     // A matching subset neither proves a change nor advances the repeat clock.
     if(watts.every((w,i)=>row[i+1]===w)){
      last=row[0];count++;
-    }else if(!complete||watts.some((w,i)=>row[i+1]!==null&&row[i+1]!==w))break;
+    }else if(watts.some((w,i)=>row[i+1]!==null&&row[i+1]!==w))break;
    }
    // Share the run marker and solar exclusion without copying missing watts.
    if(count>=3&&last-power[a][0]>=PO_FREEZE)
