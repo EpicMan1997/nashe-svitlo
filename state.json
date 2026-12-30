@@ -393,9 +393,9 @@
       },
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
-          "data_seen_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
+          "data_seen_at": "2026-12-30T18:21+02:00",
           "outages": [
             [
               "00:00",
@@ -441,9 +441,9 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
-          "data_seen_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
+          "data_seen_at": "2026-12-30T18:21+02:00",
           "outages": [
             [
               "00:00",
@@ -489,9 +489,9 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
-          "data_seen_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
+          "data_seen_at": "2026-12-30T18:21+02:00",
           "outages": [
             [
               "00:00",
@@ -554,8 +554,8 @@
       "source_observations": {},
       "source_reports": {
         "GPV": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -563,8 +563,8 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -572,8 +572,8 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2026-12-30T17:51+02:00",
-          "checked_at": "2026-12-30T17:51+02:00",
+          "attempted_at": "2026-12-30T18:21+02:00",
+          "checked_at": "2026-12-30T18:21+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -590,11 +590,11 @@
   },
   "emergency": {
     "level": "partial",
-    "published_at": "2026-12-29T17:22+02:00",
+    "published_at": "2026-12-30T18:10+02:00",
     "source": "ДТЕК, офіційний Telegram",
     "source_checked": true,
-    "text": "Київська область: особливо складна ситуація зі світлом у Бучанському, Вишгородському, Бориспільському та Броварському районах. Через масштабні пошкодження енергосистеми після обстрілів в області продовжують діяти екстрені відключення. Енергетики намагаються почергово давати світло всім оселям. Однак",
-    "url": "https://t.me/dtek_ua/5008"
+    "text": "Київ та Київська область: маємо масштабні відключення світла . Причина: аварії внаслідок атак. У Києві без світла Дніпровський, Дарницький, Деснянський, Оболонський, Подільський, Святошинський та Шевченківський райони. На Київщині — Броварський, Бориспільський, Вишгородський та Бучанський райони. В ",
+    "url": "https://t.me/dtek_ua/5019"
   },
   "last_heartbeat": "2026-12-26",
   "locations": {
@@ -940,8 +940,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -975,8 +975,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1010,8 +1010,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1059,8 +1059,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1068,8 +1068,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1077,8 +1077,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1093,12 +1093,12 @@
         }
       },
       "emergency": {
-        "level": "active",
-        "published_at": "2026-12-30T09:31+02:00",
+        "level": "partial",
+        "published_at": "2026-12-30T18:10+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається складною У столиці продовжують застосовуватись екстрені відключення. Графіки не діють. Масована атака додала енергетикам роботи. Станом на ранок вдалося відновити технічну можливість подавати світло у 168 тисяч осель. Роботи тривають, але їх ускладнюють повітрян",
-        "url": "https://t.me/dtek_ua/5013"
+        "text": "Київ та Київська область: маємо масштабні відключення світла . Причина: аварії внаслідок атак. У Києві без світла Дніпровський, Дарницький, Деснянський, Оболонський, Подільський, Святошинський та Шевченківський райони. На Київщині — Броварський, Бориспільський, Вишгородський та Бучанський райони. В ",
+        "url": "https://t.me/dtek_ua/5019"
       },
       "group": "4.1",
       "logs": [
@@ -1720,8 +1720,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1755,8 +1755,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1790,8 +1790,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1838,8 +1838,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1847,8 +1847,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1856,8 +1856,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1872,12 +1872,12 @@
         }
       },
       "emergency": {
-        "level": "active",
-        "published_at": "2026-12-30T09:31+02:00",
+        "level": "partial",
+        "published_at": "2026-12-30T18:10+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається складною У столиці продовжують застосовуватись екстрені відключення. Графіки не діють. Масована атака додала енергетикам роботи. Станом на ранок вдалося відновити технічну можливість подавати світло у 168 тисяч осель. Роботи тривають, але їх ускладнюють повітрян",
-        "url": "https://t.me/dtek_ua/5013"
+        "text": "Київ та Київська область: маємо масштабні відключення світла . Причина: аварії внаслідок атак. У Києві без світла Дніпровський, Дарницький, Деснянський, Оболонський, Подільський, Святошинський та Шевченківський райони. На Київщині — Броварський, Бориспільський, Вишгородський та Бучанський райони. В ",
+        "url": "https://t.me/dtek_ua/5019"
       },
       "group": "10.1",
       "logs": [
@@ -2522,8 +2522,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2557,8 +2557,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2592,8 +2592,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2640,8 +2640,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2649,8 +2649,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2658,8 +2658,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2026-12-30T17:51+02:00",
-              "checked_at": "2026-12-30T17:51+02:00",
+              "attempted_at": "2026-12-30T18:21+02:00",
+              "checked_at": "2026-12-30T18:21+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2674,12 +2674,12 @@
         }
       },
       "emergency": {
-        "level": "active",
-        "published_at": "2026-12-30T09:31+02:00",
+        "level": "partial",
+        "published_at": "2026-12-30T18:10+02:00",
         "source": "ДТЕК, офіційний Telegram",
         "source_checked": true,
-        "text": "Київ: ситуація зі світлом залишається складною У столиці продовжують застосовуватись екстрені відключення. Графіки не діють. Масована атака додала енергетикам роботи. Станом на ранок вдалося відновити технічну можливість подавати світло у 168 тисяч осель. Роботи тривають, але їх ускладнюють повітрян",
-        "url": "https://t.me/dtek_ua/5013"
+        "text": "Київ та Київська область: маємо масштабні відключення світла . Причина: аварії внаслідок атак. У Києві без світла Дніпровський, Дарницький, Деснянський, Оболонський, Подільський, Святошинський та Шевченківський райони. На Київщині — Броварський, Бориспільський, Вишгородський та Бучанський райони. В ",
+        "url": "https://t.me/dtek_ua/5019"
       },
       "group": "4.1",
       "logs": [
