@@ -1736,3 +1736,16 @@ test('Dacha does not project the first grid observation back over a long midnigh
  assert.equal(wall[0],'0');
  assert.equal(apply([...'001'],{dachaStart:'0',coverage}).display[0].mode,'1');
 });
+
+test('Dacha separates online pauses between imports without adding measured outages',()=>{
+ const code=source.slice(source.indexOf('const ACTUAL_VISUAL_GAP='),source.indexOf('function renderActualSchedule('));
+ const apply=vm.runInNewContext(code+';actualDisplayRuns');
+ const wall=[...('2'.repeat(201)+'1'+'0'.repeat(61)+'1'.repeat(71)+'0'.repeat(55)+'1'.repeat(27)+'0'+'2'.repeat(100))];
+ const coverage=wall.map(()=>'1');
+ const {display,gaps}=apply(wall,{coverage,dachaStart:'0'});
+ assert.equal(display.map(r=>r.mode+r.a).join(','),'20,1201,2202,1263,2334,1389,2416');
+ assert.equal(gaps.reduce((n,r)=>n+r.b-r.a,0),117);
+ assert.equal(wall.filter(m=>m==='0').length,117);
+ assert.equal(apply(wall,{coverage}).display[1].b,416);
+ assert.equal(apply([...'10000000000000001'],{coverage,dachaStart:'0'}).display.length,1);
+});

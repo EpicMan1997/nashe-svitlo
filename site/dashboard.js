@@ -1112,7 +1112,11 @@ function actualDisplayRuns(wall,evidence={}){
   const leading=r.a===0&&evidence.dachaStart!==undefined&&next?.mode==='1';
   const unsupported=leading&&(evidence.dachaStart==='2'||(r.b>ACTUAL_POLL_GAP&&
    (evidence.dachaStart!=='1'||!coverage.slice(0,r.b).every(v=>v==='1'))));
-  const color=unsupported||adjacent.includes('2')?'2':adjacent.includes('1')?'1':'2';
+  // A long online pause between DP3 imports is not continuous grid evidence.
+  // Keep this an estimate only, leaving measured totals and generator runs intact.
+  const pause=evidence.dachaStart!==undefined&&prev?.mode==='1'&&next?.mode==='1'&&
+   r.b<=pastUntil&&r.b-r.a>ACTUAL_POLL_GAP&&coverage.slice(r.a,r.b).every(v=>v==='1');
+  const color=unsupported||pause||adjacent.includes('2')?'2':adjacent.includes('1')?'1':'2';
   const reasonAt=m=>{
    if(m>=pastUntil||generator)return null;
    if(coverage[m]==='1')return 'coverage';
