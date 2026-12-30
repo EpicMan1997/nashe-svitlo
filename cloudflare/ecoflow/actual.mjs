@@ -456,6 +456,9 @@ export function powerOceanSocAt(r){
  const stamp=r?.socUpdatedAt===undefined?r?.updatedAt:r.socUpdatedAt;
  return typeof stamp==='string'?Date.parse(stamp):NaN;
 }
+// The private snapshot can omit the source. An explicit different source
+// must not acquire MQTT provenance during normalization or delayed replay.
+export const powerOceanMqttSource=r=>r!=null&&(r.source===undefined||r.source==='private-mqtt');
 export function conflictingCharge(r){
  const sample=r?.socObservation;
  return r?.socChoice?.conflict===true||Boolean(sample&&sample.estimated!==true&&
@@ -471,7 +474,7 @@ export function mergePowerOceanSamples(existing,candidates,now){
  const num=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=30000?v:null;
  for(const r of candidates??[]){
   const at=Date.parse(r?.updatedAt??'');
-  if(!Number.isFinite(at)||at>now||now-at>900000||r?.estimated===true||r?.retained===true)continue;
+  if(!powerOceanMqttSource(r)||!Number.isFinite(at)||at>now||now-at>900000||r.estimated===true||r.retained===true)continue;
   const socAt=powerOceanSocAt(r);
   const validSoc=finite(socAt)&&socAt<=now&&now-socAt<=900000&&!conflictingCharge(r)&&
     finite(r.socPercent)&&r.socPercent>=0&&r.socPercent<=100;
@@ -1137,7 +1140,48 @@ function trimHomeDepletion(history,clocks,now,reserve=null){
  }
  return result;
 }
-export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now),imports=null){
+// An older SOC can arrive after a newer one has already closed the stop.
+// Only shorten a closed projection, never turn a historical SOC into live
+// telemetry or a grid observation. Both endpoints need undisputed SOC clocks.
+function trimRecoveredHomePeriods(history,rows,now){
+ const loc=history.locations.home,periods=loc?.emptyPeriods;
+ const cutoff=now-15*MIN;
+ if(!rows?.length||!periods?.length||periods.at(-1)[1]<=cutoff)return history;
+ // Only the first overlapping stop can start before the replay window.
+ // A packed SOC may share a row with watts elsewhere in the same minute.
+ const first=periods.find(([,to])=>to>cutoff)[0];
+ const relevant=rows.filter(row=>row?.[0]>=cutoff-MIN||Math.abs(row?.[0]-first)<MIN);
+ const {points,runs}=powerOceanTimeline(relevant,now);
+ const recent=runs.flatMap(run=>run.soc);
+ let next=loc;
+ for(let i=periods.length-1;i>=0;i--){
+  const [from,to]=periods[i];
+  if(to<=cutoff)break;
+  const low=points.get(from);
+  if(low!==0&&low!==1&&low!==HOME_RESERVE)continue;
+  // A reserve can end on either a rise or further discharge. Do not
+  // cross a disputed charge, another low reading or a change of direction.
+  const direction=value=>{
+   if(!finite(value)||value<=1)return 0;
+   return low===HOME_RESERVE?Math.sign(value-HOME_RESERVE):1;
+  };
+  const recovery=direction(points.get(to));
+  if(!recovery)continue;
+  let end=to;
+  for(let j=recent.length-1;j>=0;j--){
+   const [at,value]=recent[j];
+   if(at>=to)continue;
+   if(at<=from||at<cutoff||direction(value)!==recovery)break;
+   end=at;
+  }
+  if(end===to)continue;
+  if(next===loc)next={...loc,emptyPeriods:[...periods]};
+  next=withdrawEmptyTail(next,end,to);
+  next.emptyPeriods[i]=[from,end];
+ }
+ return next===loc?history:{...history,locations:{...history.locations,home:next}};
+}
+export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now),imports=null,homeRows=null){
  const changes={};
  for(const location of ['home','solovky']){
   const key=TRACKED[location];
@@ -1202,7 +1246,8 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
  }
  // A live SOC rise may precede the first import. Replay may only shorten
  // the resulting period, never move an earlier recovery forward.
- const next=Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
+ const updated=Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
+ const next=trimRecoveredHomePeriods(updated,homeRows,now);
  return imports?.length?trimHomeDepletion(next,imports,now):next;
 }
 
