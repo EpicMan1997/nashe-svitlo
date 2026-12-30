@@ -870,10 +870,19 @@ export function recoverHomeDec24Bot(prior,now){
  }
  return result;
 }
+// Every withdrawal needs a stored UTC block, even if all its minutes are
+// unknown. Never attach an old unpaired mask to a newly evaluated day.
+function ensureHomeDay(days,withdrawn,key){
+ if(days[key]===undefined){
+  days[key]=zero;
+  delete withdrawn[key];
+ }
+ return days[key];
+}
 function confirmHomeInterval(prior,start,end,mode,now){
  const p=prior??emptyActual(),loc=p.locations.home??{},days={...loc.days},withdrawn={...loc.withdrawn};let changed=false;
  for(let t=start;t<end&&t+MIN<=now;t+=MIN){
-  const key=dateKey(t),idx=Math.floor((t%DAY)/MIN),old=days[key]??zero;
+  const key=dateKey(t),idx=Math.floor((t%DAY)/MIN),old=ensureHomeDay(days,withdrawn,key);
   if(old[idx]==='3')continue;
   if(old[idx]!==mode){days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;}
   const mask=withdrawn[key];
@@ -916,7 +925,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
  let last=null,changed=false,completedAt=loc.rawReplayAt??0;
  const put=(start,end,mode)=>{
   for(let t=start;t<end;t+=MIN){
-   const key=dateKey(t),idx=Math.floor((t-Math.floor(t/DAY)*DAY)/MIN),old=days[key]??zero;
+   const key=dateKey(t),idx=Math.floor((t-Math.floor(t/DAY)*DAY)/MIN),old=ensureHomeDay(days,withdrawn,key);
    if(!/[012]/.test(old[idx]))continue;
    const mask=withdrawn[key]??zero,flag=mode==='0'?'1':'0';
    if(mask[idx]!==flag){
@@ -1001,6 +1010,9 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   last={at,mode,minuteMode,frozen:sample.frozen};
  }
  for(const [t,mode] of trend)if(t>=writeFrom&&t+MIN<=now&&!direct.has(t)){
+  // The trend covers every minute in a contact run. A lone SOC minute
+  // without watts establishes contact only and cannot retract supply.
+  if(mode==='0'&&!powerModes.has(t)&&!trend.has(t-MIN)&&!trend.has(t+MIN))continue;
   // An explicit withdrawal also clears a previously archived SOC estimate.
   // Skipping the minute would leave the result dependent on arrival order.
   if(solarVeto.has(t)){put(t,t+MIN,'0');continue;}
@@ -1114,10 +1126,7 @@ function withdrawEmptyTail(loc,end,now){
  const days={...loc.days},withdrawn={...loc.withdrawn};
  for(let t=Math.floor(end/MIN)*MIN;t<stop;t+=MIN){
   const day=dateKey(t),i=t/MIN%1440;
-  // A withdrawal requires a matching UTC block, even if the entire
-  // projected interval on that day has just been retracted.
-  days[day]??=zero;
-  if(days[day][i]!=='0')continue;
+  if(ensureHomeDay(days,withdrawn,day)[i]!=='0')continue;
   const mask=withdrawn[day]??zero;
   withdrawn[day]=mask.slice(0,i)+'1'+mask.slice(i+1);
  }
@@ -1394,7 +1403,10 @@ export function publicActual(prior,now,days=3){
   locations[location]={...(days<=3&&location==='home'&&loc.atReserve&&finite(loc.emptySince)?{atReserve:true}:{}),...(finite(loc.emptySince)?{emptySince:Math.floor(loc.emptySince/MIN)*MIN}:{}),days:Object.fromEntries(Object.entries(values).filter(([k])=>k>=first)),lastAt:loc.lastAt??null,coverageAt:loc.coverageAt??null,...(loc.coverage?{coverage:Object.fromEntries(Object.entries(loc.coverage).filter(([k])=>k>=first))}:{})};
  }
  if(days>3&&p.locations.home?.withdrawn){
-  locations.home.withdrawn=Object.fromEntries(Object.entries(p.locations.home.withdrawn).filter(([k,v])=>k>=first&&v.includes('1')));
+  // A projected depletion interval cannot validate an old unpaired mask.
+  const home=p.locations.home;
+  locations.home.withdrawn=Object.fromEntries(Object.entries(home.withdrawn)
+   .filter(([k,v])=>k>=first&&home.days?.[k]!==undefined&&v.includes('1')));
  }
  const result={version:1,generatorSince:p.generatorSince??null,locations};
  if(days<=3){
