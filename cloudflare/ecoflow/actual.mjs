@@ -797,7 +797,7 @@ function analyzePowerOcean(samples,now,trend=null,holding=new Set()){
   }
   a=b;
  }
- return {readings:result,trend,solarVeto,solarOnly};
+ return {readings:result,trend,solarVeto,solarOnly,points};
 }
 export function recoverHomeDec11Bot(prior,now){
  const p=prior??emptyActual(),start=PO_EVIDENCE_START;
@@ -889,7 +889,8 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
    days[key]=old.slice(0,idx)+mode+old.slice(idx+1);changed=true;
   }
  };
- const {trend,readings,solarVeto,solarOnly}=analyzePowerOcean(samples,now);
+ const {trend,readings,solarVeto,solarOnly,points}=analyzePowerOcean(samples,now);
+ const resumed=(loc.atReserve||loc.emptyPeriods?.length)?[]:null;
  const direct=new Set(),powerModes=new Map();
  // A late import can split a previously interpolated outage. Withdraw only
   // the intervening minutes, even when PV prevents a conclusion from SOC.
@@ -947,6 +948,10 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
    completedAt=Math.max(completedAt,at);
    // Keep the exact clock for depletion tracking, separate from minute bins.
    if(independent&&mode==='1')imports?.push(at);
+   // An outage bin alone cannot establish that the battery resumed
+   // delivering power. Use the actual flow within the late arrival window.
+   if(independent&&mode==='2'&&sample.state==='discharging'&&now-at<=15*MIN)
+    resumed?.push(at);
    // Protect the direct observation even when corroboration withheld its mode.
    if(independent)direct.add(minute);
   }
@@ -969,8 +974,12 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   const isolated=!powerModes.has(t)&&adjacent!=null&&adjacent!==mode;
   put(t,t+MIN,isolated?'0':mode);
  }
- if(!changed&&loc.rawReplayVersion===20&&(loc.rawReplayAt??0)===completedAt)return p;
- return {...p,locations:{...p.locations,home:{...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt}}};
+ let replayed=p;
+ if(changed||loc.rawReplayVersion!==20||(loc.rawReplayAt??0)!==completedAt){
+  const home={...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt};
+  replayed={...p,locations:{...p.locations,home}};
+ }
+ return resumed?.length?trimHomeDepletion(replayed,resumed,now,{points,samples}):replayed;
 }
 // Owner screenshot: disconnected from mains at 02:25 Kyiv on Dec 8.
 // One observed minute, not an assumed duration of the preceding outage.
@@ -1077,23 +1086,38 @@ function withdrawEmptyTail(loc,end,now){
  }
  return {...loc,days,withdrawn};
 }
-// A corroborated import can arrive after its live TTL, even after a later
-// recovery closed the period. Match ordered power clocks to the original
-// intervals and withdraw only the part that was actually projected.
-function trimHomeDepletion(history,imports,now){
+function resumedAfterReserve({points,samples},from,to,at,now){
+ // Require an undisputed 10% observation at the exact start of the stop.
+ if(points.get(from)!==HOME_RESERVE)return false;
+ // A stop can progress to a fully empty battery without a new period.
+ for(const [t,value] of points)
+  if(t>from&&t<to&&(value===null||value<=1))return false;
+ // The last paired watts can follow the SOC by up to 30 seconds. They
+ // belong to the stop itself, even when replayed after a silent interval.
+ return !samples.some(row=>row?.[0]===at&&storedPowerOceanSocAt(row,now)===from);
+}
+// Match ordered power clocks to the original intervals, even after a later
+// recovery closed the period. Withdraw only the part actually projected.
+function trimHomeDepletion(history,clocks,now,reserve=null){
  const loc=history.locations.home,periods=loc.emptyPeriods??[];
- let next=loc,i=0,lastReturn=null;
- for(const at of imports){
+ const mode=reserve?'2':'1';
+ const recorded=at=>loc.days?.[dateKey(at)]?.[Math.floor(at/MIN)%1440]===mode;
+ let next=loc,i=0;
+ for(const at of clocks){
   while(i<periods.length&&periods[i][1]<=at)i++;
   const open=i===periods.length;
   const [from,to]=open?[loc.emptySince,now]:periods[i];
   if(!finite(from))break;
-  // A later decision in this minute or a protected bin can veto the import.
-  if(at<=from||loc.days?.[dateKey(at)]?.[Math.floor(at/MIN)%1440]!=='1')continue;
+  // A later decision in this minute or a protected bin can veto the reading.
+  if(at<=from||!recorded(at))continue;
+  if(reserve){
+   // Live recovery of an open stop compares both clocks in trackEmptyStations.
+   if(open&&(!loc.atReserve||now-at<=GAP))continue;
+   if(!resumedAfterReserve(reserve,from,to,at,now))continue;
+  }
   if(next===loc)next={...loc,emptyPeriods:[...periods]};
   next=withdrawEmptyTail(next,at,to);
   next.emptyPeriods[i]=[from,at];
-  lastReturn=at;
   if(open){
    next.emptySince=null;
    next.atReserve=false;
@@ -1101,10 +1125,13 @@ function trimHomeDepletion(history,imports,now){
   }
   i++;
  }
- if(next===loc)return history;
+ // An earlier discharge may already have shortened the reserve period.
+ // A subsequent corroborated import still separates discharge averages.
+ const baseline=history.dischargeWindows?.[TRACKED.home];
+ const resetWindow=!reserve&&baseline&&clocks.some(at=>at>=baseline.start&&recorded(at));
+ if(next===loc&&!resetWindow)return history;
  const result={...history,locations:{...history.locations,home:next}};
- // A discharge average cannot span a grid return. Keep any newer baseline.
- if(history.dischargeWindows?.[TRACKED.home]?.start<=lastReturn){
+ if(resetWindow){
   result.dischargeWindows={...history.dischargeWindows};
   delete result.dischargeWindows[TRACKED.home];
  }
