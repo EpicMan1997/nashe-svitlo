@@ -6361,7 +6361,7 @@
       "2026-12-30": {
         "day_minutes": 1440,
         "generator": 0,
-        "off": 934,
+        "off": 935,
         "off_starts": 0,
         "on": 431,
         "on_starts": 0,
@@ -6380,11 +6380,11 @@
           ],
           [
             680,
-            1439,
+            1440,
             "2"
           ]
         ],
-        "unknown": 75
+        "unknown": 74
       }
     },
     "solovky": {
