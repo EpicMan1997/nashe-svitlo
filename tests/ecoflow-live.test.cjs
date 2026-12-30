@@ -853,3 +853,25 @@ test('worker carries a reserve flag only for an active Home depletion interval',
  await f.poll();
  assert.equal(f.api.actual().locations.home.atReserve,undefined);
 });
+
+test('Dacha router keeps independently timed charge without relabelling expired power',async()=>{
+ const key='dacha:d2';
+ for(const retained of [false,true]){
+  const {f,frame,at}=await independentClockFixture(at=>({[key]:{
+   source:'private-mqtt',updatedAt:at(239),socPercent:76,inputW:0,outputW:24,retained,
+   socObservation:{updatedAt:at(100),socPercent:75}}}));
+  if(!retained)f.api.acceptFrame({...frame,devices:{},lastKnown:{[key]:{updatedAt:at(100),socPercent:75,discharging:true}}});
+  assert.equal(f.api.reading(key).outputW,24);
+  f.advance(2000);
+  const row=f.api.reading(key);
+  assert.equal(row.socPercent,75);
+  assert.equal(row.outputW,null);
+  assert.equal(row.inputW,null);
+  assert.equal(f.api.statusFor(key),'live');
+  f.advance(139000);
+  assert.equal(f.api.reading(key),null);
+  assert.equal(f.api.routerHistory().at,Date.parse(at(100)));
+  f.advance(86400000);
+  assert.equal(f.api.routerHistory(),null);
+ }
+});

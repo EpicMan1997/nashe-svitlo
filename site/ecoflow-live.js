@@ -196,6 +196,31 @@
     return value?.socUpdatedMs!=null && Date.now()-value.socUpdatedMs>readingAge(value);
   }
   const routerKey='dacha:d2';
+  // A newer SOC can outlive a retained power pair. Never copy its watts.
+  let routerSoc=null;
+  function rememberRouterSoc(frame,emitted){
+    const r=frame.devices[routerKey],h=frame.lastKnown?.[routerKey];
+    const mqtt=r?.source==='private-mqtt'&&!r.estimated;
+    for(const sample of [mqtt?r:null,mqtt&&r.retained?r.socObservation:null,
+       frame.mqttEnabled===true&&typeof h?.discharging==='boolean'?h:null]){
+      if(!sample||sample.estimated||sample.source&&sample.source!=='private-mqtt')continue;
+      const stamp=sample.socUpdatedAt===undefined?sample.updatedAt:sample.socUpdatedAt;
+      const at=isoTime(stamp),soc=number(sample.socPercent,0,100);
+      if(at===null||soc===null||at>emitted||at>Date.now()||Date.now()-at>86400000)continue;
+      if(!routerSoc||at>routerSoc.updatedMs)
+        routerSoc=normaliseReading({updatedAt:stamp,socPercent:soc,source:'private-mqtt',socOnly:true},emitted);
+    }
+  }
+  function routerChargeOnly(key){
+    if(key!==routerKey||!workerFresh(routerSoc)||routerSoc.updatedMs>Date.now())return false;
+    const row=workerReadings.get(key),backup=fallbackReadings.get(key);
+    return !workerFresh(row)&&routerSoc.updatedMs>(row?.updatedMs??0)&&
+      !(fallbackUsable(key,backup)&&backup.updatedMs>=routerSoc.updatedMs);
+  }
+  function routerHistory(){
+    if(mode!=='worker'||!routerSoc||routerSoc.updatedMs>Date.now()||Date.now()-routerSoc.updatedMs>86400000)return null;
+    return {soc:routerSoc.socPercent,at:routerSoc.updatedMs};
+  }
   const powerPair=r=>Number.isFinite(r?.inputW)&&Number.isFinite(r?.outputW);
   function routerBackup(key,primary,backup){
     // Never splice SOC and watts. Only a strictly newer, complete published
@@ -219,6 +244,7 @@
         }
         return {...primary};
       }
+      if(routerChargeOnly(key))return {...routerSoc};
       if(riverChargeOnly(key))return {...riverCharge};
       return fallbackUsable(key,backup)?{...backup}:null;
     }
@@ -249,7 +275,7 @@
     if (!enabled) return 'preview';
     if(mode==='worker') {
       if(routerBackup(key,workerReadings.get(key),fallbackReadings.get(key)))return 'published';
-      if(workerFresh(workerReadings.get(key))||riverChargeOnly(key)) return 'live';
+      if(workerFresh(workerReadings.get(key))||riverChargeOnly(key)||routerChargeOnly(key)) return 'live';
       if(fallbackUsable(key,fallbackReadings.get(key))) return 'published';
       return workerReadings.has(key)||fallbackReadings.has(key)?'stale':'waiting';
     }
@@ -267,7 +293,7 @@
     const next = freshCount ? (mode === 'worker' ? (DEVICE_KEYS.some(key=>statusFor(key)==='live')?'live':'published') : mode === 'published' ? 'published' : 'live') : newestEmittedMs ? 'stale' : 'connecting';
     status = next;
     const history=cachedPowerOcean();
-    const signature = [status, revision, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), expiredSoc(workerReadings.get('dacha:dp3')), history?.updatedMs??'', history?.freshCharge, ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
+    const signature = [status, revision, routerChargeOnly(routerKey), routerHistory()?.at, riverChargeOnly('solovky:r2'), expiredSoc(workerReadings.get('home:po')), expiredSoc(workerReadings.get('dacha:dp3')), history?.updatedMs??'', history?.freshCharge, ...DEVICE_KEYS.map(key => statusFor(key)+(graceReading(key)?':grace':''))].join('|');
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       if(pollActive)pendingNotify=true;else notify();
@@ -355,6 +381,7 @@
       }
       if(changed)revision++;
     }
+    if(primary&&raw.connection!=='unavailable')rememberRouterSoc(raw,emitted);
     if(raw.connection==='unavailable'){refreshStatus();return false;}
     const signature=JSON.stringify(raw);
     if(signature===(primary?workerSignature:fallbackSignature))
@@ -651,7 +678,7 @@
     return () => subscribers.delete(fn);
   }
   host.NasheSvitloEcoFlowLive = Object.freeze({
-    start, subscribe, reading, graceReading, statusFor, summary, refreshForLocation, lastKnownFor, cachedPowerOcean, actual:()=>actualHistory,generatorAccounting,
+    start, subscribe, reading, graceReading, statusFor, summary, refreshForLocation, lastKnownFor, routerHistory, cachedPowerOcean, actual:()=>actualHistory,generatorAccounting,
     subscribePoll(fn){pollSubscribers.add(fn);return ()=>pollSubscribers.delete(fn);},
     availabilityFor: key => mode==='worker'?(statusFor(key)==='published'?fallbackAvailability[key]||'readable':workerAvailability[key]||fallbackAvailability[key]||'unavailable'):availability[key] || 'unavailable',
     // For deterministic tests only; never exposed as a control to the UI.

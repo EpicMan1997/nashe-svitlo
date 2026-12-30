@@ -1749,3 +1749,14 @@ test('Dacha separates online pauses between imports without adding measured outa
  assert.equal(apply(wall,{coverage}).display[1].b,416);
  assert.equal(apply([...'10000000000000001'],{coverage,dachaStart:'0'}).display.length,1);
 });
+
+test('Dacha omits a grid pulse rounded to zero quarters only between outages',()=>{
+ const extract=name=>source.slice(source.indexOf('function '+name+'('),source.indexOf('\nfunction ',source.indexOf('function '+name+'(')));
+ const clean=vm.runInNewContext(extract('roundActualTime')+'\n'+extract('withoutGridPulses')+';withoutGridPulses');
+ const runs=[{mode:'2',a:0,b:201,gaps:0},{mode:'1',a:201,b:202,gaps:0},{mode:'2',a:202,b:263,gaps:61}];
+ assert.deepEqual(JSON.parse(JSON.stringify(clean(runs))),[{mode:'2',a:0,b:263,gaps:61}]);
+ assert.equal(runs[0].b,201);
+ for(const mode of ['3','0'])assert.equal(clean([runs[0],{...runs[1],mode},runs[2]]).length,3);
+ assert.equal(clean(runs.slice(0,2)).length,2);
+ assert.equal(clean([runs[0],{...runs[1],b:218},{...runs[2],a:218}]).length,3);
+});

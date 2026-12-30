@@ -1157,6 +1157,19 @@ function actualDisplayRuns(wall,evidence={}){
 // Display known power transitions on the same quarter-hour grid as Plan.
 // Keep exact positions where rounding would hide a short segment or move a
 // boundary across unknown/generator time or the last observed minute.
+function withoutGridPulses(runs){
+ const result=[];
+ for(let i=0;i<runs.length;i++){
+  const r=runs[i],left=result.at(-1),right=runs[i+1];
+  if(r.mode==='1'&&left?.mode==='2'&&right?.mode==='2'&&left.b===r.a&&r.b===right.a&&
+     roundActualTime(r.a)===roundActualTime(r.b)){
+   left.b=right.b;
+   left.gaps+=r.gaps+right.gaps;
+   i++;
+  }else result.push({...r});
+ }
+ return result;
+}
 function actualVisualGeometry(runs){
  if(!runs.length)return [];
  const original=[runs[0].a,...runs.map(r=>r.b)],edges=original.slice(),counts=new Map(),eligible=[];
@@ -1498,7 +1511,7 @@ function renderActualSchedule(n=now()){
  if(solovky){gaps.length=0;gaps.push(...solovky.gaps);}
  const binaryFact=locationId==='home'||locationId==='solovky';
  const rendered=locationId==='home'?observedHomeRuns(wall,minuteNow,coverage,count===1440?{minute:sampleMinute,mode:tailMode,contact:coverageMinute}:null)
-  :solovky?homeFactRuns(solovky.wall,minuteNow):display;
+  :solovky?homeFactRuns(solovky.wall,minuteNow):locationId==='dacha'?withoutGridPulses(display):display;
  if(binaryFact)for(const r of rendered)if(r.mode!=='0'){
   r.gaps=0;for(let m=r.a;m<r.b;m++)if(wall[m]==='0')r.gaps++;
  }

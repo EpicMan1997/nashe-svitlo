@@ -268,7 +268,9 @@ function dp3AtDischargeLimit(r){
         const empty=flat?{soc:value?.socPercent??live?.lastKnownFor?.(station)?.soc??(key==='home'?1:0)}:device.type==='battery'||grace?null:depletionEvidence(key+':'+device.id,value,flow);
         return {
           ...device,
-          graceReading:grace,
+          graceReading:station==='dacha:d2'?null:grace,
+          routerHistory:station==='dacha:d2'&&!value&&!empty?
+            (live?.routerHistory?.()??live?.lastKnownFor?.(station)??lastActual(station)):null,
           partialRiver:flow.partialRiver===true,
           priorPowerAt:device.id==='r2'&&value?.retained===true&&!flow.partialRiver?value.updatedMs:null,
           partialPowerOcean:key==='home'&&device.id==='po'&&Boolean(value)&&!Number.isFinite(value.socPercent)&&(flow.state!=='unknown'||flow.powerStuck===true),
@@ -1020,6 +1022,20 @@ function dp3AtDischargeLimit(r){
       const addon=addons.get(d.id);
       if(d.cachedPowerOcean){active.push({markup:cachedPowerOceanView(d),wide:true});continue;}
       if (liveMode && !Number.isFinite(d.pct) && !d.graceReading && !d.partialPowerOcean) {
+        if(activeEcoLocation==='dacha'&&d.id==='d2'&&live?.summary?.()?.mode==='worker'){
+          // History is presentation only. Keep the router's slot even on a cold start.
+          const h=d.routerHistory,age=Date.now()-h?.at;
+          const valid=age>=0&&age<=86400000&&Number.isFinite(h?.soc)&&h.soc>=0&&h.soc<=100;
+          const markup='<article class="eco-device eco-standalone eco-api-unavailable flow-idle">'+
+            '<div class="eco-device-head"><div class="eco-device-ident"><strong class="eco-device-name">'+
+            textEscape(d.name)+'</strong>'+purposeLabel(d)+'</div><span class="eco-operation">'+
+            (valid?'Застарілі дані':'Немає свіжих даних')+'</span></div>'+
+            (valid?'<div class="eco-system-combined-heading"><span>Останній заряд</span><strong class="eco-battery-percent">'+
+              pctLabel(h.soc)+'</strong></div><small class="eco-previous-power">Попередній вимір · '+
+              textEscape(cachedPowerOceanTime(h.at))+'</small>':'<small>'+niceWh(d.capacityWh)+'</small>')+'</article>';
+          active.push({id:d.id,markup,secondary:true});
+          continue;
+        }
         pending.push('<div class="eco-pending-device eco-api-unavailable"><strong>' + textEscape(d.name) +
           '</strong>' + purposeLabel(d) + '<span>' + niceWh(d.capacityWh+(addon?.capacityWh||0)) + '</span><small class="site-help-label">Немає свіжих даних' + helpButton(
           (d.availability==='unsupported'?'EcoFlow API повертає 1006 · очікуємо сумісну інтеграцію':

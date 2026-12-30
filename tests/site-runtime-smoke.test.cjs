@@ -1226,3 +1226,18 @@ test('Home reserve preserves last SOC, charges normally and estimates time to th
  reading={socPercent:20,batteryW:-425,gridW:0,outputW:425,solarW:0,operation:'discharging'};
  assert.match(card(),/home:po:runtime:[^"]*" data-eco-number="60"/);
 });
+
+test('Dacha router stays in the row during a silent cycle and recovers without stale watts',()=>{
+ const key='dacha:d2',readings=Object.fromEntries(['dacha:dp3','dacha:d3p','dacha:r3pw'].map(k=>[k,{socPercent:60,inputW:0,outputW:0}]));
+ let refresh,h={soc:77,at:Date.now()-600000};
+ const m=mount({summary:()=>({mode:'worker',status:'live',mqttEnabled:true}),statusFor:k=>readings[k]?'live':'waiting',reading:k=>readings[k]??null,routerHistory:()=>h,subscribe(fn){refresh=fn;},start(){}});
+ const html=()=>m.get('eco-devices').innerHTML;
+ const card=()=>html().split('<article').find(x=>x.includes('Головний роутер')).split('</article>')[0];
+ assert.match(card(),/Застарілі дані/);assert.match(card(),/77%/);assert.match(card(),/Попередній вимір/);
+ assert.doesNotMatch(card(),/Підтримує заряд|Автономність|0 W/);
+ assert.match(m.get('eco-data-coverage').textContent,/3\/4/);
+ h=null;refresh();assert.match(card(),/Немає свіжих даних/);
+ readings[key]={socPercent:79,inputW:0,outputW:0,updatedMs:Date.now()};refresh();
+ assert.match(card(),/79%/);assert.doesNotMatch(card(),/Застарілі дані/);
+ assert.match(m.get('eco-data-coverage').textContent,/4 станції/);
+});
