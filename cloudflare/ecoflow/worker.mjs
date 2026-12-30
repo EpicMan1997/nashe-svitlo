@@ -62,11 +62,18 @@ export class TelemetryGate {
       // A real late MQTT reading is useful for history, not live UI. Keep its
       // original timestamp and never relabel a cached repeat as a new sample.
       const home=s.privateFrame?.devices?.[TRACKED.home],last=s.privateFrame?.lastKnown?.[TRACKED.home];
-      const separate=independentPowerOceanSoc(home,now,900000);
+      const replayAge=15*60000;
+      const separate=independentPowerOceanSoc(home,now,replayAge);
+      // A private SOC without watts or a separate clock can arrive after a
+      // newer cached charge. Validate the device packet independently for replay.
+      const bareSoc=home&&home.socOnly!==true&&home.socUpdatedAt===undefined&&home.socObservation==null&&
+        (home.source===undefined||home.source==='private-mqtt')&&
+        ['gridW','homeW','inputW','outputW','solarW','batteryW'].every(k=>home[k]==null)
+        ?safeReading(home,'private-mqtt',now,TRACKED.home,replayAge):null;
       const candidates=[readings[TRACKED.home],home,last?{...last,socOnly:true}:null,
         s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,
-        separate,independentPowerOceanSoc(last,now,900000)]
-        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=900000);
+        separate,independentPowerOceanSoc(last,now,replayAge),bareSoc?{...bareSoc,socOnly:true}:null]
+        .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=replayAge);
       let homeSoc=null,homeImports=null;
       try{
         let samples=[],replayNeeded=old.locations?.home?.rawReplayVersion!==20;
