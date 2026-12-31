@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
-from schedule_parsers import plain
+from schedule_parsers import MONTHS, parse_kyivshchyna, parse_mapasvitla, plain
 
 KYIV = ZoneInfo('Europe/Kyiv')
 MAP_REGION = 'https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1'
@@ -169,10 +169,37 @@ def regional_emergency_fallback(pages, now):
     }
 
 
+def scheduled_again(alert, now, pages):
+    """Only supersede an old partial incident with explicit, dated queue evidence."""
+    if alert.get('level') != 'partial' or alert.get('source_type') == 'regional_pages':
+        return False
+    try:
+        published = datetime.fromisoformat(alert['published_at'])
+        if published.tzinfo is None or now - published <= EMERGENCY_FALLBACK_AGE:
+            return False
+        today = now.astimezone(KYIV).date()
+        if published.astimezone(KYIV).date() >= today:
+            return False
+        region = pages.get('Київщина.info')
+        if not region or any(regional_emergency_notice(v, k) for k, v in pages.items()):
+            return False
+        heading = (f'Графік відключення світла в Київській області: сьогодні, '
+                   f'{today.day} {MONTHS[today.month]} Відключення за графіком діють')
+        if heading.casefold() not in plain(region).casefold():
+            return False
+        plan = parse_kyivshchyna(region, today, today)
+        other = parse_mapasvitla(pages.get('Карта світла'), today, today, '3.1')
+        return plan is not None and other['candidates'] == [plan]
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def select_regional_emergency(parsed, previous, now, fetched, pages):
     official = select_emergency(parsed, 'dacha', previous, now, fetched)
     # A location-specific explicit official cancellation takes precedence.
     if 'dacha' in parsed and parsed['dacha'] is None:
+        return None
+    if official and scheduled_again(official, now, pages):
         return None
     fallback = regional_emergency_fallback(pages, now)
     if official and official.get('source_type') != 'regional_pages' and official.get('source_checked'):
