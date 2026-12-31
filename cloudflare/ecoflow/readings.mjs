@@ -125,6 +125,33 @@ export function routerCoherentReading(current,prior,now=Date.now()){
    result.socObservation={socPercent:fresh.socPercent,updatedAt:fresh.updatedAt};
  return result;
 }
+// Only the derived direction and observation clock leave the private window.
+// MQTT retries cannot turn one sample into a stable charge trend.
+export function routerWindow(previous=[],frame,now){
+ const cycle=Date.parse(frame.mqttCollectionAt),key='dacha:d2';
+ const samples=previous.filter(x=>x.at<=now&&now-x.at<=3*PRIVATE_AGE);
+ if(!Number.isFinite(cycle)||cycle>now||cycle<now-PRIVATE_AGE)return samples;
+ const row=frame.devices[key],last=samples.at(-1);
+ const latest=[row?.source==='private-mqtt'&&!row.retained?row:null,
+   row?.retained?row.socObservation:null,frame.lastKnown?.[key]]
+  .filter(r=>r&&!r.estimated&&!r.retained&&validNumber(r.socPercent,'socPercent'))
+  .map(r=>({cycle,at:Date.parse(r.updatedAt),soc:r.socPercent}))
+  .filter(x=>x.at<=now&&now-x.at<=PRIVATE_AGE).sort((a,b)=>b.at-a.at);
+ const x=latest[0];
+ if(!x)return samples;
+ if(latest.some(y=>y.at===x.at&&y.soc!==x.soc)||last&&x.at===last.at&&x.soc!==last.soc)return [];
+ if(last&&(cycle<=last.cycle||x.at<=last.at))return samples;
+ if(!last||x.at-last.at>PRIVATE_AGE)return [x];
+ return [...samples,x].slice(-3);
+}
+export function routerDirection(samples,now){
+ const [a,b,c]=samples,x=c??b;
+ if(!x||x.at>now||now-x.at>PRIVATE_AGE||x.at-a.at<60000)return null;
+ const delta=x.soc-(c?b:a).soc;
+ if(Math.abs(delta)>=0.5)return delta>0?'charging':'discharging';
+ return c&&x.at-a.at>=120000&&Math.max(a.soc,b.soc,c.soc)-Math.min(a.soc,b.soc,c.soc)<0.5?'holding':null;
+}
+
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
  const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');

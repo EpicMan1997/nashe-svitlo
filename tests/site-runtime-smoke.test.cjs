@@ -1241,3 +1241,20 @@ test('Dacha router stays in the row during a silent cycle and recovers without s
  assert.match(card(),/79%/);assert.doesNotMatch(card(),/Застарілі дані/);
  assert.match(m.get('eco-data-coverage').textContent,/4 станції/);
 });
+
+test('router renders charge-only data, estimates and recovery without invented watts',()=>{
+ const key='dacha:d2',row={socPercent:80,updatedMs:Date.now()};
+ let refresh;
+ const m=mount({summary:()=>({status:'live',mode:'worker',mqttEnabled:true}),statusFor:k=>k===key?'live':'waiting',reading:k=>k===key?row:null,subscribe(fn){refresh=fn;},start(){}});
+ const card=()=>m.get('eco-devices').innerHTML.split('<article').find(x=>x.includes('Головний роутер')).split('</article>')[0];
+ assert.match(card(),/Тільки заряд/);
+ for(const [routerDirection,label] of Object.entries({charging:'Заряджається',discharging:'Розряджається',holding:'Підтримує заряд'})){
+  Object.assign(row,{routerDirection,runtimeMinutes:100,chargeMinutes:20});refresh();
+  assert.ok(card().includes('≈ '+label));
+  assert.match(card(),/Вхід/);assert.match(card(),/Вихід/);
+  assert.doesNotMatch(card(),/Статус невідомий|0 W|eco-compact-forecast|eco-compact-runtime/);
+ }
+ Object.assign(row,{inputW:0,outputW:25});refresh();
+ assert.match(card(),/Розряджається/);
+ assert.doesNotMatch(card(),/≈|Оцінка за зміною/);
+});

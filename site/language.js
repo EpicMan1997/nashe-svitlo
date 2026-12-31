@@ -612,6 +612,8 @@
       "прогноз тимчасово не розраховується": "forecasts are paused",
       "Свіжість показників": "Reading freshness",
       "Неповні дані": "Partial data",
+      "Очікуємо наступний вимір заряду або потужності.": "Waiting for the next charge or power reading.",
+      "Оцінка за зміною заряду. Повних даних потужності немає.": "Estimated from charge changes. Power readings are incomplete.",
       "Тільки заряд": "Charge only",
       "Очікуємо вхідну та вихідну потужність за один вимір": "Waiting for input and output power from the same reading",
       "Без цієї пари прогноз призупинено": "Forecast paused until both are available",

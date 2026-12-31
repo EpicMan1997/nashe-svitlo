@@ -1,6 +1,6 @@
 import {dischargeWindows,powerOceanDischargeSoc,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanDays,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 import {signedHeaders,requestApi,normalize,MIN_MS,MAX_MS,hmac,ApiError,validNumber,emptyFrame,collect} from './provider.mjs';
-import {independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
+import {routerWindow,routerDirection,independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
 import {telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,TELEGRAM_KEY,TELEGRAM_STATION,telegramEnabled} from './notifications.mjs';
 export {signedHeaders,requestApi,normalize,independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram};
 const SITE_ORIGIN = 'https://epicman1997.github.io';
@@ -192,7 +192,10 @@ export class TelemetryGate {
       const cachedPowerOcean=retainPowerOcean(prior,mqtt,Date.now());
       if(cachedPowerOcean)frame.cachedPowerOcean=cachedPowerOcean;
       if(STATIONS.some(k=>k==='home:po'?!powerOceanComplete(frame.devices[k],cachedPowerOcean,Date.now()):!COMPLETE(frame.devices[k])))problem=problem??'incomplete_telemetry';
-      const next={frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
+      const routerSamples=routerWindow(prior.routerSamples,frame,Date.now());
+      const direction=routerDirection(routerSamples,Date.now());
+      if(direction)frame.routerTrend={direction,updatedAt:new Date(routerSamples.at(-1).at).toISOString()};
+      const next={routerSamples,frame,problem,delay:20000,nextAt:Date.now()+20000,transportVersion:2,privateFrame:mqtt,cachedPowerOcean,officialFrame:official,officialNextAt,officialDelay,dp3Flow:classified.baseline};
       try{await this.observeActual(next);}catch{console.warn('actual history unavailable');const po=next.frame?.devices?.['home:po'];if(po)Object.assign(po,{operation:'unknown',poEvidenceVersion:PO_EVIDENCE_VERSION,poPowerStuck:true,poEvidenceReason:'history-unavailable'});}
       await this.state.storage.put('state',next);return next;
     }

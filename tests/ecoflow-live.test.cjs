@@ -875,3 +875,16 @@ test('Dacha router keeps independently timed charge without relabelling expired 
   assert.equal(f.api.routerHistory(),null);
  }
 });
+
+test('router estimate matches the independent sample clock, never replaces measured flow',async()=>{
+ const key='dacha:d2';
+ const {f,frame,at}=await independentClockFixture(at=>({[key]:{source:'private-mqtt',updatedAt:at(100),socPercent:80}}));
+ const trend={direction:'holding',updatedAt:at(100)};
+ f.api.acceptFrame({...frame,routerTrend:trend});
+ assert.equal(f.api.reading(key).routerDirection,'holding');
+ f.api.acceptFrame({...frame,routerTrend:{...trend,updatedAt:at(99)}});
+ assert.equal(f.api.reading(key).routerDirection,undefined);
+ f.api.acceptFrame({...frame,routerTrend:trend,devices:{[key]:{...frame.devices[key],inputW:0,outputW:22}}});
+ assert.equal(f.api.reading(key).routerDirection,undefined);
+ assert.equal(f.api.reading(key).outputW,22);
+});

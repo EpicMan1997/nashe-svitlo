@@ -197,8 +197,17 @@
   }
   const routerKey='dacha:d2';
   // A newer SOC can outlive a retained power pair. Never copy its watts.
-  let routerSoc=null;
+  let routerSoc=null,routerTrend=null;
+  function routerReading(row){
+    const direction=routerTrend?.direction;
+    if(!powerPair(row)&&row.source==='private-mqtt'&&
+       ['holding','charging','discharging'].includes(direction)&&
+       isoTime(routerTrend.updatedAt)===row.updatedMs&&row.updatedMs<=Date.now())
+      return {...row,routerDirection:direction};
+    return {...row};
+  }
   function rememberRouterSoc(frame,emitted){
+    routerTrend=frame.routerTrend??null;
     const r=frame.devices[routerKey],h=frame.lastKnown?.[routerKey];
     const mqtt=r?.source==='private-mqtt'&&!r.estimated;
     for(const sample of [mqtt?r:null,mqtt&&r.retained?r.socObservation:null,
@@ -233,6 +242,10 @@
     if(mode==='worker') {
       const primary=workerReadings.get(key), backup=fallbackReadings.get(key);
       if(routerBackup(key,primary,backup))return {...backup};
+      if(key===routerKey&&workerFresh(primary)){
+        if(!powerPair(primary)&&workerFresh(routerSoc)&&routerSoc.updatedMs>primary.updatedMs)return routerReading(routerSoc);
+        return routerReading(primary);
+      }
       if(workerFresh(primary)){
         if(key==='dacha:dp3'&&expiredSoc(primary))
           return {...primary,socPercent:null,moduleSocPercent:null,runtimeMinutes:null,chargeMinutes:null};
@@ -244,7 +257,7 @@
         }
         return {...primary};
       }
-      if(routerChargeOnly(key))return {...routerSoc};
+      if(routerChargeOnly(key))return routerReading(routerSoc);
       if(riverChargeOnly(key))return {...riverCharge};
       return fallbackUsable(key,backup)?{...backup}:null;
     }
