@@ -5,10 +5,37 @@ const STATIONS=['dacha:dp3','dacha:d2','dacha:d3p','dacha:r3pw','home:po','solov
 const OFFICIAL_KEYS=['dacha:dp3','dacha:d2','solovky:d2','naumenky:d2'];
 const PRIVATE_AGE=240000,POWER_OCEAN_HISTORY_AGE=24*3600000;
 const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&Number.isFinite(r.outputW);
+const trustedPowerOceanCharge=r=>powerOceanMqttSource(r)&&r.estimated!==true&&r.retained!==true&&!conflictingCharge(r);
+// Resolve disputes before a power row and lastKnown collapse into one
+// timestamp in history. Compare SOC clocks, never the enclosing watt clocks.
+export function powerOceanInputs(frame,now=Date.now()){
+ const home=frame?.devices?.['home:po'],last=frame?.lastKnown?.['home:po'];
+ const pair={home,last,disputedAt:-Infinity};
+ if(!trustedPowerOceanCharge(home)||!trustedPowerOceanCharge(last))return pair;
+ const values=new Map(),disputed=new Set();
+ for(const row of [home,last]){
+  const sample=row.socObservation;
+  for(const [at,value] of [[powerOceanSocAt(row),row.socPercent],[powerOceanObservationAt(sample),sample?.socPercent]]){
+   if(!Number.isFinite(at)||at>now||now-at>POWER_OCEAN_HISTORY_AGE||!validNumber(value,'socPercent'))continue;
+   if(values.has(at)&&values.get(at)!==value)disputed.add(at);
+   values.set(at,value);
+  }
+ }
+ if(!disputed.size)return pair;
+ const clean=row=>{
+  const result={...row};
+  const nested=disputed.has(powerOceanObservationAt(row.socObservation));
+  if(nested)result.socObservation=null;
+  // Dropping a separate observation must not retime a copied SOC to the watts.
+  if(disputed.has(powerOceanSocAt(row))||(nested&&row.socUpdatedAt===undefined))result.socPercent=null;
+  return result;
+ };
+ return {home:clean(home),last:clean(last),disputedAt:Math.max(...disputed)};
+}
 // PowerOcean measures SOC and signed power asynchronously. Keep their clocks
 // independent; a separate SOC observation is never attached to current watts.
 export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
- if(!powerOceanMqttSource(raw)||raw.estimated===true||raw.retained===true||conflictingCharge(raw))return null;
+ if(!trustedPowerOceanCharge(raw))return null;
  // Some collector revisions carry a separate clock directly on the sample.
  // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
  const valid=[];
@@ -62,15 +89,16 @@ function safeReading(raw,source,now,key,maxAge=null){
 // Historical cache is intentionally separate from live devices and their short TTL.
 // Persist in the existing DO state write; never change the sample timestamp.
 export function retainPowerOcean(prior,mqtt,now=Date.now()){
- let best=null,disputed=false;
+ const previous=powerOceanInputs(prior?.privateFrame,now),current=powerOceanInputs(mqtt,now);
+ // A disputed latest charge cannot make an older cached value current again.
+ let best=null,bestAt=Math.max(previous.disputedAt,current.disputedAt),disputed=false;
  // Only raw device samples have known power provenance. Legacy merged
  // frames and caches may have inherited lastKnown watts before v28.
  const chargeOnly=r=>r?{...r,socOnly:true}:null;
- const candidates=[chargeOnly(prior?.cachedPowerOcean),chargeOnly(prior?.privateFrame?.lastKnown?.['home:po']),
-  prior?.privateFrame?.devices?.['home:po'],chargeOnly(prior?.frame?.devices?.['home:po']),
-  chargeOnly(mqtt?.lastKnown?.['home:po']),mqtt?.devices?.['home:po'],
-  independentPowerOceanSoc(prior?.privateFrame?.devices?.['home:po'],now),
-  independentPowerOceanSoc(mqtt?.devices?.['home:po'],now),independentPowerOceanSoc(mqtt?.lastKnown?.['home:po'],now)];
+ const candidates=[chargeOnly(prior?.cachedPowerOcean),chargeOnly(previous.last),
+  previous.home,chargeOnly(prior?.frame?.devices?.['home:po']),
+  chargeOnly(current.last),current.home,independentPowerOceanSoc(previous.home,now),
+  independentPowerOceanSoc(current.home,now),independentPowerOceanSoc(current.last,now)];
  for(const raw of candidates){
   if(raw?.estimated===true||raw?.retained===true)continue;
   let r=safeReading(raw,'private-mqtt',now,'home:po',POWER_OCEAN_HISTORY_AGE);
@@ -81,8 +109,8 @@ export function retainPowerOcean(prior,mqtt,now=Date.now()){
   // Never attach watts measured at a different timestamp to an SOC-only record.
   if(socAt!==Date.parse(r.updatedAt)||raw.socOnly===true)
    r={socPercent:r.socPercent,updatedAt:new Date(socAt).toISOString(),source:'private-mqtt',socOnly:true};
-  if(!best||Date.parse(r.updatedAt)>Date.parse(best.updatedAt)){best=r;disputed=false;}
-  else if(r.updatedAt===best.updatedAt){
+  if(socAt>bestAt){best=r;bestAt=socAt;disputed=false;}
+  else if(best&&socAt===bestAt){
    if(r.socPercent!==best.socPercent)disputed=true;
    else if(best.socOnly)best=r;
   }
@@ -154,13 +182,14 @@ export function routerDirection(samples,now){
 
 export function mergeSources(privateFrame,officialFrame,now=Date.now()){
  const frame=emptyFrame();frame.emittedAt=new Date(now).toISOString();frame.mqttEnabled=true;
+ const {home,last}=powerOceanInputs(privateFrame,now);
  const scheduled=Date.parse(privateFrame?.nextCollectionAt??''),collected=Date.parse(privateFrame?.emittedAt??'');
  if(Number.isFinite(scheduled)&&scheduled>=now-360000&&scheduled<=now+180000)frame.nextCollectionAt=new Date(scheduled).toISOString();
  if(Number.isFinite(collected)&&collected<=now&&collected>=now-360000)frame.mqttCollectionAt=new Date(collected).toISOString();
  if(privateFrame?.lastKnown&&typeof privateFrame.lastKnown==='object'&&Number.isFinite(collected)&&collected<=now&&now-collected<=360000){
   frame.lastKnown={};
   for(const key of STATIONS){
-   const r=privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
+   const r=key==='home:po'?last:privateFrame.lastKnown[key],at=Date.parse(r?.updatedAt??'');
    const socAt=key==='home:po'?powerOceanSocAt(r):at;
    if(key==='home:po'&&(!powerOceanMqttSource(r)||r.retained===true||!Number.isFinite(socAt)||socAt>now||now-socAt>POWER_OCEAN_HISTORY_AGE))continue;
    if(!r?.estimated&&!conflictingCharge(r)&&validNumber(r?.socPercent,'socPercent')&&typeof r.discharging==='boolean'&&Number.isFinite(at)&&at<=now&&now-at<=86400000)
@@ -168,7 +197,7 @@ export function mergeSources(privateFrame,officialFrame,now=Date.now()){
   }
  }
  for(const key of STATIONS){
-  const p=safeReading(privateFrame?.devices?.[key],'private-mqtt',now,key);
+  const p=safeReading(key==='home:po'?home:privateFrame?.devices?.[key],'private-mqtt',now,key);
   const o=safeReading(officialFrame?.devices?.[key],'official-api',now,key);
   // Prefer one coherent MQTT measurement; use an entire official reading only if
   // MQTT is missing or incomplete and official has the required fields.
