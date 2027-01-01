@@ -8,26 +8,39 @@ const COMPLETE=r=>r&&Number.isFinite(r.socPercent)&&Number.isFinite(r.inputW)&&N
 const trustedPowerOceanCharge=r=>powerOceanMqttSource(r)&&r.estimated!==true&&r.retained!==true&&!conflictingCharge(r);
 // Resolve disputes before a power row and lastKnown collapse into one
 // timestamp in history. Compare SOC clocks, never the enclosing watt clocks.
-export function powerOceanInputs(frame,now=Date.now()){
- const home=frame?.devices?.['home:po'],last=frame?.lastKnown?.['home:po'];
- const pair={home,last,disputedAt:-Infinity};
- if(!trustedPowerOceanCharge(home)||!trustedPowerOceanCharge(last))return pair;
+function disputedPowerOceanClocks(home,last,now,latestAt){
  const values=new Map(),disputed=new Set();
+ if(!trustedPowerOceanCharge(home)||!trustedPowerOceanCharge(last))return disputed;
  for(const row of [home,last]){
   const sample=row.socObservation;
   for(const [at,value] of [[powerOceanSocAt(row),row.socPercent],[powerOceanObservationAt(sample),sample?.socPercent]]){
-   if(!Number.isFinite(at)||at>now||now-at>POWER_OCEAN_HISTORY_AGE||!validNumber(value,'socPercent'))continue;
+   if(!Number.isFinite(at)||at>latestAt||now-at>POWER_OCEAN_HISTORY_AGE||!validNumber(value,'socPercent'))continue;
    if(values.has(at)&&values.get(at)!==value)disputed.add(at);
    values.set(at,value);
   }
  }
- if(!disputed.size)return pair;
+ return disputed;
+}
+export function powerOceanInputs(frame,now=Date.now()){
+ const home=frame?.devices?.['home:po'],last=frame?.lastKnown?.['home:po'];
+ // A retry cannot validate a reading made after this snapshot. Legacy
+ // frames without a collection clock still use the gateway's age checks.
+ const emitted=typeof frame?.emittedAt==='string'?Date.parse(frame.emittedAt):NaN;
+ const latestAt=Number.isFinite(emitted)?Math.min(now,emitted):now;
+ const disputed=disputedPowerOceanClocks(home,last,now,latestAt);
+ const rejectSoc=at=>at>latestAt||disputed.has(at);
  const clean=row=>{
-  const result={...row};
-  const nested=disputed.has(powerOceanObservationAt(row.socObservation));
-  if(nested)result.socObservation=null;
+  if(!row)return row;
+  const futurePacket=Date.parse(row.updatedAt)>latestAt;
+  const dropObservation=rejectSoc(powerOceanObservationAt(row.socObservation));
   // Dropping a separate observation must not retime a copied SOC to the watts.
-  if(disputed.has(powerOceanSocAt(row))||(nested&&row.socUpdatedAt===undefined))result.socPercent=null;
+  const dropCharge=rejectSoc(powerOceanSocAt(row))||(dropObservation&&row.socUpdatedAt===undefined);
+  if(!futurePacket&&!dropObservation&&!dropCharge)return row;
+  const result={...row};
+  // Keep independently timed charge available even if the watts are invalid.
+  if(futurePacket)result.updatedAt=null;
+  if(dropObservation)result.socObservation=null;
+  if(dropCharge)result.socPercent=null;
   return result;
  };
  return {home:clean(home),last:clean(last),disputedAt:Math.max(...disputed)};
