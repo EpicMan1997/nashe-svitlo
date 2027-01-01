@@ -32,21 +32,23 @@ export function powerOceanInputs(frame,now=Date.now()){
  };
  return {home:clean(home),last:clean(last),disputedAt:Math.max(...disputed)};
 }
-// PowerOcean measures SOC and signed power asynchronously. Keep their clocks
-// independent; a separate SOC observation is never attached to current watts.
-export function independentPowerOceanSoc(raw,now=Date.now(),maxAge=PRIVATE_AGE){
- if(!trustedPowerOceanCharge(raw))return null;
- // Some collector revisions carry a separate clock directly on the sample.
- // Never borrow the power timestamp or resolve simultaneous conflicting SOCs.
- const valid=[];
+// Replay needs both explicit SOC clocks. Keep identical observations once,
+// newest first, without borrowing the timestamp of the enclosing watts.
+export function powerOceanSocObservations(raw,now=Date.now(),maxAge=PRIVATE_AGE){
+ if(!trustedPowerOceanCharge(raw))return [];
+ const valid=new Map();
  for(const r of [raw.socObservation,raw.socUpdatedAt?{updatedAt:raw.socUpdatedAt,socPercent:raw.socPercent}:null]){
   const at=powerOceanObservationAt(r);
   if(!Number.isFinite(at)||at>now||now-at>maxAge||!validNumber(r.socPercent,'socPercent'))continue;
-  valid.push({at,socPercent:r.socPercent});
+  if(valid.has(at)&&valid.get(at)!==r.socPercent)return [];
+  valid.set(at,r.socPercent);
  }
- valid.sort((a,b)=>b.at-a.at);
- if(!valid.length||valid.some(r=>r.at===valid[0].at&&r.socPercent!==valid[0].socPercent))return null;
- return {socPercent:valid[0].socPercent,updatedAt:new Date(valid[0].at).toISOString(),source:'private-mqtt',socOnly:true};
+ return [...valid].sort(([a],[b])=>b-a).map(([at,socPercent])=>({
+  socPercent,updatedAt:new Date(at).toISOString(),source:'private-mqtt',socOnly:true
+ }));
+}
+export function independentPowerOceanSoc(raw,now,maxAge){
+ return powerOceanSocObservations(raw,now,maxAge)[0]??null;
 }
 export function powerOceanComplete(reading,cached,now=Date.now()){
  if(!reading||reading.estimated===true||!Number.isFinite(reading.inputW)||!Number.isFinite(reading.outputW))return false;

@@ -1,6 +1,6 @@
 import {dischargeWindows,powerOceanDischargeSoc,trackEmptyStations,trackPowerOceanContact,inferSupply,SUPPLY_INFERENCE_VERSION,TRACKED,emptyActual,updateActual,publicActual,generatorAction,authorizedActual,recoverDec5,recoverFullDec5,recoverFullDec5Gap,recoverDec5Evening,recoverHomeDec7,recoverHomeChargingDec7,recoverHomeDec7Points,powerOceanFlow,replayPowerOcean,recoverDachaDec8Limit,mergePowerOceanDays,recoverHomeDec8Bot,calibrateHomeDec8,classifyPowerOceanSamples,recoverHomeDec11Bot,recoverHomeDec23Bot,recoverHomeDec24Bot,PO_EVIDENCE_VERSION} from './actual.mjs';
 import {signedHeaders,requestApi,normalize,MIN_MS,MAX_MS,hmac,ApiError,validNumber,emptyFrame,collect} from './provider.mjs';
-import {routerWindow,routerDirection,powerOceanInputs,independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
+import {routerWindow,routerDirection,powerOceanInputs,powerOceanSocObservations,independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,STATIONS,OFFICIAL_KEYS,PRIVATE_AGE,POWER_OCEAN_HISTORY_AGE,COMPLETE,safeReading,privateSnapshot} from './readings.mjs';
 import {telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram,TELEGRAM_KEY,TELEGRAM_STATION,telegramEnabled} from './notifications.mjs';
 export {signedHeaders,requestApi,normalize,independentPowerOceanSoc,powerOceanComplete,retainPowerOcean,river2CoherentReading,routerCoherentReading,mergeSources,telegramMode,classifyDp3Frame,telegramCard,telegramObservation,telegramDecision,telegramRequestedSync,telegramEdit,sendTelegramResult,sendTelegram};
 const SITE_ORIGIN = 'https://epicman1997.github.io';
@@ -62,7 +62,7 @@ export class TelemetryGate {
       // original timestamp and never relabel a cached repeat as a new sample.
       const {home,last,disputedAt}=powerOceanInputs(s.privateFrame,now);
       const replayAge=15*60000;
-      const separate=independentPowerOceanSoc(home,now,replayAge);
+      const observations=powerOceanSocObservations(home,now,replayAge);
       // A direct SOC can outlive rejection of every watt field, even when
       // the cache is newer. Replay deduplicates it by its own timestamp.
       const directSoc=home&&home.socOnly!==true&&home.socUpdatedAt===undefined&&home.socObservation==null&&
@@ -70,7 +70,7 @@ export class TelemetryGate {
         ?safeReading(home,'private-mqtt',now,TRACKED.home,replayAge):null;
       const candidates=[home,last?{...last,socOnly:true}:null,
         s.cachedPowerOcean?{...s.cachedPowerOcean,socOnly:true}:null,
-        separate,independentPowerOceanSoc(last,now,replayAge),directSoc?{...directSoc,socOnly:true}:null]
+        ...observations,...powerOceanSocObservations(last,now,replayAge),directSoc?{...directSoc,socOnly:true}:null]
         .filter(r=>r&&r.estimated!==true&&Number.isFinite(Date.parse(r.updatedAt))&&Date.parse(r.updatedAt)<=now&&now-Date.parse(r.updatedAt)<=replayAge);
       let homeSoc=null,homeImports=null,homeRows=null;
       try{
@@ -116,7 +116,8 @@ export class TelemetryGate {
         const contactRows=old.locations?.home?.coverageAt==null?samples:
           samples.filter(row=>row[0]>=now-23*60000);
         next=trackPowerOceanContact(next,contactRows,now);
-        homeSoc=powerOceanDischargeSoc(s.frame,now,separate,samples);
+        // Only the latest device observation can advance the live SOC clock.
+        homeSoc=powerOceanDischargeSoc(s.frame,now,observations[0],samples);
         // Keep earlier observations in replay, but a newer disputed SOC
         // prevents using them to start or end the current depletion.
         if(homeSoc&&homeSoc.at<=disputedAt)homeSoc=null;
