@@ -6580,12 +6580,12 @@
         "generator": 0,
         "off": 323,
         "off_starts": 0,
-        "on": 463,
+        "on": 467,
         "on_starts": 0,
         "plan": {
-          "covered": 786,
+          "covered": 790,
           "covered_off": 417,
-          "matched": 692,
+          "matched": 696,
           "total": 690
         },
         "recovered": 0,
@@ -6724,9 +6724,14 @@
             1391,
             1398,
             "1"
+          ],
+          [
+            1436,
+            1440,
+            "1"
           ]
         ],
-        "unknown": 654
+        "unknown": 650
       }
     },
     "solovky": {
