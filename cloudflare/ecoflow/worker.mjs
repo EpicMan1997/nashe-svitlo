@@ -141,7 +141,7 @@ export class TelemetryGate {
       next=recoverHomeDec23Bot(recoverHomeDec11Bot(recoverHomeDec8Bot(next,now),now),now);
       next=recoverHomeDec24Bot(next,now);
       next=recoverDachaDec8Limit(next,now);
-      next=trackEmptyStations(next,s.frame,now,homeSoc,homeImports,homeRows);
+      next=trackEmptyStations(next,s.frame,now,homeSoc,homeImports,homeRows,s.privateFrame);
       next=dischargeWindows(next,s.frame,now,homeSoc);
       if(next!==old)await this.saveHistory(next);
     });

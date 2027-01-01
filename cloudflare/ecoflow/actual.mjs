@@ -1093,6 +1093,7 @@ export function generatorAction(prior,action,now){
 const incident28=Date.parse('2026-12-28T04:30Z');
 const confirmedUntil=Date.parse('2026-12-28T16:23Z');
 const gen28=Date.parse('2026-12-28T13:33Z');
+const confirmedOutage28=at=>at>=incident28&&at<confirmedUntil;
 
 // Home reserve is a stop threshold, not proof of grid failure.
 // Check the preceding outage across UTC midnight and reject a later return.
@@ -1141,12 +1142,32 @@ export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
  const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=30000;
  return {...sample,live:Boolean(live),paired,latestPower};
 }
-// A later independent measurement rules out silence at the threshold, even
-// after its live TTL. For a paired reading wait five minutes from both clocks.
-function silentAfterHomeSoc({at,latestPower},coverageAt,now){
+// Wait from both clocks of the last paired reading. A later independent
+// observation rules out silence at the threshold, even after its live TTL.
+function silentAfterHomeSoc({at,latestPower,socPercent},coverageAt,now,frame,privateFrame){
  const last=Math.max(at,coverageAt??at,latestPower?.at??at);
- if(now-last<5*MIN)return false;
- return last===at||last===latestPower?.at&&latestPower.socAt===at&&last-at<=30000;
+ const paired=latestPower?.at===last&&latestPower.socAt===at&&last-at<=30000;
+ if(last!==at&&!paired)return false;
+ const earliest=last+5*MIN;
+ const merged=privateFrame!=null||frame.mqttEnabled||frame.mqttCollectionAt!==undefined;
+ const cycle=merged?powerOceanTime(frame.mqttCollectionAt):now;
+ if(!finite(cycle)||cycle>now||cycle<earliest)return false;
+ if(merged&&powerOceanTime(privateFrame?.emittedAt)!==cycle)return false;
+ // A newer collection can repeat a peer from before the cutoff. Require
+ // actual MQTT activity after it, even when REST supplies the visible card.
+ const current=t=>t>=earliest&&t<=cycle&&now-t<=GAP;
+ return Object.keys(frame.devices??{}).some(key=>{
+  if(key===TRACKED.home)return false;
+  const peer=(privateFrame??frame).devices?.[key];
+  if(!powerOceanMqttSource(peer)||peer.estimated||peer.retained)return false;
+  // The original single-source Dec 28 history has owner confirmation.
+  if(!merged&&socPercent===1&&confirmedOutage28(at))return true;
+  const packet=powerOceanTime(peer.updatedAt);
+  if(!finite(packet)||packet>cycle||now-packet>GAP)return false;
+  if(merged&&(!finite(peer.socPercent)||peer.socPercent<0||peer.socPercent>100))return false;
+  if(!peer.socOnly&&validPowerPair(peer)&&current(packet))return true;
+  return !conflictingCharge(peer)&&current(powerOceanSocAt(peer));
+ });
 }
 // A late recovery can shorten an outage already projected at Kyiv midnight.
 // Explicitly withdraw only completed minutes with no underlying observation.
@@ -1254,7 +1275,7 @@ function trimRecoveredHomePeriods(history,rows,now){
  }
  return next===loc?history:{...history,locations:{...history.locations,home:next}};
 }
-export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now),imports=null,homeRows=null){
+export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischargeSoc(frame,now),imports=null,homeRows=null,privateFrame=null){
  const changes={};
  for(const location of ['home','solovky']){
   const key=TRACKED[location];
@@ -1291,13 +1312,14 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
       stamp<=(periods.at(-1)?.[1]??0)||(!live&&!Object.keys(frame?.devices??{}).length))continue;
    const discharged=sample.socPercent===0&&(!home||now-stamp<=GAP);
    const minute=Math.floor(stamp/MIN);
-   const quiet=home&&!fresh&&silentAfterHomeSoc(sample,loc.coverageAt,now);
-   const lost=quiet&&sample.socPercent===1;
    const threshold=home&&sample.socPercent===HOME_RESERVE;
+   const quiet=home&&!fresh&&(threshold||sample.socPercent===1)&&
+    silentAfterHomeSoc(sample,loc.coverageAt,now,frame,privateFrame);
+   const lost=quiet&&sample.socPercent===1;
    if(!discharged&&!lost&&!threshold)continue;
    const supply=home&&homeSupplyAroundSoc(loc.days,stamp,now);
    if(supply==='supplied')continue;
-   if(lost&&!sample.discharging&&!(stamp>=incident28&&stamp<confirmedUntil)){
+   if(lost&&!sample.discharging&&!confirmedOutage28(stamp)){
     const before=loc.days?.[dateKey(stamp)]?.slice(Math.max(0,minute%1440-20),minute%1440);
     if(!/[25][02-5]*$/.test(before??''))continue;
    }
@@ -1306,11 +1328,7 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
     const stopped=fresh&&sample.paired&&(!sample.latestPower||sample.latestPower.at<=at)&&
      direction==='holding'&&r.operation==='holding'&&
      finite(r.gridW)&&Math.abs(r.gridW)<=10&&(!finite(r.solarW)||r.solarW<=10);
-    const silent=quiet&&now-stamp<=15*MIN&&Object.entries(frame?.devices??{}).some(([id,peer])=>{
-     const age=now-Date.parse(peer?.updatedAt);
-     return id!==key&&!peer?.estimated&&!peer?.retained&&age>=0&&age<5*MIN;
-    });
-    reserve=stopped||silent;
+    reserve=stopped||(quiet&&now-stamp<=15*MIN);
     if(!reserve)continue;
    }
    since=home?stamp:minute*MIN;
