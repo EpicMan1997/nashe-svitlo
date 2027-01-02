@@ -1259,16 +1259,34 @@ function trimRecoveredHomePeriods(history,rows,now){
    if(!finite(value)||value<=1)return 0;
    return low===HOME_RESERVE?Math.sign(value-HOME_RESERVE):1;
   };
-  const recovery=direction(points.get(to));
+  // A stop closed on watts may have its SOC on either side of that clock.
+  // Use only the pair stored on the closing row. An exact SOC or dispute
+  // takes precedence. Same-minute compaction alone cannot establish a pair.
+  let recoveryAt=to;
+  if(!points.has(to)){
+   const row=relevant.find(r=>powerOceanRow(r)&&r[0]===to);
+   if(!row||!powerOceanWattRow(row))continue;
+   recoveryAt=storedPowerOceanSocAt(row,now);
+   if(recoveryAt===null||Math.abs(recoveryAt-to)>30000)continue;
+  }
+  const recovery=direction(points.get(recoveryAt));
   if(!recovery)continue;
-  let end=to;
+  // Require a second SOC timestamp before the stop ended. It can fall
+  // between an earlier paired SOC and the watts. Check the entire interval
+  // up to the later clock for a low or a reversal.
+  const later=Math.max(to,recoveryAt);
+  let end=to,independent=false;
   for(let j=recent.length-1;j>=0;j--){
    const [at,value]=recent[j];
-   if(at>=to)continue;
+   if(at>=later)continue;
    if(at<=from||at<cutoff||direction(value)!==recovery)break;
+   if(at>=to)continue;
+   if(at!==recoveryAt)independent=true;
    end=at;
   }
-  if(end===to)continue;
+  // If the scan stopped before reaching the paired SOC, it cannot confirm
+  // an intervening rise. A duplicate of the pair alone is never sufficient.
+  if(!independent||end>recoveryAt)continue;
   if(next===loc)next={...loc,emptyPeriods:[...periods]};
   next=withdrawEmptyTail(next,end,to);
   next.emptyPeriods[i]=[from,end];
@@ -1339,7 +1357,11 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
  // the resulting period, never move an earlier recovery forward.
  const updated=Object.keys(changes).length?{...history,locations:{...history.locations,...changes}}:history;
  const next=trimRecoveredHomePeriods(updated,homeRows,now);
- return imports?.length?trimHomeDepletion(next,imports,now):next;
+ if(!imports?.length)return next;
+ const trimmed=trimHomeDepletion(next,imports,now);
+ // A late import can close a stop during this replay. Check its endpoint
+ // before the earlier SOC ages out of the 15-minute window.
+ return trimmed.locations.home===next.locations.home?trimmed:trimRecoveredHomePeriods(trimmed,homeRows,now);
 }
 
 function correctedMinutes(days,loc,location,now){
