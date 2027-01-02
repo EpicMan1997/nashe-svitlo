@@ -1205,6 +1205,7 @@ function withdrawInterruptedSilence(history,{power,readings,points},now,writeFro
   const low=points.get(from);
   if(low!==1&&low!==HOME_RESERVE)return false;
   if(low===HOME_RESERVE&&to===Infinity&&!loc.atReserve)return false;
+  const protectsStop=value=>!finite(value)||value<=1||value===low;
   // Work backwards to find the first independent contact after both
   // clocks. A paired idle reading can straddle even a very early recovery.
   let last=from,contact=Infinity;
@@ -1220,17 +1221,19 @@ function withdrawInterruptedSilence(history,{power,readings,points},now,writeFro
     last=Math.max(last,at);
     continue;
    }
-   if(at<=last||at>=to||at<cutoff||socAt!==null)continue;
+   if(at<=last||at>=to||at<cutoff)continue;
+   // Watts can precede the recovery SOC on the same row. Check the SOC
+   // here too because the interval scan excludes the closing timestamp.
+   if(socAt!==null&&(socAt<=at||socAt>to||protectsStop(points.get(socAt))))continue;
    const {mode,state,frozen}=readings[i];
    if(!frozen&&mode==='0'&&(state==='unknown'||state==='holding'))contact=at;
   }
   if(contact>=last+HOME_SILENCE)return false;
-  // An earlier SOC or a paired recovery belongs to the recovery rules.
-  // A later rise may arrive with the watts. Protect disputed readings
-  // and stops that progressed to an empty battery.
+  // A simultaneous or earlier SOC belongs to the recovery rules.
+  // Protect disputed readings and stops that reached an empty battery.
   for(const [at,value] of points){
    if(at<=from||at>=to)continue;
-   if(at<=contact||value===null||value<=1||value===low)return false;
+   if(at<=contact||protectsStop(value))return false;
   }
   return true;
  };
