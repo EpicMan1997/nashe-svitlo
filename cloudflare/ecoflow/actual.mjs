@@ -980,7 +980,9 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   // Starting at the reported incident, require a second observation of
   // import. Never paint an isolated return or bridge across a contrary sample.
   if(mode==='1'&&at>=HOME_CONFIRM_FROM){
-   const supports=r=>r?.mode==='1'&&Math.abs(r.at-at)<=GAP&&
+   // Frozen watts report a SOC trend that can include this very packet.
+   // Only another independent power reading can corroborate a direct import.
+   const supports=r=>r?.mode==='1'&&(sample.frozen||!r.frozen)&&Math.abs(r.at-at)<=GAP&&
     Math.floor(r.at/MIN)!==Math.floor(at/MIN);
    const before=readings[i-1],after=readings[i+1];
    if(!supports(before)&&!supports(after)){
