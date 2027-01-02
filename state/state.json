@@ -406,9 +406,9 @@
       },
       "source_reports": {
         "GPV": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
-          "data_seen_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
+          "data_seen_at": "2027-01-02T14:25+02:00",
           "outages": [
             [
               "00:00",
@@ -454,9 +454,9 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
-          "data_seen_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
+          "data_seen_at": "2027-01-02T14:25+02:00",
           "outages": [
             [
               "00:00",
@@ -502,9 +502,9 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
-          "data_seen_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
+          "data_seen_at": "2027-01-02T14:25+02:00",
           "outages": [
             [
               "00:00",
@@ -566,8 +566,8 @@
       "source_observations": {},
       "source_reports": {
         "GPV": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -575,8 +575,8 @@
           "url": "https://gpv-ua.com/kyivska-oblast"
         },
         "Карта світла": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -584,8 +584,8 @@
           "url": "https://mapasvitla.com.ua/kyivska-oblast/dtek-krem/3.1"
         },
         "Київщина.info": {
-          "attempted_at": "2027-01-02T14:11+02:00",
-          "checked_at": "2027-01-02T14:11+02:00",
+          "attempted_at": "2027-01-02T14:25+02:00",
+          "checked_at": "2027-01-02T14:25+02:00",
           "fetch_failed": false,
           "outages": null,
           "partial": [],
@@ -1011,9 +1011,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -1059,9 +1059,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -1108,9 +1108,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -1175,8 +1175,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1184,8 +1184,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1194,8 +1194,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -1210,7 +1210,14 @@
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
         }
       },
-      "emergency": null,
+      "emergency": {
+        "level": "active",
+        "published_at": "2027-01-02T14:23+02:00",
+        "source": "ДТЕК, офіційний Telegram",
+        "source_checked": true,
+        "text": "‼️ Київ: за командою Укренерго застосовані екстрені відключення Нагадаємо, під час екстрених відключень графіки не діють. ▪️ У разі змін будемо оперативно вас інформувати у нашому телеграм-каналі. ‼️ Підписуйтесь та поділіться з родичами і друзями.",
+        "url": "https://t.me/dtek_ua/5031"
+      },
       "group": "4.1",
       "logs": [
         {
@@ -2090,9 +2097,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2138,9 +2145,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2187,9 +2194,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "00:00",
@@ -2253,8 +2260,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2262,8 +2269,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2272,8 +2279,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -2288,7 +2295,14 @@
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/10.1"
         }
       },
-      "emergency": null,
+      "emergency": {
+        "level": "active",
+        "published_at": "2027-01-02T14:23+02:00",
+        "source": "ДТЕК, офіційний Telegram",
+        "source_checked": true,
+        "text": "‼️ Київ: за командою Укренерго застосовані екстрені відключення Нагадаємо, під час екстрених відключень графіки не діють. ▪️ У разі змін будемо оперативно вас інформувати у нашому телеграм-каналі. ‼️ Підписуйтесь та поділіться з родичами і друзями.",
+        "url": "https://t.me/dtek_ua/5031"
+      },
       "group": "10.1",
       "logs": [
         {
@@ -3207,9 +3221,9 @@
           },
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -3255,9 +3269,9 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -3304,9 +3318,9 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
-              "data_seen_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
+              "data_seen_at": "2027-01-02T14:25+02:00",
               "outages": [
                 [
                   "03:00",
@@ -3370,8 +3384,8 @@
           "source_observations": {},
           "source_reports": {
             "GPV": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -3379,8 +3393,8 @@
               "url": "https://gpv-ua.com/kyiv"
             },
             "Powercut": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -3389,8 +3403,8 @@
               "url": "https://powercut.io/ua/kyiv/"
             },
             "Карта світла": {
-              "attempted_at": "2027-01-02T14:11+02:00",
-              "checked_at": "2027-01-02T14:11+02:00",
+              "attempted_at": "2027-01-02T14:25+02:00",
+              "checked_at": "2027-01-02T14:25+02:00",
               "fetch_failed": false,
               "outages": null,
               "partial": [],
@@ -3405,7 +3419,14 @@
           "url": "https://mapasvitla.com.ua/kyiv/dtek-kem/4.1"
         }
       },
-      "emergency": null,
+      "emergency": {
+        "level": "active",
+        "published_at": "2027-01-02T14:23+02:00",
+        "source": "ДТЕК, офіційний Telegram",
+        "source_checked": true,
+        "text": "‼️ Київ: за командою Укренерго застосовані екстрені відключення Нагадаємо, під час екстрених відключень графіки не діють. ▪️ У разі змін будемо оперативно вас інформувати у нашому телеграм-каналі. ‼️ Підписуйтесь та поділіться з родичами і друзями.",
+        "url": "https://t.me/dtek_ua/5031"
+      },
       "group": "4.1",
       "logs": [
         {
