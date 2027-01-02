@@ -1063,6 +1063,7 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   const home={...loc,days:prune(days,now),withdrawn:prune(withdrawn,now),rawReplayVersion:20,rawReplayAt:completedAt};
   replayed={...p,locations:{...p.locations,home}};
  }
+ replayed=withdrawInterruptedSilence(replayed,{power,readings,points},now,writeFrom);
  return resumed?.length?trimHomeDepletion(replayed,resumed,now,{points,samples}):replayed;
 }
 // Owner screenshot: disconnected from mains at 02:25 Kyiv on Dec 8.
@@ -1102,7 +1103,9 @@ const confirmedOutage28=at=>at>=incident28&&at<confirmedUntil;
 
 // Home reserve is a stop threshold, not proof of grid failure.
 // Check the preceding outage across UTC midnight and reject a later return.
-const HOME_RESERVE=10;
+const HOME_RESERVE=10,HOME_SILENCE=5*MIN,HOME_PAIR_SKEW=30000;
+const idleAtHomeReserve=(gridW,solarW,state)=>state==='holding'&&
+ finite(gridW)&&Math.abs(gridW)<=10&&(!finite(solarW)||solarW<=10);
 function homeSupplyAroundSoc(days,stamp,now){
  const minute=Math.floor(stamp/MIN)*MIN;
  let off=false;
@@ -1144,16 +1147,16 @@ export function powerOceanDischargeSoc(frame,now,separate,rows=[]){
   if((!latestPower||row[0]>latestPower.at)&&powerOceanWattRow(row))
    latestPower={at:row[0],socAt:t};
  }
- const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=30000;
+ const paired=sample===direct&&!device.socOnly&&Math.abs(at-Date.parse(device.updatedAt))<=HOME_PAIR_SKEW;
  return {...sample,live:Boolean(live),paired,latestPower};
 }
 // Wait from both clocks of the last paired reading. A later independent
 // observation rules out silence at the threshold, even after its live TTL.
 function silentAfterHomeSoc({at,latestPower,socPercent},coverageAt,now,frame,privateFrame){
  const last=Math.max(at,coverageAt??at,latestPower?.at??at);
- const paired=latestPower?.at===last&&latestPower.socAt===at&&last-at<=30000;
+ const paired=latestPower?.at===last&&latestPower.socAt===at&&last-at<=HOME_PAIR_SKEW;
  if(last!==at&&!paired)return false;
- const earliest=last+5*MIN;
+ const earliest=last+HOME_SILENCE;
  const merged=privateFrame!=null||frame.mqttEnabled||frame.mqttCollectionAt!==undefined;
  const cycle=merged?powerOceanTime(frame.mqttCollectionAt):now;
  if(!finite(cycle)||cycle>now||cycle<earliest)return false;
@@ -1187,6 +1190,62 @@ function withdrawEmptyTail(loc,end,now){
   withdrawn[day]=mask.slice(0,i)+'1'+mask.slice(i+1);
  }
  return {...loc,days,withdrawn};
+}
+// A late, inconclusive power measurement can disprove the initial silence
+// without establishing either a grid return or a new discharge interval.
+function withdrawInterruptedSilence(history,{power,readings,points},now,writeFrom){
+ const loc=history.locations.home,periods=loc?.emptyPeriods??[];
+ if(!finite(loc?.emptySince)&&!periods.length)return history;
+ const cutoff=now-15*MIN;
+ // Closed intervals exclude the recovery clock. An open interval includes
+ // every accepted measurement, even a zero at the current millisecond.
+ const interrupted=(from,to=Infinity)=>{
+  if(!finite(from)||from<writeFrom||confirmedOutage28(from))return false;
+  if(from+HOME_PAIR_SKEW+HOME_SILENCE<=cutoff)return false;
+  const low=points.get(from);
+  if(low!==1&&low!==HOME_RESERVE)return false;
+  if(low===HOME_RESERVE&&to===Infinity&&!loc.atReserve)return false;
+  // Work backwards to find the first independent contact after both
+  // clocks. A paired idle reading can straddle even a very early recovery.
+  let last=from,contact=Infinity;
+  for(let i=power.length-1;i>=0;i--){
+   const row=power[i];
+   const [at,gridW,homeW,solarW,batteryW]=row;
+   if(at<from-HOME_PAIR_SKEW)break;
+   const socAt=storedPowerOceanSocAt(row,now);
+   if(at<=from+HOME_PAIR_SKEW&&socAt===from){
+    // A measured idle stop never depended on the five-minute wait.
+    if(low===HOME_RESERVE&&idleAtHomeReserve(gridW,solarW,
+       powerOceanFlow({gridW,homeW,solarW,batteryW}).state))return false;
+    last=Math.max(last,at);
+    continue;
+   }
+   if(at<=last||at>=to||at<cutoff||socAt!==null)continue;
+   const {mode,state,frozen}=readings[i];
+   if(!frozen&&mode==='0'&&(state==='unknown'||state==='holding'))contact=at;
+  }
+  if(contact>=last+HOME_SILENCE)return false;
+  // An earlier SOC or a paired recovery belongs to the recovery rules.
+  // A later rise may arrive with the watts. Protect disputed readings
+  // and stops that progressed to an empty battery.
+  for(const [at,value] of points){
+   if(at<=from||at>=to)continue;
+   if(at<=contact||value===null||value<=1||value===low)return false;
+  }
+  return true;
+ };
+ let next=loc;
+ if(interrupted(loc.emptySince))
+  next={...withdrawEmptyTail(loc,loc.emptySince,now),emptySince:null,atReserve:false};
+ for(let i=periods.length-1;i>=0;i--){
+  const [from,to]=periods[i];
+  if(to<=cutoff)break;
+  if(!interrupted(from,to))continue;
+  const remaining=next.emptyPeriods.slice();
+  remaining.splice(i,1);
+  next={...withdrawEmptyTail(next,from,to),emptyPeriods:remaining};
+ }
+ return next===loc?history:{...history,locations:{...history.locations,home:next}};
 }
 function resumedAfterReserve({points,samples},from,to,at,now){
  // Require an undisputed 10% observation at the exact start of the stop.
@@ -1349,8 +1408,7 @@ export function trackEmptyStations(history,frame,now,homeSoc=powerOceanDischarge
    if(threshold){
     if(supply!=='outage')continue;
     const stopped=fresh&&sample.paired&&(!sample.latestPower||sample.latestPower.at<=at)&&
-     direction==='holding'&&r.operation==='holding'&&
-     finite(r.gridW)&&Math.abs(r.gridW)<=10&&(!finite(r.solarW)||r.solarW<=10);
+     r.operation==='holding'&&idleAtHomeReserve(r.gridW,r.solarW,direction);
     reserve=stopped||(quiet&&now-stamp<=15*MIN);
     if(!reserve)continue;
    }
