@@ -1004,7 +1004,10 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
   const sameMinute=last?.at>=minute;
   const partialRepeat=sameMinute&&last.minutePower&&!sample.frozen&&sample.mode==='0'&&
    power[i].slice(1,5).every((w,k)=>w===null||w===last.minutePower[k+1]);
-  const keepDirect=partialRepeat||(solarOnly.has(at)&&direct.has(minute));
+  // Frozen watts use the SOC decision in the trend pass below. They cannot
+  // replace a direct decision (including a withheld import) in this minute.
+  const trendOnly=sample.frozen&&trend.has(minute);
+  const keepDirect=partialRepeat||((trendOnly||solarOnly.has(at))&&direct.has(minute));
   if(!keepDirect)powerModes.set(minute,independent?mode:null);
   if(at<writeFrom){
    // A direct pair can straddle UTC midnight. Retain the first clock for
@@ -1013,15 +1016,15 @@ export function replayPowerOcean(prior,samples,now,writeFrom=-Infinity,imports=n
    continue;
   }
   if(mode===null){last=null;continue;}
-  // Keep a corroborated import through agreeing repeats within its minute.
+  // Only direct imports can share corroboration within their minute.
   // Interpolation still uses each sample's own decision and exact clock.
   const importing=sample.mode==='1';
-  const keepMinuteMode=partialRepeat||(importing&&sameMinute&&last.minuteMode==='1');
+  const keepMinuteMode=partialRepeat||(importing&&sameMinute&&!last.frozen&&last.minuteMode==='1');
   const minuteMode=keepMinuteMode?last.minuteMode:mode;
   if(minute+MIN<=now){
    const next=readings[i+1];
-   const moreImports=importing&&next?.mode==='1'&&next.at<minute+MIN;
-   if(!moreImports&&!keepDirect)put(minute,minute+MIN,minuteMode);
+   const moreImports=importing&&next?.mode==='1'&&!next.frozen&&next.at<minute+MIN;
+   if(!trendOnly&&!moreImports&&!keepDirect)put(minute,minute+MIN,minuteMode);
    completedAt=Math.max(completedAt,at);
    // Keep the exact clock for depletion tracking, separate from minute bins.
    if(independent&&mode==='1')imports?.push(at);
